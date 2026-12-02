@@ -1,12 +1,9 @@
 use axum::{Router, routing::get};
 
-use crate::state::AppState;
+use crate::{services, state::AppState};
 
-pub fn routes() -> Router<AppState>{
+pub fn routes() -> Router<AppState> {
     Router::new()
-    .route("/", get(get_seance))
-}
-
-async fn get_seance()-> &'static str{
-    "test de la seance"
+        .route("/", get(services::seances::get_seances))
+        .route("/jours-feries", get(services::seances::get_jours_feries))
 }

@@ -1,100 +1,29 @@
-<div class="page">
-  <div class="click-bubbles" aria-hidden="true">
-    <span
-      *ngFor="let bulle of bulles"
-      class="click-bubble"
-      [style.left.px]="bulle.x"
-      [style.top.px]="bulle.y"
-      [style.width.px]="bulle.size"
-      [style.height.px]="bulle.size"
-      [style.--dx]="bulle.dx + 'px'"
-      [style.--dy]="bulle.dy + 'px'"
-      [style.animation-delay.ms]="bulle.delay"
-    ></span>
+<header #entete class="topbar">
+  <div class="brand">
+    <span class="logo">kine<span>LINE</span></span>
+    <span class="sub">Aqualine • Tubize</span>
   </div>
 
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo">kine<span>LINE</span></span>
-      <span class="sub">Aqualine • Tubize</span>
-    </div>
+  <nav class="nav" aria-label="Navigation principale">
+    <a routerLink="/" fragment="aquabike">Aquabike</a>
+    <a routerLink="/" fragment="aquapower">Aquapower</a>
+    <a routerLink="/" fragment="aquagym">Aquagym</a>
+    <a [routerLink]="[]" fragment="contact">Contact</a>
+  </nav>
+</header>
 
-    <nav class="nav">
-      <a href="#aquabike">Aquabike</a>
-      <a href="#aquapower">Aquapower</a>
-      <a href="#aquagym">Aquagym</a>
-      <a href="#contact">Contact</a>
-    </nav>
-  </header>
-
-  <section class="intro-hero">
-    <div class="intro-content">
-      <span class="eyebrow">Centre Kineline • Cours de 45 min</span>
-      <h1>Trois façons de bouger dans l’eau</h1>
-      <p>
-        Faites défiler pour découvrir nos disciplines aquatiques : <strong>Aquabike</strong>,
-        <strong>Aquapower</strong> et <strong>Aquagym</strong>. 21 cours par semaine, 6j/7,
-        avec plus de 200 client(e)s et 3 coachs.
-      </p>
-      <div class="hero-pills">
-        <span>21 cours / semaine</span>
-        <span>Lundi au samedi</span>
-        <span>+200 client(e)s</span>
-      </div>
-    </div>
-  </section>
-
-  <main class="disciplines-stream">
-    <section
-      *ngFor="let act of activites"
-      [id]="act.id"
-      class="diag-band"
-      [class.reversed]="!act.imageDroite"
-    >
-      <div class="diag-info">
-        <div class="info-inner">
-          <div class="top-line">
-            <span class="num">{{ act.numero }}</span>
-            <span class="pill-info">{{ act.rythme }}</span>
-            <span class="price-tag">{{ act.tarifUnite }}</span>
-          </div>
-
-          <h2>{{ act.titre }}</h2>
-          <p class="sous-titre">{{ act.sousTitre }}</p>
-          <p class="description">{{ act.description }}</p>
-
-          <div class="creneaux-box">
-            <span class="creneau" *ngFor="let c of act.creneaux">{{ c }}</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="diag-media" [style.--accent]="act.accentCouleur">
-        <img
-          *ngIf="!imageManquante[act.id]"
-          [src]="act.imageUrl"
-          [alt]="act.titre"
-          (error)="marquerImageAbsente(act.id)"
-        />
-
-        <div class="temp-visual" *ngIf="imageManquante[act.id]">
-          <span class="temp-badge">Visuel temporaire</span>
-          <strong>{{ act.titre }}</strong>
-          <small>Déposez votre photo dans {{ act.placeholderPath }}</small>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer id="contact" class="footer">
-    <div>
-      <strong>Kinéline SPRL — Tubize</strong>
-      <p>Aquabike • Aquapower • Aquagym • Kinésithérapie</p>
-    </div>
-    <div class="footer-links">
-      <span>+32(0)2 355 33 24</span>
-      <span>info@kineline.be</span>
-      <span>www.kineline.be</span>
-    </div>
-  </footer>
+<div class="page-content">
+  <router-outlet />
 </div>
+
+<footer id="contact" class="footer">
+  <div>
+    <strong>Kinéline SPRL — Tubize</strong>
+    <p>Aquabike • Aquapower • Aquagym • Kinésithérapie</p>
+  </div>
+  <div class="footer-links">
+    <span>+32(0)2 355 33 24</span>
+    <span>info@kineline.be</span>
+    <span>www.kineline.be</span>
+  </div>
+</footer>
