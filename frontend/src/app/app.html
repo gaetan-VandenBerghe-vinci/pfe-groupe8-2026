@@ -1,4 +1,18 @@
 <div class="page">
+  <div class="click-bubbles" aria-hidden="true">
+    <span
+      *ngFor="let bulle of bulles"
+      class="click-bubble"
+      [style.left.px]="bulle.x"
+      [style.top.px]="bulle.y"
+      [style.width.px]="bulle.size"
+      [style.height.px]="bulle.size"
+      [style.--dx]="bulle.dx + 'px'"
+      [style.--dy]="bulle.dy + 'px'"
+      [style.animation-delay.ms]="bulle.delay"
+    ></span>
+  </div>
+
   <header class="topbar">
     <div class="brand">
       <span class="logo">kine<span>LINE</span></span>
