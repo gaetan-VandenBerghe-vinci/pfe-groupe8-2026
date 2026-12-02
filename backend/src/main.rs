@@ -3,29 +3,36 @@ mod models;
 mod state;
 mod services;
 
-use std::sync::{Arc, Mutex};
-
-use axum::{Router};
+use axum::Router;
+use sqlx::postgres::PgPoolOptions;
 use state::AppState;
-use crate::models::user::User;
 
 
-#[tokio::main(flavor = "current_thread")]
+#[tokio::main]
 async fn main() {
 
-    let user1 = User{
-        name: "Test".to_string(),
-        email: "test@gmail.com".to_string()
-    };
+    dotenvy::dotenv().ok(); // charge le fichier .env
 
-    let user2 = User{
-        name: "Test2".to_string(),
-        email: "test2@gmail.com".to_string()
-    };
+    let database_url = std::env::var("DATABASE_URL")
+        .expect("DATABASE_URL doit être définie");
 
-    let state = AppState{
-        users: Arc::new(Mutex::new(vec![user1, user2]))
-    };
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("connexion à la base impossible");
+
+    // test rapide : doit afficher 1
+    let un: i32 = sqlx::query_scalar("SELECT 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    println!("DB OK : {un}");
+
+
+    let state = AppState { db: pool,
+     };
+
     
     // build our application with a multiple route
     // our router
