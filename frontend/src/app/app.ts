@@ -1,5 +1,15 @@
-import { Component } from '@angular/core';
+import { Component, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
+
+interface ClickBubble {
+  id: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  size: number;
+  delay: number;
+}
 
 interface ActiviteAquatique {
   id: 'aquabike' | 'aquapower' | 'aquagym';
@@ -25,6 +35,8 @@ interface ActiviteAquatique {
 })
 export class App {
   imageManquante: Record<string, boolean> = {};
+  bulles: ClickBubble[] = [];
+  private prochaineBulleId = 0;
 
   activites: ActiviteAquatique[] = [
     {
@@ -84,5 +96,36 @@ export class App {
 
   marquerImageAbsente(id: string): void {
     this.imageManquante[id] = true;
+  }
+
+  @HostListener('document:click', ['$event'])
+  afficherBulles(event: MouseEvent): void {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
+    const idDepart = this.prochaineBulleId;
+    const nouvellesBulles = Array.from({ length: 9 }, (_, index) => {
+      const angle = (index / 9) * Math.PI * 2;
+      const distance = 24 + Math.random() * 28;
+
+      return {
+        id: idDepart + index,
+        x: event.clientX,
+        y: event.clientY,
+        dx: Math.cos(angle) * distance,
+        dy: Math.sin(angle) * distance,
+        size: 5 + Math.random() * 7,
+        delay: Math.random() * 90,
+      };
+    });
+
+    this.prochaineBulleId += nouvellesBulles.length;
+    this.bulles = [...this.bulles, ...nouvellesBulles];
+
+    window.setTimeout(() => {
+      const ids = new Set(nouvellesBulles.map((bulle) => bulle.id));
+      this.bulles = this.bulles.filter((bulle) => !ids.has(bulle.id));
+    }, 850);
   }
 }

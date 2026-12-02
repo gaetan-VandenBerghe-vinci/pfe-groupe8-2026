@@ -5,6 +5,36 @@
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 
+.click-bubbles {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.click-bubble {
+  position: absolute;
+  display: block;
+  border: 2px solid rgba(79, 209, 197, 0.9);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  transform: translate(-50%, -50%);
+  animation: click-bubble-pop 750ms ease-out forwards;
+}
+
+@keyframes click-bubble-pop {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1);
+  }
+}
+
 .topbar {
   position: sticky;
   top: 0;
