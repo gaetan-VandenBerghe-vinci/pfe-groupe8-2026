@@ -3,9 +3,13 @@ mod models;
 mod state;
 mod services;
 
-use axum::Router;
+use axum::{
+    Router,
+    http::{HeaderValue, Method, header},
+};
 use sqlx::postgres::PgPoolOptions;
 use state::AppState;
+use tower_http::cors::CorsLayer;
 
 
 #[tokio::main]
@@ -36,9 +40,18 @@ async fn main() {
     
     // build our application with a multiple route
     // our router
+    let cors = CorsLayer::new()
+        .allow_origin([
+            HeaderValue::from_static("http://localhost:4200"),
+            HeaderValue::from_static("http://127.0.0.1:4200"),
+        ])
+        .allow_methods([Method::GET, Method::POST])
+        .allow_headers([header::CONTENT_TYPE]);
+
     let app = Router::new()
         .nest("/users", controllers::users::routes())
         .nest("/seances", controllers::seances::routes())
+        .layer(cors)
         .with_state(state)
     ;
 

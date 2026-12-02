@@ -1,0 +1,348 @@
+:host {
+  display: block;
+  background: #f4f9fb;
+  color: #102a36;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.click-bubbles {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.click-bubble {
+  position: absolute;
+  display: block;
+  border: 2px solid rgba(79, 209, 197, 0.9);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  transform: translate(-50%, -50%);
+  animation: click-bubble-pop 750ms ease-out forwards;
+}
+
+@keyframes click-bubble-pop {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1);
+  }
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(9, 43, 56, 0.94);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  padding: 0.9rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+
+  .logo {
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+
+    span {
+      color: #4fd1c5;
+    }
+  }
+
+  .sub {
+    font-size: 0.85rem;
+    color: #9ed0de;
+  }
+}
+
+.nav {
+  display: flex;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+
+  a {
+    color: #e6f4f8;
+    text-decoration: none;
+    font-size: 0.92rem;
+    font-weight: 600;
+    transition: color 0.2s ease;
+
+    &:hover {
+      color: #4fd1c5;
+    }
+  }
+}
+
+.intro-hero {
+  background: linear-gradient(135deg, #092b38 0%, #126d7e 100%);
+  color: #fff;
+  padding: 4.5rem 2rem;
+}
+
+.intro-content {
+  max-width: 820px;
+  margin: 0 auto;
+
+  .eyebrow {
+    display: inline-block;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: #7ae5db;
+    font-weight: 700;
+    margin-bottom: 0.6rem;
+  }
+
+  h1 {
+    margin: 0 0 0.9rem;
+    font-size: clamp(2rem, 4.5vw, 3.1rem);
+    line-height: 1.12;
+  }
+
+  p {
+    margin: 0 0 1.5rem;
+    font-size: 1.05rem;
+    line-height: 1.65;
+    color: #dff1f6;
+  }
+}
+
+.hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+
+  span {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+}
+
+/* SECTION DIAGONALE ALTERNÉE AU SCROLL */
+.diag-band {
+  position: relative;
+  min-height: 78vh;
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  align-items: stretch;
+  background: #ffffff;
+  border-bottom: 1px solid #e1eff4;
+  overflow: hidden;
+
+  &:nth-child(even) {
+    background: #eef6f9;
+  }
+
+  /* Quand l'image passe à gauche (Aquapower) */
+  &.reversed {
+    grid-template-columns: 1.05fr 1fr;
+
+    .diag-info {
+      order: 2;
+    }
+
+    .diag-media {
+      order: 1;
+      clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+    }
+  }
+}
+
+.diag-info {
+  display: flex;
+  align-items: center;
+  padding: 3.5rem 3rem;
+}
+
+.info-inner {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.top-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+
+  .num {
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: #0f7688;
+  }
+
+  .pill-info {
+    background: #e1f3f6;
+    color: #0c5d6b;
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+  }
+
+  .price-tag {
+    margin-left: auto;
+    font-weight: 800;
+    font-size: 1rem;
+    color: #092b38;
+  }
+}
+
+.diag-info h2 {
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.9rem, 3.2vw, 2.5rem);
+  color: #092b38;
+}
+
+.sous-titre {
+  margin: 0 0 1rem;
+  font-weight: 600;
+  color: #13788a;
+  font-size: 1rem;
+}
+
+.description {
+  margin: 0 0 1.5rem;
+  line-height: 1.7;
+  color: #365563;
+  font-size: 0.98rem;
+}
+
+.creneaux-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+
+  .creneau {
+    background: #f3f9fb;
+    border: 1px solid #cce1e8;
+    color: #173a48;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 0.35rem 0.7rem;
+    border-radius: 8px;
+  }
+}
+
+/* COUPE DIAGONALE CÔTÉ IMAGE */
+.diag-media {
+  position: relative;
+  min-height: 420px;
+  background: linear-gradient(135deg, var(--accent, #0f8b9e), #092b38);
+  clip-path: polygon(12% 0, 100% 0, 100% 100%, 0 100%);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+.temp-visual {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  box-sizing: border-box;
+  padding: 2.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #fff;
+  gap: 0.5rem;
+
+  .temp-badge {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px dashed rgba(255, 255, 255, 0.5);
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+  }
+
+  strong {
+    font-size: 1.5rem;
+  }
+
+  small {
+    color: #d7eef4;
+    font-size: 0.85rem;
+  }
+}
+
+.footer {
+  background: #092b38;
+  color: #d6ebf1;
+  padding: 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+
+  strong {
+    color: #fff;
+    font-size: 1.05rem;
+  }
+
+  p {
+    margin: 0.25rem 0 0;
+    font-size: 0.88rem;
+    color: #9bc9d6;
+  }
+
+  .footer-links {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.9rem;
+  }
+}
+
+/* RESPONSIVE MOBILE / TABLETTE */
+@media (max-width: 900px) {
+  .diag-band,
+  .diag-band.reversed {
+    grid-template-columns: 1fr;
+    min-height: auto;
+
+    .diag-media {
+      order: -1;
+      min-height: 260px;
+      clip-path: polygon(0 0, 100% 0, 100% 90%, 0 100%);
+    }
+
+    .diag-info {
+      order: 1;
+      padding: 2.2rem 1.25rem 2.6rem;
+    }
+  }
+
+  .temp-visual {
+    min-height: 260px;
+  }
+}
