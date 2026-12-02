@@ -1,9 +1,8 @@
-use std::sync::{Arc, Mutex};
+use sqlx::PgPool;
 
-
-use crate::models::user::User;
 
 #[derive(Clone)]
 pub struct AppState{
-    pub users: Arc<Mutex<Vec<User>>>
+    pub db: PgPool,
+    
 }
