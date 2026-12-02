@@ -1,0 +1,90 @@
+<main class="planning">
+  <a class="back-link" routerLink="/">← Retour aux activités</a>
+
+  <h1 #titrePage tabindex="-1">
+    @if (nomActivite(); as nom) {
+      Séances {{ nom }}
+    } @else {
+      Activité introuvable
+    }
+  </h1>
+
+  @if (nomActivite()) {
+    <section class="week" aria-labelledby="week-heading">
+      <header class="week-header">
+        <h2 id="week-heading" aria-live="polite">{{ semaine().libelle }}</h2>
+        <div class="week-actions">
+          <button
+            type="button"
+            [attr.aria-disabled]="decalage() === 0"
+            (click)="changerSemaine(-1)"
+          >
+            <span aria-hidden="true">←</span> Semaine précédente
+          </button>
+          <button type="button" class="next" (click)="changerSemaine(1)">
+            Semaine suivante <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      </header>
+
+      @let resultat = planning();
+      @switch (resultat.etat) {
+        @case ('chargement') {
+          <p class="message" role="status">Chargement des séances…</p>
+        }
+        @case ('erreur') {
+          <p class="message" role="alert">Impossible de charger les séances pour le moment.</p>
+        }
+        @case ('charge') {
+          <div class="calendar">
+            @for (jour of semaine().jours; track jour.date) {
+              @let jourFerie = resultat.joursFeries.get(jour.date);
+              <div class="day" [class.today]="jour.aujourdhui" [class.holiday]="jourFerie">
+                <h3>
+                  <time
+                    [attr.datetime]="jour.date"
+                    [attr.aria-current]="jour.aujourdhui ? 'date' : null"
+                  >
+                    <span class="day-name">{{ jour.libelle }}</span>
+                    <span class="day-number">{{ jour.numero }}</span>
+                  </time>
+                </h3>
+                <div class="day-content">
+                  @if (jourFerie) {
+                    <p class="holiday-label">
+                      <strong>Jour férié</strong>
+                      <span>{{ jourFerie }}</span>
+                    </p>
+                  }
+                  @if (resultat.jours.get(jour.date); as seances) {
+                    <ul class="sessions" role="list">
+                      @for (seance of seances; track seance.seance_id) {
+                        <li [class.cancelled]="seance.etat === 'annulee'">
+                          <strong>
+                            <time [attr.datetime]="seance.heure_debut">{{
+                              seance.heure_debut
+                            }}</time>
+                            –
+                            <time [attr.datetime]="seance.heure_fin">{{ seance.heure_fin }}</time>
+                          </strong>
+                          @if (seance.etat === 'annulee') {
+                            <span>Annulée</span>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  } @else if (!jourFerie && resultat.jours.size) {
+                    <p class="empty-day">Aucune séance</p>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+          @if (!resultat.jours.size) {
+            <p class="message" role="status">Aucune séance à venir cette semaine.</p>
+          }
+        }
+      }
+    </section>
+  }
+</main>

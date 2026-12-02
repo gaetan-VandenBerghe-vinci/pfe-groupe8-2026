@@ -1,38 +1,18 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
   background: #f4f9fb;
   color: #102a36;
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family:
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    sans-serif;
 }
 
-.click-bubbles {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.click-bubble {
-  position: absolute;
-  display: block;
-  border: 2px solid rgba(79, 209, 197, 0.9);
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.22);
-  transform: translate(-50%, -50%);
-  animation: click-bubble-pop 750ms ease-out forwards;
-}
-
-@keyframes click-bubble-pop {
-  0% {
-    opacity: 0.95;
-    transform: translate(-50%, -50%) scale(0.35);
-  }
-
-  100% {
-    opacity: 0;
-    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1);
-  }
+.page-content {
+  flex: 1;
 }
 
 .topbar {
@@ -111,8 +91,6 @@
       outline: 2px solid #7ae5db;
       outline-offset: 0.55rem;
     }
-  }
-}
 
 .intro-hero {
   position: relative;

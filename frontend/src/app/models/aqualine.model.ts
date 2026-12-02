@@ -4,13 +4,18 @@ export type ModePaiement = 'en_ligne' | 'cash_comptoir';
 
 export interface Seance {
   seance_id: number;
-  jour: string;
+  activite: string;
   date: string;
-  heure: string;
+  heure_debut: string;
+  heure_fin: string;
   etat: EtatSeance;
-  motif_annulation?: string | null;
+  motif_annulation: string | null;
   places_max: number;
-  participants: string[];
+}
+
+export interface JourFerie {
+  date: string;
+  nom: string;
 }
 
 export interface NotificationItem {
