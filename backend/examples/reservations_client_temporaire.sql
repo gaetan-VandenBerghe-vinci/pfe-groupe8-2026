@@ -1,29 +1,34 @@
--- À exécuter manuellement en développement après les migrations et la génération des séances.
+-- À exécuter manuellement après les migrations pour tester les réservations.
 BEGIN;
 
-INSERT INTO users (name, email)
+INSERT INTO clients (nom, email)
 VALUES ('Client temporaire', 'reservations.demo@kineline.test')
 ON CONFLICT (email) DO NOTHING;
 
-WITH client_temporaire AS (
-    SELECT id
-    FROM users
-    WHERE email = 'reservations.demo@kineline.test'
-),
-prochaines_seances AS (
-    SELECT s.id AS session_id,
-           row_number() OVER (PARTITION BY a.slug ORDER BY s.starts_at) AS rang
-    FROM session AS s
-    JOIN recurring_slot AS rs ON rs.id = s.recurring_slot_id
-    JOIN activity AS a ON a.id = rs.activity_id
-    WHERE s.status = 'scheduled'
-      AND s.starts_at >= CURRENT_TIMESTAMP
+INSERT INTO abonnements (
+    client_id,
+    type_sport_id,
+    date_debut,
+    date_fin,
+    seances_total,
+    seances_restantes
 )
-INSERT INTO registration (session_id, user_id)
-SELECT ps.session_id, client_temporaire.id
-FROM prochaines_seances AS ps
-CROSS JOIN client_temporaire
-WHERE ps.rang <= 2
-ON CONFLICT (session_id, user_id) DO NOTHING;
+SELECT c.client_id,
+       ts.type_sport_id,
+       (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date,
+       (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date + 365,
+       20,
+       20
+FROM clients AS c
+CROSS JOIN type_sports AS ts
+WHERE c.email = 'reservations.demo@kineline.test'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM abonnements AS a
+      WHERE a.client_id = c.client_id
+        AND a.type_sport_id = ts.type_sport_id
+        AND a.etat IN ('actif', 'epuise')
+        AND a.date_fin >= (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date
+  );
 
 COMMIT;

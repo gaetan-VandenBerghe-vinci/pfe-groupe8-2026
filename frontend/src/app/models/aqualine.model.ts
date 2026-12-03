@@ -11,6 +11,7 @@ export interface Seance {
   etat: EtatSeance;
   motif_annulation: string | null;
   places_max: number;
+  places_restantes: number;
 }
 
 export interface Reservation {
@@ -23,6 +24,18 @@ export interface Reservation {
   motif_annulation: string | null;
   reservation_annulee: boolean;
   inscrite_le: string;
+}
+
+export interface CreditsReservation {
+  abonnement_valide: boolean;
+  seances_restantes: number;
+  code_erreur: string | null;
+}
+
+export interface ReservationCreee {
+  inscription_seance_id: number;
+  seance_id: number;
+  seances_restantes: number;
 }
 
 export interface JourFerie {

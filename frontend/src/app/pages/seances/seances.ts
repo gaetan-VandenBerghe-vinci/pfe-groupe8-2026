@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   afterNextRender,
   computed,
@@ -7,11 +8,21 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, forkJoin, map, of, startWith, switchMap } from 'rxjs';
-import { Seance } from '../../models/aqualine.model';
+import { catchError, forkJoin, map, of, startWith, switchMap, throwError } from 'rxjs';
+import { CreditsReservation, Seance } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
+import { obtenirTextesReservation, texteErreurReservation } from './reservation-textes';
+
+type EtatConfirmation =
+  | { etat: 'ferme' }
+  | { etat: 'chargement' }
+  | { etat: 'pret'; credits: CreditsReservation }
+  | { etat: 'envoi' }
+  | { etat: 'succes' }
+  | { etat: 'erreur'; code: string };
 
 const nomsActivites = new Map([
   ['aquabike', 'Aquabike'],
@@ -39,6 +50,11 @@ const formatSemaine = new Intl.DateTimeFormat('fr-BE', {
 const formatJour = new Intl.DateTimeFormat('fr-BE', {
   timeZone: 'UTC',
   weekday: 'long',
+});
+
+const formatDate = new Intl.DateTimeFormat('fr-BE', {
+  dateStyle: 'long',
+  timeZone: 'UTC',
 });
 
 function maintenantABruxelles() {
@@ -81,7 +97,9 @@ function grouperSeances(seances: Seance[]) {
 export class Seances {
   private readonly route = inject(ActivatedRoute);
   private readonly aqualine = inject(AqualineService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
+  private readonly dialogue = viewChild.required<ElementRef<HTMLDialogElement>>('dialogue');
   private readonly parametres = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
   });
@@ -89,6 +107,10 @@ export class Seances {
   protected readonly activite = computed(() => this.parametres().get('activite') ?? '');
   protected readonly nomActivite = computed(() => nomsActivites.get(this.activite()));
   protected readonly decalage = signal(0);
+  protected readonly seanceSelectionnee = signal<Seance | null>(null);
+  protected readonly confirmation = signal<EtatConfirmation>({ etat: 'ferme' });
+  protected readonly textes = obtenirTextesReservation();
+  private readonly actualisation = signal(0);
 
   protected readonly semaine = computed(() => {
     // Les dates UTC servent de calendrier, après avoir déterminé le jour civil à Bruxelles.
@@ -121,7 +143,7 @@ export class Seances {
     if (!this.nomActivite()) return null;
 
     const { du, au } = this.semaine();
-    return { activite: this.activite(), du, au };
+    return { activite: this.activite(), du, au, actualisation: this.actualisation() };
   });
 
   protected readonly planning = toSignal(
@@ -133,13 +155,25 @@ export class Seances {
         return forkJoin({
           seances: this.aqualine.getSeances(activite, du, au),
           joursFeries: this.aqualine.getJoursFeries(du, au),
+          reservations: this.aqualine
+            .obtenirReservationsTemporaires()
+            .pipe(
+              catchError((error: HttpErrorResponse) =>
+                error.status === 404 ? of([]) : throwError(() => error),
+              ),
+            ),
         }).pipe(
           map(
-            ({ seances, joursFeries }) =>
+            ({ seances, joursFeries, reservations }) =>
               ({
                 etat: 'charge',
                 jours: grouperSeances(seances),
                 joursFeries: new Map(joursFeries.map(({ date, nom }) => [date, nom])),
+                seancesReservees: new Set(
+                  reservations
+                    .filter((reservation) => !reservation.reservation_annulee)
+                    .map((reservation) => reservation.seance_id),
+                ),
               }) as const,
           ),
           startWith({ etat: 'chargement' } as const),
@@ -156,5 +190,94 @@ export class Seances {
 
   protected changerSemaine(delta: number): void {
     this.decalage.update((decalage) => Math.max(0, decalage + delta));
+  }
+
+  protected dateFormatee(date: string): string {
+    return formatDate.format(new Date(`${date}T00:00:00Z`));
+  }
+
+  protected ouvrirConfirmation(seance: Seance): void {
+    this.seanceSelectionnee.set(seance);
+    this.confirmation.set({ etat: 'chargement' });
+    if (!this.dialogue().nativeElement.open) {
+      this.dialogue().nativeElement.showModal();
+    }
+
+    this.aqualine
+      .obtenirCreditsReservationTemporaire(seance.seance_id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (credits) => this.confirmation.set({ etat: 'pret', credits }),
+        error: (error: unknown) =>
+          this.confirmation.set({ etat: 'erreur', code: this.codeErreur(error) }),
+      });
+  }
+
+  protected fermerConfirmation(): void {
+    if (this.dialogue().nativeElement.open) {
+      this.dialogue().nativeElement.close();
+    }
+    this.dialogueFerme();
+  }
+
+  protected dialogueFerme(): void {
+    this.seanceSelectionnee.set(null);
+    this.confirmation.set({ etat: 'ferme' });
+  }
+
+  protected confirmerReservation(): void {
+    const seance = this.seanceSelectionnee();
+    const etat = this.confirmation();
+    if (
+      !seance ||
+      etat.etat !== 'pret' ||
+      !etat.credits.abonnement_valide ||
+      etat.credits.seances_restantes < 1
+    ) {
+      return;
+    }
+
+    this.confirmation.set({ etat: 'envoi' });
+    this.aqualine
+      .creerReservationTemporaire(seance.seance_id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.confirmation.set({ etat: 'succes' });
+          this.actualisation.update((value) => value + 1);
+        },
+        error: (error: unknown) =>
+          this.confirmation.set({ etat: 'erreur', code: this.codeErreur(error) }),
+      });
+  }
+
+  protected peutConfirmer(): boolean {
+    const seance = this.seanceSelectionnee();
+    const etat = this.confirmation();
+    return (
+      seance !== null &&
+      seance.etat === 'planifiee' &&
+      seance.places_restantes > 0 &&
+      etat.etat === 'pret' &&
+      etat.credits.abonnement_valide &&
+      etat.credits.seances_restantes > 0
+    );
+  }
+
+  protected erreurReservation(code: string | null | undefined): string {
+    return texteErreurReservation(code);
+  }
+
+  protected codeErreurCredits(): string | null {
+    const etat = this.confirmation();
+    return etat.etat === 'pret' ? etat.credits.code_erreur : null;
+  }
+
+  private codeErreur(error: unknown): string {
+    if (error instanceof HttpErrorResponse && typeof error.error === 'object' && error.error) {
+      const code: unknown = Reflect.get(error.error, 'code');
+      if (typeof code === 'string') return code;
+    }
+    return 'generique';
   }
 }

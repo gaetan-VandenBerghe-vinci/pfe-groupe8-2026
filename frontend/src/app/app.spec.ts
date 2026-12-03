@@ -69,15 +69,22 @@ describe('App', () => {
       etat: 'planifiee',
       motif_annulation: null,
       places_max: 16,
+      places_restantes: 15,
     };
-    http
-      .expectOne(premiereSemaine)
-      .flush([
-        { ...seance, seance_id: 2, heure_debut: '00:00', heure_fin: '00:45' },
-        seance,
-        { ...seance, seance_id: 3, heure_debut: '19:30', heure_fin: '20:15', etat: 'annulee' },
-      ]);
+    http.expectOne(premiereSemaine).flush([
+      { ...seance, seance_id: 2, heure_debut: '00:00', heure_fin: '00:45' },
+      seance,
+      { ...seance, seance_id: 3, heure_debut: '19:30', heure_fin: '20:15', etat: 'annulee' },
+      {
+        ...seance,
+        seance_id: 4,
+        heure_debut: '20:15',
+        heure_fin: '21:00',
+        places_restantes: 0,
+      },
+    ]);
     http.expectOne(`${joursFeries}?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne('http://localhost:3000/reservations/temporaire').flush([]);
     await fixture.whenStable();
 
     const dates = Array.from(page.querySelectorAll('.day h3 time'), (jour) =>
@@ -95,10 +102,14 @@ describe('App', () => {
     expect(page.querySelector('time[aria-current="date"]')?.getAttribute('datetime')).toBe(
       dates[0],
     );
-    expect(page.querySelectorAll('.day li')).toHaveLength(2);
+    expect(page.querySelectorAll('.day li')).toHaveLength(3);
     expect(page.querySelector('.day h3 time')?.getAttribute('datetime')).toBe('2026-03-30');
     expect(page.querySelector('.day ul')?.textContent).toContain('Annulée');
     expect(page.querySelector('.day ul')?.textContent).not.toContain('00:00');
+    expect(page.querySelector<HTMLButtonElement>('.session-actions button')?.disabled).toBe(false);
+    expect(page.querySelectorAll<HTMLButtonElement>('.session-actions button')[1].disabled).toBe(
+      true,
+    );
     const [precedente, suivante] = page.querySelectorAll<HTMLButtonElement>('.week-actions button');
     expect(precedente.getAttribute('aria-disabled')).toBe('true');
 
@@ -110,6 +121,7 @@ describe('App', () => {
     http
       .expectOne(`${joursFeries}?du=2026-04-06&au=2026-04-12`)
       .flush([{ date: '2026-04-06', nom: 'Lundi de Pâques' }]);
+    http.expectOne('http://localhost:3000/reservations/temporaire').flush([]);
     await fixture.whenStable();
     expect(page.querySelectorAll('.day')).toHaveLength(7);
     expect(page.querySelector('.day.today')).toBeNull();
@@ -122,6 +134,7 @@ describe('App', () => {
     precedente.click();
     await fixture.whenStable();
     http.expectOne(`${joursFeries}?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne('http://localhost:3000/reservations/temporaire').flush([]);
     http.expectOne(premiereSemaine).flush(null, { status: 500, statusText: 'Erreur serveur' });
     await fixture.whenStable();
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('Impossible de charger');
