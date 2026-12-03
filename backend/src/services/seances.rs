@@ -20,25 +20,25 @@ pub async fn get_seances(
     }
 
     let seances = sqlx::query_as::<_, Seance>(
-        "SELECT s.id AS seance_id,
-                a.slug AS activite,
-                s.session_date AS date,
-                to_char(s.starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut,
-                to_char(s.ends_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_fin,
+        "SELECT s.seance_id,
+                ts.code AS activite,
+                s.date,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut,
+                to_char(s.heure_fin AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_fin,
                 CASE
-                    WHEN s.status = 'cancelled' THEN 'annulee'
-                    WHEN s.ends_at <= CURRENT_TIMESTAMP THEN 'terminee'
+                    WHEN s.etat = 'cancelled' THEN 'annulee'
+                    WHEN s.heure_fin <= CURRENT_TIMESTAMP THEN 'terminee'
                     ELSE 'planifiee'
                 END AS etat,
-                s.cancellation_reason AS motif_annulation,
-                s.capacity AS places_max
-         FROM session AS s
-         JOIN recurring_slot AS rs ON rs.id = s.recurring_slot_id
-         JOIN activity AS a ON a.id = rs.activity_id
-         WHERE ($1::text IS NULL OR a.slug = $1)
-           AND ($2::date IS NULL OR s.session_date >= $2)
-           AND ($3::date IS NULL OR s.session_date <= $3)
-         ORDER BY s.starts_at, s.id",
+                s.motif_annulation,
+                s.places_max
+         FROM seances AS s
+         JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
+         WHERE ($1::text IS NULL OR ts.code = $1)
+           AND ($2::date IS NULL OR s.date >= $2)
+           AND ($3::date IS NULL OR s.date <= $3)
+         ORDER BY s.heure_debut, s.seance_id",
     )
     .bind(filters.activite)
     .bind(filters.du)
