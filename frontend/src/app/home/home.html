@@ -1,0 +1,78 @@
+<div class="page">
+  <div class="click-bubbles" aria-hidden="true">
+    @for (bulle of bulles(); track bulle.id) {
+      <span
+        class="click-bubble"
+        [style.left.px]="bulle.x"
+        [style.top.px]="bulle.y"
+        [style.width.px]="bulle.size"
+        [style.height.px]="bulle.size"
+        [style.--dx]="bulle.dx + 'px'"
+        [style.--dy]="bulle.dy + 'px'"
+        [style.animation-delay.ms]="bulle.delay"
+      ></span>
+    }
+  </div>
+
+  <section class="intro-hero">
+    <div class="intro-content">
+      <span class="eyebrow">Centre Kineline • Cours de 45 min</span>
+      <h1>Trois façons de bouger dans l’eau</h1>
+      <p>
+        Faites défiler pour découvrir nos disciplines aquatiques : <strong>Aquabike</strong>,
+        <strong>Aquapower</strong> et <strong>Aquagym</strong>. 21 cours par semaine, 6j/7, avec
+        plus de 200 client(e)s et 3 coachs.
+      </p>
+      <div class="hero-pills">
+        <span>21 cours / semaine</span>
+        <span>Lundi au samedi</span>
+        <span>+200 client(e)s</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="disciplines-stream">
+    @for (act of activites; track act.id) {
+      <section [id]="act.id" class="diag-band" [class.reversed]="!act.imageDroite">
+        <div class="diag-info">
+          <div class="info-inner">
+            <div class="top-line">
+              <span class="num">{{ act.numero }}</span>
+              <span class="pill-info">{{ act.rythme }}</span>
+              <span class="price-tag">{{ act.tarifUnite }}</span>
+            </div>
+
+            <h2>{{ act.titre }}</h2>
+            <p class="sous-titre">{{ act.sousTitre }}</p>
+            <p class="description">{{ act.description }}</p>
+
+            <a
+              class="schedule-link"
+              [routerLink]="['/seances', act.id]"
+              [attr.aria-label]="'Voir les séances — ' + act.titre"
+            >
+              Voir les séances <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="diag-media" [style.--accent]="act.accentCouleur">
+          @if (imageManquante()[act.id]) {
+            <div class="temp-visual">
+              <span class="temp-badge">Visuel temporaire</span>
+              <strong>{{ act.titre }}</strong>
+              <small>Déposez votre photo dans {{ act.placeholderPath }}</small>
+            </div>
+          } @else {
+            <img
+              [ngSrc]="act.imageUrl"
+              [alt]="act.titre"
+              fill
+              (error)="marquerImageAbsente(act.id)"
+            />
+          }
+        </div>
+      </section>
+    }
+  </main>
+</div>

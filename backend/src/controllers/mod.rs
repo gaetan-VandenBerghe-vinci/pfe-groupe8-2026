@@ -1,2 +1,3 @@
-pub mod users;
+pub mod reservations;
 pub mod seances;
+pub mod users;
