@@ -8,7 +8,7 @@ This repository contains two independently run applications:
 - `frontend/` is an Angular standalone application. `src/main.ts` bootstraps `App` with providers from `app.config.ts`; routes are in `app.routes.ts`, and API-facing types and HTTP calls live in `src/app/models/` and `src/app/services/`.
 - PostgreSQL is defined in `backend/compose.yaml`. The backend reads `DATABASE_URL` (through `dotenvy`) and binds to port `3000`. SQL setup files are under `backend/migration/`; startup does not apply them automatically.
 
-The frontend currently has a hard-coded activity landing page and a schedule service with local fallback data. Keep API changes coordinated: the frontend service currently targets port `8080` and expects `/seances` to return `Seance[]`, while the backend listens on `3000` and its `/seances/` handler currently returns text. Align the endpoint, port/configuration, and response contract when connecting these pieces.
+The frontend schedule service targets port `3000` and expects `/seances` to return `Seance[]` JSON, with optional `activite`, `du`, and `au` filters. The backend mounts that API from `controllers/seances.rs`; keep its response fields and French names aligned with `frontend/src/app/models/aqualine.model.ts`. `/reservations/temporaire` is a read-only development endpoint for the seeded temporary client; its seed SQL is a manual development script, not an automatically applied migration.
 
 ## Build, test, and lint
 

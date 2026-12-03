@@ -13,6 +13,18 @@ export interface Seance {
   places_max: number;
 }
 
+export interface Reservation {
+  seance_id: number;
+  activite: string;
+  date: string;
+  heure_debut: string;
+  heure_fin: string;
+  etat: EtatSeance;
+  motif_annulation: string | null;
+  reservation_annulee: boolean;
+  inscrite_le: string;
+}
+
 export interface JourFerie {
   date: string;
   nom: string;

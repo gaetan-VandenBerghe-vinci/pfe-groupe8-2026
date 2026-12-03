@@ -8,5 +8,11 @@ export const routes: Routes = [
     title: 'Séances | Kineline',
     loadComponent: () => import('./pages/seances/seances').then((module) => module.Seances),
   },
+  {
+    path: 'reservations',
+    title: 'Mes réservations | Kineline',
+    loadComponent: () =>
+      import('./pages/reservations/reservations').then((module) => module.Reservations),
+  },
   { path: '**', redirectTo: '' },
 ];

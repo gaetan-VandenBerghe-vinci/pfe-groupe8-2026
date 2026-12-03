@@ -1,7 +1,7 @@
 mod controllers;
 mod models;
-mod state;
 mod services;
+mod state;
 
 use axum::{
     Router,
@@ -11,14 +11,11 @@ use sqlx::postgres::PgPoolOptions;
 use state::AppState;
 use tower_http::cors::CorsLayer;
 
-
 #[tokio::main]
 async fn main() {
-
     dotenvy::dotenv().ok(); // charge le fichier .env
 
-    let database_url = std::env::var("DATABASE_URL")
-        .expect("DATABASE_URL doit être définie");
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL doit être définie");
 
     let pool = PgPoolOptions::new()
         .max_connections(5)
@@ -33,11 +30,8 @@ async fn main() {
         .unwrap();
     println!("DB OK : {un}");
 
+    let state = AppState { db: pool };
 
-    let state = AppState { db: pool,
-     };
-
-    
     // build our application with a multiple route
     // our router
     let cors = CorsLayer::new()
@@ -51,9 +45,9 @@ async fn main() {
     let app = Router::new()
         .nest("/users", controllers::users::routes())
         .nest("/seances", controllers::seances::routes())
+        .nest("/reservations", controllers::reservations::routes())
         .layer(cors)
-        .with_state(state)
-    ;
+        .with_state(state);
 
     // run our app with hyper, listening globally on port 3000
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();

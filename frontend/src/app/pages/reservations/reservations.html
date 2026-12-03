@@ -1,0 +1,54 @@
+<main class="reservations">
+  <a class="back-link" routerLink="/">← Retour aux activités</a>
+
+  <h1 #titrePage tabindex="-1">Mes réservations</h1>
+  <p class="intro">Compte temporaire de démonstration</p>
+
+  @let resultat = page();
+  @switch (resultat.etat) {
+    @case ('chargement') {
+      <p class="message" role="status">Chargement de vos réservations…</p>
+    }
+    @case ('compte-demo-absent') {
+      <p class="message" role="alert">
+        Le compte temporaire n’existe pas encore. Exécutez
+        <code>backend/examples/reservations_client_temporaire.sql</code> après les migrations et la
+        génération des séances.
+      </p>
+    }
+    @case ('erreur') {
+      <p class="message" role="alert">Impossible de charger les réservations pour le moment.</p>
+    }
+    @case ('charge') {
+      @if (resultat.reservations.length) {
+        <ul class="reservation-list">
+          @for (reservation of resultat.reservations; track reservation.seance_id) {
+            <li
+              class="reservation"
+              [class.cancelled]="reservation.reservation_annulee || reservation.etat === 'annulee'"
+            >
+              <div class="reservation-heading">
+                <h2>{{ nomActivite(reservation.activite) }}</h2>
+                <span class="status">
+                  {{ statut(reservation) }}
+                </span>
+              </div>
+              <p class="session-time">
+                <time [attr.datetime]="reservation.date">{{ dateFormatee(reservation.date) }}</time>
+                · {{ reservation.heure_debut }}–{{ reservation.heure_fin }}
+              </p>
+              @if (reservation.motif_annulation) {
+                <p class="cancellation-reason">{{ reservation.motif_annulation }}</p>
+              }
+              <p class="registration-date">
+                Inscription du {{ dateFormatee(reservation.inscrite_le.slice(0, 10)) }}
+              </p>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="message" role="status">Ce compte n’a pas encore de réservation.</p>
+      }
+    }
+  }
+</main>

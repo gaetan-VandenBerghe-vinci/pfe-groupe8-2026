@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { JourFerie, Seance } from '../models/aqualine.model';
+import { JourFerie, Reservation, Seance } from '../models/aqualine.model';
 
 @Injectable({ providedIn: 'root' })
 export class AqualineService {
@@ -16,5 +16,9 @@ export class AqualineService {
     return this.http.get<JourFerie[]>(`${this.apiUrl}/seances/jours-feries`, {
       params: { du, au },
     });
+  }
+
+  obtenirReservationsTemporaires(): Observable<Reservation[]> {
+    return this.http.get<Reservation[]>(`${this.apiUrl}/reservations/temporaire`);
   }
 }
