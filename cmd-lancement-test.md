@@ -55,6 +55,7 @@ docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U use
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/04_belgian_public_holidays.sql
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/05_renommer_tables.sql
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/06_auth_password.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/07_legacy_password_nullable.sql
 ```
 
 Puis crée les séances futures :
@@ -63,7 +64,7 @@ Puis crée les séances futures :
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/scripts/generate_sessions_through_february_2027.sql
 ```
 
-`02_session_schema.sql` n’est pas idempotent : ne la relance pas sur une base déjà initialisée. Si les migrations 01 à 05 sont déjà appliquées, exécute seulement `06_auth_password.sql`.
+`02_session_schema.sql` n’est pas idempotent : ne la relance pas sur une base déjà initialisée. Si les migrations 01 à 05 sont déjà appliquées, exécute seulement `06_auth_password.sql` et `07_legacy_password_nullable.sql`.
 
 ## Authentification
 
@@ -73,4 +74,4 @@ L’inscription et la connexion sont disponibles sur `/auth/register` et `/auth/
 curl -H "Authorization: Bearer <jeton>" http://localhost:3000/auth/me
 ```
 
-L’inscription attend un JSON avec `name`, `email` et `password`. Les mots de passe existants avant la migration 06 ne peuvent pas être utilisés pour se connecter : aucun mot de passe n’a été enregistré pour ces comptes.
+L’inscription attend un JSON avec `name`, `email` et `password`. Les comptes dont `password_hash` est vide ne peuvent pas se connecter avant la mise en place d’une réinitialisation de mot de passe.

@@ -1,0 +1,142 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import {
+  AbstractControl,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
+import { ApiError, AuthResponse } from '../../models/auth.model';
+import { AuthService, SessionStorageError } from '../../services/auth.service';
+
+type AuthMode = 'login' | 'register';
+
+@Component({
+  selector: 'app-auth',
+  imports: [ReactiveFormsModule, RouterLink],
+  templateUrl: './auth.html',
+  styleUrl: './auth.scss',
+})
+export class Auth {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  protected readonly mode = signal<AuthMode>('login');
+  protected readonly loading = signal(false);
+  protected readonly errorMessage = signal<string | null>(null);
+
+  protected readonly loginForm = new FormGroup({
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email, Validators.maxLength(254)],
+    }),
+    password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+  });
+
+  protected readonly registerForm = new FormGroup(
+    {
+      name: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required, Validators.maxLength(100)],
+      }),
+      email: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required, Validators.email, Validators.maxLength(254)],
+      }),
+      password: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required, Validators.minLength(8), Validators.maxLength(128)],
+      }),
+      confirmPassword: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required],
+      }),
+    },
+    { validators: samePasswords },
+  );
+
+  protected setMode(mode: AuthMode): void {
+    this.mode.set(mode);
+    this.errorMessage.set(null);
+  }
+
+  protected submitLogin(): void {
+    if (this.loginForm.invalid) {
+      this.loginForm.markAllAsTouched();
+      return;
+    }
+
+    this.loading.set(true);
+    this.errorMessage.set(null);
+    this.auth
+      .login(this.loginForm.getRawValue())
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: (response) => this.onAuthenticated(response),
+        error: (error: unknown) => this.errorMessage.set(readErrorMessage(error)),
+      });
+  }
+
+  protected submitRegister(): void {
+    if (this.registerForm.invalid) {
+      this.registerForm.markAllAsTouched();
+      return;
+    }
+
+    const { name, email, password } = this.registerForm.getRawValue();
+    this.loading.set(true);
+    this.errorMessage.set(null);
+    this.auth
+      .register({ name, email, password })
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: (response) => this.onAuthenticated(response),
+        error: (error: unknown) => this.errorMessage.set(readErrorMessage(error)),
+      });
+  }
+
+  private onAuthenticated(response: AuthResponse): void {
+    try {
+      this.auth.storeSession(response);
+      void this.router.navigateByUrl('/');
+    } catch (error: unknown) {
+      if (!(error instanceof SessionStorageError)) {
+        throw error;
+      }
+
+      this.errorMessage.set('La session ne peut pas être enregistrée dans ce navigateur.');
+    }
+  }
+}
+
+const samePasswords: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
+  const password = control.get('password')?.value;
+  const confirmation = control.get('confirmPassword')?.value;
+
+  return !confirmation || password === confirmation ? null : { passwordMismatch: true };
+};
+
+function readErrorMessage(error: unknown): string {
+  if (!(error instanceof HttpErrorResponse)) {
+    return 'Une erreur inattendue est survenue. Réessayez.';
+  }
+
+  const body: unknown = error.error;
+  if (typeof body === 'object' && body !== null && 'error' in body) {
+    const apiError = body as Partial<ApiError>;
+    if (typeof apiError.error === 'string') {
+      return apiError.error;
+    }
+  }
+
+  if (error.status === 0) {
+    return 'Le serveur est indisponible. Vérifiez votre connexion et réessayez.';
+  }
+
+  return 'Impossible de traiter la demande. Vérifiez vos informations et réessayez.';
+}
