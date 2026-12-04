@@ -14,5 +14,11 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/reservations/reservations').then((module) => module.Reservations),
   },
+  {
+    path: 'gestionnaire',
+    title: 'Espace gestionnaire | Kineline',
+    loadComponent: () =>
+      import('./pages/gestionnaire/gestionnaire').then((module) => module.Gestionnaire),
+  },
   { path: '**', redirectTo: '' },
 ];

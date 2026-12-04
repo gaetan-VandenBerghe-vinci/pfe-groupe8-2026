@@ -39,17 +39,22 @@ async fn main() {
             HeaderValue::from_static("http://localhost:4200"),
             HeaderValue::from_static("http://127.0.0.1:4200"),
         ])
-        .allow_methods([Method::GET, Method::POST])
-        .allow_headers([header::CONTENT_TYPE]);
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_headers([header::CONTENT_TYPE, header::COOKIE])
+        .allow_credentials(true);
 
     let app = Router::new()
         .nest("/users", controllers::users::routes())
         .nest("/seances", controllers::seances::routes())
         .nest("/reservations", controllers::reservations::routes())
+        .nest("/gestionnaire", controllers::gestionnaire::routes())
         .layer(cors)
         .with_state(state);
 
     // run our app with hyper, listening globally on port 3000
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    let port = std::env::var("PORT").unwrap_or_else(|_| "3000".to_owned());
+    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
+        .await
+        .unwrap();
     axum::serve(listener, app).await.unwrap();
 }

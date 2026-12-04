@@ -8,7 +8,7 @@ pub const COURRIEL_CLIENT_TEMPORAIRE: &str = "reservations.demo@kineline.test";
 pub async fn obtenir_reservations_client_temporaire(
     State(etat_application): State<AppState>,
 ) -> Result<Json<Vec<Reservation>>, StatusCode> {
-    let id_client = sqlx::query_scalar::<_, i32>("SELECT id FROM users WHERE email = $1")
+    let id_client = sqlx::query_scalar::<_, i32>("SELECT client_id FROM clients WHERE email = $1")
         .bind(COURRIEL_CLIENT_TEMPORAIRE)
         .fetch_optional(&etat_application.db)
         .await
@@ -27,33 +27,33 @@ pub async fn lister_reservations_client(
     id_client: i32,
 ) -> Result<Vec<Reservation>, sqlx::Error> {
     sqlx::query_as::<_, Reservation>(
-        "SELECT s.id AS seance_id,
-                a.slug AS activite,
-                s.session_date AS date,
-                to_char(s.starts_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut,
-                to_char(s.ends_at AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_fin,
+        "SELECT s.seance_id,
+                ts.code AS activite,
+                s.date,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut,
+                to_char(s.heure_fin AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_fin,
                 CASE
-                    WHEN s.status = 'cancelled' THEN 'annulee'
-                    WHEN s.ends_at <= CURRENT_TIMESTAMP THEN 'terminee'
+                    WHEN s.etat IN ('annulee', 'cancelled') THEN 'annulee'
+                    WHEN s.heure_fin <= CURRENT_TIMESTAMP THEN 'terminee'
                     ELSE 'planifiee'
                 END AS etat,
-                s.cancellation_reason AS motif_annulation,
-                r.cancelled_at IS NOT NULL AS reservation_annulee,
+                s.motif_annulation,
+                r.date_annulation IS NOT NULL AS reservation_annulee,
                 to_char(
-                    r.registered_at AT TIME ZONE 'Europe/Brussels',
+                    r.date_inscription AT TIME ZONE 'Europe/Brussels',
                     'YYYY-MM-DD HH24:MI'
                 ) AS inscrite_le
-         FROM registration AS r
-         JOIN session AS s ON s.id = r.session_id
-         JOIN recurring_slot AS rs ON rs.id = s.recurring_slot_id
-         JOIN activity AS a ON a.id = rs.activity_id
-         WHERE r.user_id = $1
+         FROM inscriptions_seances AS r
+         JOIN seances AS s ON s.seance_id = r.seance_id
+         JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
+         WHERE r.client_id = $1
          ORDER BY
              CASE
-                 WHEN r.cancelled_at IS NULL AND s.ends_at >= CURRENT_TIMESTAMP THEN 0
+                 WHEN r.date_annulation IS NULL AND s.heure_fin >= CURRENT_TIMESTAMP THEN 0
                  ELSE 1
              END,
-             s.starts_at",
+             s.heure_debut",
     )
     .bind(id_client)
     .fetch_all(base_donnees)
