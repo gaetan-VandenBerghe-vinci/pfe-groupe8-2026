@@ -16,6 +16,11 @@ async fn main() {
     dotenvy::dotenv().ok(); // charge le fichier .env
 
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL doit être définie");
+    let jwt_secret = std::env::var("AUTH_JWT_SECRET").expect("AUTH_JWT_SECRET doit être définie");
+    assert!(
+        jwt_secret.len() >= 32,
+        "AUTH_JWT_SECRET doit contenir au moins 32 octets"
+    );
 
     let pool = PgPoolOptions::new()
         .max_connections(5)
@@ -30,7 +35,10 @@ async fn main() {
         .unwrap();
     println!("DB OK : {un}");
 
-    let state = AppState { db: pool };
+    let state = AppState {
+        db: pool,
+        jwt_secret,
+    };
 
     // build our application with a multiple route
     // our router
@@ -40,9 +48,10 @@ async fn main() {
             HeaderValue::from_static("http://127.0.0.1:4200"),
         ])
         .allow_methods([Method::GET, Method::POST])
-        .allow_headers([header::CONTENT_TYPE]);
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION]);
 
     let app = Router::new()
+        .nest("/auth", controllers::auth::routes())
         .nest("/users", controllers::users::routes())
         .nest("/seances", controllers::seances::routes())
         .nest("/reservations", controllers::reservations::routes())
