@@ -38,6 +38,7 @@ async fn main() {
     let state = AppState {
         db: pool,
         jwt_secret,
+        notifications: services::notifications::ServiceNotifications::depuis_configuration(),
     };
 
     // build our application with a multiple route

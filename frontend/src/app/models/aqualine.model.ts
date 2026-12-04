@@ -22,6 +22,7 @@ export interface Reservation {
   etat: EtatSeance;
   motif_annulation: string | null;
   reservation_annulee: boolean;
+  annulable: boolean;
   inscrite_le: string;
 }
 

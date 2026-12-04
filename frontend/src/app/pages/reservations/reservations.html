@@ -2,7 +2,15 @@
   <a class="back-link" routerLink="/">← Retour aux activités</a>
 
   <h1 #titrePage tabindex="-1">Mes réservations</h1>
-  <p class="intro">Compte temporaire de démonstration</p>
+  @if (!connecte()) {
+    <p class="intro">Compte temporaire de démonstration</p>
+  }
+  @if (annulationConfirmee()) {
+    <p class="message" role="status">Votre inscription a été annulée.</p>
+  }
+  @if (erreurAnnulation()) {
+    <p class="message" role="alert">{{ erreurAnnulation() }}</p>
+  }
 
   @let resultat = page();
   @switch (resultat.etat) {
@@ -43,11 +51,39 @@
               <p class="registration-date">
                 Inscription du {{ dateFormatee(reservation.inscrite_le.slice(0, 10)) }}
               </p>
+              @if (resultat.connecte && connecte() && reservation.annulable) {
+                <button
+                  type="button"
+                  class="cancel-button"
+                  [disabled]="annulationEnCours() !== null"
+                  [attr.aria-label]="
+                    'Annuler l’inscription à ' +
+                    nomActivite(reservation.activite) +
+                    ' du ' +
+                    dateFormatee(reservation.date) +
+                    ' à ' +
+                    reservation.heure_debut
+                  "
+                  (click)="annulerReservation(reservation.seance_id)"
+                >
+                  {{
+                    annulationEnCours() === reservation.seance_id
+                      ? 'Annulation…'
+                      : 'Annuler l’inscription'
+                  }}
+                </button>
+              }
             </li>
           }
         </ul>
       } @else {
-        <p class="message" role="status">Ce compte n’a pas encore de réservation.</p>
+        <p class="message" role="status">
+          {{
+            resultat.connecte
+              ? 'Vous n’avez pas encore de réservation.'
+              : 'Ce compte n’a pas encore de réservation.'
+          }}
+        </p>
       }
     }
   }

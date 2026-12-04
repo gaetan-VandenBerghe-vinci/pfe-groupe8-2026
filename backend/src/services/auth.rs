@@ -169,6 +169,10 @@ pub async fn get_current_user(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> ApiResult<Json<User>> {
+    utilisateur_authentifie(&state, &headers).await.map(Json)
+}
+
+pub async fn utilisateur_authentifie(state: &AppState, headers: &HeaderMap) -> ApiResult<User> {
     let token = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
@@ -200,21 +204,18 @@ pub async fn get_current_user(
         )
     })?;
 
-    let user =
-        sqlx::query_as::<_, User>("SELECT client_id, nom, email FROM clients WHERE client_id = $1")
-            .bind(client_id)
-            .fetch_optional(&state.db)
-            .await
-            .map_err(|error| {
-                eprintln!("Current user lookup failed: {error}");
-                api_error(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Impossible de charger le compte.",
-                )
-            })?
-            .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, INVALID_CREDENTIALS))?;
-
-    Ok(Json(user))
+    sqlx::query_as::<_, User>("SELECT client_id, nom, email FROM clients WHERE client_id = $1")
+        .bind(client_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|error| {
+            eprintln!("Current user lookup failed: {error}");
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Impossible de charger le compte.",
+            )
+        })?
+        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, INVALID_CREDENTIALS))
 }
 
 fn is_valid_email(email: &str) -> bool {

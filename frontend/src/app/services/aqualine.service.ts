@@ -21,4 +21,12 @@ export class AqualineService {
   obtenirReservationsTemporaires(): Observable<Reservation[]> {
     return this.http.get<Reservation[]>(`${API_BASE_URL}/reservations/temporaire`);
   }
+
+  obtenirMesReservations(): Observable<Reservation[]> {
+    return this.http.get<Reservation[]>(`${API_BASE_URL}/reservations`);
+  }
+
+  annulerReservation(seanceId: number): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/reservations/${seanceId}/annulation`, null);
+  }
 }

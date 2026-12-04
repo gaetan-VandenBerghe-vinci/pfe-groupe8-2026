@@ -12,5 +12,6 @@ pub struct Reservation {
     pub etat: String,
     pub motif_annulation: Option<String>,
     pub reservation_annulee: bool,
+    pub annulable: bool,
     pub inscrite_le: String,
 }

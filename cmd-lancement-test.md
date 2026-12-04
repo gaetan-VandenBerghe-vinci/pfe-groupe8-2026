@@ -4,10 +4,10 @@
 
 Ouvre trois terminaux depuis la racine du dépôt.
 
-### Terminal 1 — PostgreSQL
+### Terminal 1 — PostgreSQL et Mailpit
 
 ```bash
-docker compose -f backend/compose.yaml up -d db
+docker compose -f backend/compose.yaml up -d db mailpit
 ```
 
 ### Terminal 2 — Backend
@@ -43,6 +43,23 @@ curl -i http://localhost:3000/reservations/temporaire
 ```
 
 La réponse attendue est `200 OK` avec une liste JSON de réservations.
+
+## Tester le mail d’annulation
+
+1. Crée un compte avec l’adresse `client.demo@kineline.test` depuis **Connexion**.
+2. S’il n’a pas encore de réservation, ajoute-lui une séance future dans la base de développement avec la commande ci-dessous.
+3. Dans **Mes réservations**, clique sur **Annuler l’inscription**, puis confirme.
+4. Ouvre <http://localhost:8025>. Le mail doit apparaître dans Mailpit avec le nom du client et les détails de la séance.
+
+Exécute cette commande depuis la racine du dépôt, après avoir généré les séances futures.
+
+```bash
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api -c "INSERT INTO inscriptions_seances (seance_id, client_id) SELECT s.seance_id, c.client_id FROM seances AS s CROSS JOIN clients AS c WHERE c.email = 'client.demo@kineline.test' AND s.etat = 'scheduled' AND s.heure_debut > CURRENT_TIMESTAMP AND NOT EXISTS (SELECT 1 FROM inscriptions_seances AS i WHERE i.seance_id = s.seance_id AND i.client_id = c.client_id) ORDER BY s.heure_debut, s.seance_id LIMIT 1 ON CONFLICT DO NOTHING;"
+```
+
+Mailpit fonctionne sans compte. L’adresse de démonstration du gestionnaire est `gestionnaire@kineline.test`. Pour la modifier, ajoute `NOTIFICATION_GESTIONNAIRE_EMAIL` à `backend/.env` et relance le backend. Les messages sont consultables dans la boîte locale de Mailpit.
+
+Si Mailpit est indisponible au moment de l’annulation, le backend conserve l’annulation et journalise l’échec de l’envoi. L’envoi n’est pas retenté automatiquement.
 
 ## Initialisation d’une base vide uniquement
 

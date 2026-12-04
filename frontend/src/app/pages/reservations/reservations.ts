@@ -1,10 +1,19 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, afterNextRender, inject, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { catchError, map, of, startWith } from 'rxjs';
+import { Subject, catchError, finalize, map, of, startWith, switchMap } from 'rxjs';
 import { Reservation } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
+import { AuthService } from '../../services/auth.service';
 
 const nomsActivites = new Map([
   ['aquabike', 'Aquabike'],
@@ -21,7 +30,7 @@ type EtatPageReservations =
   | { etat: 'chargement' }
   | { etat: 'compte-demo-absent' }
   | { etat: 'erreur' }
-  | { etat: 'charge'; reservations: Reservation[] };
+  | { etat: 'charge'; reservations: Reservation[]; connecte: boolean };
 
 @Component({
   selector: 'app-reservations',
@@ -31,21 +40,80 @@ type EtatPageReservations =
 })
 export class Reservations {
   private readonly aqualine = inject(AqualineService);
+  private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
+  private readonly actualiser = new Subject<void>();
 
-  protected readonly page = toSignal(
-    this.aqualine.obtenirReservationsTemporaires().pipe(
-      map((reservations) => ({ etat: 'charge', reservations }) as const),
-      catchError((error: HttpErrorResponse) =>
-        of({ etat: error.status === 404 ? 'compte-demo-absent' : 'erreur' } as const),
-      ),
-      startWith({ etat: 'chargement' } as const),
+  protected readonly connecte = this.auth.isAuthenticated;
+  protected readonly annulationEnCours = signal<number | null>(null);
+  protected readonly annulationConfirmee = signal(false);
+  protected readonly erreurAnnulation = signal('');
+
+  protected readonly page = toSignal<EtatPageReservations, EtatPageReservations>(
+    toObservable(this.auth.user).pipe(
+      switchMap((utilisateur) => {
+        const connecte = utilisateur !== null;
+        const reservations = connecte
+          ? this.aqualine.obtenirMesReservations()
+          : this.aqualine.obtenirReservationsTemporaires();
+
+        return this.actualiser.pipe(
+          startWith(undefined),
+          switchMap(() =>
+            reservations.pipe(
+              map((reservations) => ({ etat: 'charge', reservations, connecte }) as const),
+              catchError((erreur: HttpErrorResponse) =>
+                of({
+                  etat: !connecte && erreur.status === 404 ? 'compte-demo-absent' : 'erreur',
+                } as const),
+              ),
+            ),
+          ),
+          startWith({ etat: 'chargement' } as const),
+        );
+      }),
     ),
-    { initialValue: { etat: 'chargement' } as const },
+    { initialValue: { etat: 'chargement' } },
   );
 
   constructor() {
     afterNextRender(() => this.titrePage().nativeElement.focus({ preventScroll: true }));
+  }
+
+  protected annulerReservation(seanceId: number): void {
+    if (
+      this.annulationEnCours() !== null ||
+      !window.confirm('Voulez-vous annuler cette inscription ?')
+    ) {
+      return;
+    }
+
+    this.annulationEnCours.set(seanceId);
+    this.erreurAnnulation.set('');
+    this.annulationConfirmee.set(false);
+
+    this.aqualine
+      .annulerReservation(seanceId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.annulationEnCours.set(null)),
+      )
+      .subscribe({
+        next: () => {
+          this.annulationConfirmee.set(true);
+          this.titrePage().nativeElement.focus({ preventScroll: true });
+          this.actualiser.next();
+        },
+        error: (erreur: HttpErrorResponse) => {
+          if (erreur.status === 409 || erreur.status === 404) {
+            this.erreurAnnulation.set('Cette inscription ne peut plus être annulée.');
+            this.actualiser.next();
+          } else {
+            this.erreurAnnulation.set('Impossible d’annuler cette inscription pour le moment.');
+          }
+        },
+      });
   }
 
   protected nomActivite(activite: string): string {
