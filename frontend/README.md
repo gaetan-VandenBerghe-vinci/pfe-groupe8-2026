@@ -44,6 +44,12 @@ To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use th
 ng test
 ```
 
+## Authentication
+
+The sign-in and account creation form is available at `/connexion`. Sessions are kept in browser
+storage until the backend-issued bearer token expires (24 hours). The token is attached only to
+requests sent to the local backend. The backend must be running with its `AUTH_JWT_SECRET` set.
+
 ## Running end-to-end tests
 
 For end-to-end (e2e) testing, run:

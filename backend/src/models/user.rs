@@ -11,10 +11,29 @@ pub struct User {
     pub email: String,
 }
 
-// Ce qu'on reçoit du client : pas d'id, c'est la base qui le génère
 #[derive(Deserialize)]
-pub struct CreateUser {
+pub struct RegisterRequest {
     #[serde(rename = "name")]
     pub nom: String,
     pub email: String,
+    pub password: String,
+}
+
+#[derive(Deserialize)]
+pub struct LoginRequest {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Serialize)]
+pub struct AuthResponse {
+    pub access_token: String,
+    pub token_type: &'static str,
+    pub expires_in: u64,
+    pub user: User,
+}
+
+#[derive(Serialize)]
+pub struct ApiError {
+    pub error: &'static str,
 }
