@@ -16,6 +16,14 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/seances/seances').then((module) => module.Seances),
   },
   {
+    path: 'annulation-reservation',
+    title: 'Annuler une réservation | Kineline',
+    loadComponent: () =>
+      import('./pages/annulation-invite/annulation-invite').then(
+        (module) => module.AnnulationInvitePage,
+      ),
+  },
+  {
     path: 'reservations',
     title: 'Mes réservations | Kineline',
     canActivate: [

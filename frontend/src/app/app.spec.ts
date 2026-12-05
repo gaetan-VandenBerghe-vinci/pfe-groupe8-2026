@@ -46,6 +46,20 @@ describe('App', () => {
     expect(destinations).toEqual(['/seances/aquabike', '/seances/aquapower', '/seances/aquagym']);
   });
 
+  it('revient à l’accueil en cliquant sur le logo Kineline', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/connexion');
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLAnchorElement>('.brand')!.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/');
+    expect(page.querySelector('h1')?.textContent).toContain('Trois façons de bouger');
+  });
+
   it('redirige un visiteur qui ouvre directement la page des réservations', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
@@ -193,5 +207,86 @@ describe('App', () => {
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/#aquagym');
     expect(page.querySelectorAll('footer#contact')).toHaveLength(1);
+  });
+
+  it('réserve comme invité puis confirme séparément une annulation depuis son lien', async () => {
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const http = TestBed.inject(HttpTestingController);
+    await router.navigateByUrl('/seances/aquabike');
+    await fixture.whenStable();
+
+    const calendrier =
+      'http://localhost:3000/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05';
+    const joursFeries = 'http://localhost:3000/seances/jours-feries?du=2026-03-30&au=2026-04-05';
+    http.expectOne(calendrier).flush([
+      {
+        seance_id: 12,
+        activite: 'aquabike',
+        date: '2026-04-03',
+        heure_debut: '18:30',
+        heure_fin: '19:15',
+        etat: 'planifiee',
+        places_max: 16,
+        places_restantes: 16,
+        motif_annulation: null,
+      },
+    ]);
+    http.expectOne(joursFeries).flush([]);
+    await fixture.whenStable();
+    const dialogue = page.querySelector('dialog')!;
+    // L’ouverture native du dialogue dépend du navigateur.
+    dialogue.showModal = () => dialogue.setAttribute('open', '');
+    page.querySelector<HTMLButtonElement>('.session-actions button')?.click();
+    await fixture.whenStable();
+
+    for (const [id, valeur] of Object.entries({
+      'guest-name': 'Camille Test',
+      'guest-email': 'camille@kineline.test',
+    })) {
+      const champ = page.querySelector<HTMLInputElement>(`#${id}`)!;
+      champ.value = valeur;
+      champ.dispatchEvent(new Event('input'));
+    }
+    page.querySelector<HTMLFormElement>('.guest-form')!.dispatchEvent(new Event('submit'));
+    const creer = http.expectOne({
+      method: 'POST',
+      url: 'http://localhost:3000/reservations/invite',
+    });
+    expect(creer.request.body).toEqual({
+      seance_id: 12,
+      nom: 'Camille Test',
+      email: 'camille@kineline.test',
+    });
+    creer.flush({ email_envoye: true });
+    await fixture.whenStable();
+    http.expectOne(calendrier).flush([]);
+    http.expectOne(joursFeries).flush([]);
+    await fixture.whenStable();
+    expect(dialogue.textContent).toContain('e-mail de confirmation');
+
+    await router.navigateByUrl('/annulation-reservation#jeton-de-test');
+    await fixture.whenStable();
+    const urlInvite = 'http://localhost:3000/reservations/invite';
+    const consultation = http.expectOne({ method: 'POST', url: `${urlInvite}/consultation` });
+    expect(consultation.request.body).toEqual({ jeton: 'jeton-de-test' });
+    consultation.flush({
+      activite: 'Aquabike',
+      date_seance: '03/04/2026',
+      heure_debut: '18:30',
+      annulation_possible: true,
+      reservation_annulee: false,
+    });
+    await fixture.whenStable();
+    http.expectNone(`${urlInvite}/annulation`);
+    expect(page.querySelector('main')?.textContent).toContain('Aquabike');
+
+    page.querySelector<HTMLButtonElement>('main button')?.click();
+    const annulation = http.expectOne({ method: 'POST', url: `${urlInvite}/annulation` });
+    expect(annulation.request.body).toEqual({ jeton: 'jeton-de-test' });
+    annulation.flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    expect(page.querySelector('[role="status"]')?.textContent).toContain('a été annulée');
   });
 });

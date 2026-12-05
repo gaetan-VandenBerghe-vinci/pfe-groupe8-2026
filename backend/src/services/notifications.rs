@@ -1,7 +1,7 @@
 use std::{env, time::Duration};
 
 use lettre::{
-    AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
+    Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     message::{Mailbox, header::ContentType},
 };
 
@@ -9,6 +9,7 @@ use lettre::{
 pub struct ServiceNotifications {
     transport: AsyncSmtpTransport<Tokio1Executor>,
     gestionnaire: Mailbox,
+    url_frontend: String,
 }
 
 impl ServiceNotifications {
@@ -23,6 +24,8 @@ impl ServiceNotifications {
                 .port(1025)
                 .build(),
             gestionnaire,
+            url_frontend: env::var("FRONTEND_BASE_URL")
+                .unwrap_or_else(|_| "http://localhost:4200".to_owned()),
         }
     }
 
@@ -37,6 +40,23 @@ impl ServiceNotifications {
             "Bonjour,\n\n{client} a annulé son inscription à la séance de {activite} du {date} à {heure}.\n\nKineline"
         );
         self.envoyer(&self.gestionnaire, "Annulation d’une inscription", corps)
+            .await
+    }
+
+    pub async fn confirmer_reservation_invite(
+        &self,
+        email: Address,
+        nom: &str,
+        activite: &str,
+        date: &str,
+        heure: &str,
+        jeton: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let url = self.url_frontend.trim_end_matches('/');
+        let corps = format!(
+            "Bonjour {nom},\n\nVotre réservation pour {activite} le {date} à {heure} est confirmée.\n\nPour consulter ou annuler votre réservation :\n{url}/annulation-reservation#{jeton}\n\nKineline"
+        );
+        self.envoyer(&email.into(), "Confirmation de votre réservation", corps)
             .await
     }
 

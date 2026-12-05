@@ -1,0 +1,145 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { catchError, map, of, startWith, switchMap } from 'rxjs';
+import { AqualineService } from '../../services/aqualine.service';
+
+@Component({
+  selector: 'app-annulation-invite',
+  imports: [RouterLink],
+  template: `
+    <main>
+      <a routerLink="/">← Retour aux activités</a>
+      <h1 #titre tabindex="-1">Annuler une réservation</h1>
+      @let resultat = consultation();
+      @switch (resultat.etat) {
+        @case ('chargement') {
+          <p role="status">Recherche de la réservation…</p>
+        }
+        @case ('lien-invalide') {
+          <p role="alert">Ce lien de réservation est invalide.</p>
+        }
+        @case ('erreur') {
+          <p role="alert">Impossible de charger la réservation. Réessayez plus tard.</p>
+        }
+        @case ('charge') {
+          <p>
+            {{ resultat.reservation.activite }} le {{ resultat.reservation.date_seance }} à
+            {{ resultat.reservation.heure_debut }}.
+          </p>
+          @let action = annulation();
+          @if (
+            resultat.reservation.reservation_annulee ||
+            (action?.jeton === resultat.jeton && action?.etat === 'annulee')
+          ) {
+            <p role="status">Votre réservation a été annulée.</p>
+          } @else if (
+            !resultat.reservation.annulation_possible ||
+            (action?.jeton === resultat.jeton && action?.etat === 'trop-tard')
+          ) {
+            <p role="status">Le délai d’annulation est dépassé.</p>
+          } @else {
+            @if (action?.jeton === resultat.jeton && action?.etat === 'erreur') {
+              <p role="alert">Impossible d’annuler la réservation. Réessayez plus tard.</p>
+            }
+            <button
+              type="button"
+              [disabled]="action?.jeton === resultat.jeton && action?.etat === 'envoi'"
+              (click)="confirmer(resultat.jeton)"
+            >
+              {{
+                action?.jeton === resultat.jeton && action?.etat === 'envoi'
+                  ? 'Annulation en cours…'
+                  : 'Confirmer l’annulation'
+              }}
+            </button>
+          }
+        }
+      }
+    </main>
+  `,
+  styles: `
+    main {
+      max-width: 48rem;
+      margin-inline: auto;
+      padding: clamp(1.25rem, 5vw, 3rem);
+    }
+    a {
+      color: #0c5d6b;
+    }
+    button {
+      min-height: 44px;
+      padding: 0.55rem 1rem;
+      border: 0;
+      border-radius: 0.5rem;
+      background: #0c5d6b;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+    :is(a, h1, button):focus-visible {
+      outline: 2px solid #0c5d6b;
+      outline-offset: 3px;
+    }
+  `,
+})
+export class AnnulationInvitePage {
+  private readonly aqualine = inject(AqualineService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly titre = viewChild.required<ElementRef<HTMLHeadingElement>>('titre');
+  protected readonly annulation = signal<{
+    jeton: string;
+    etat: 'envoi' | 'annulee' | 'trop-tard' | 'erreur';
+  } | null>(null);
+
+  protected readonly consultation = toSignal(
+    this.route.fragment.pipe(
+      switchMap((jeton) =>
+        jeton
+          ? this.aqualine.consulterAnnulationInvite(jeton).pipe(
+              map((reservation) => ({ etat: 'charge', jeton, reservation }) as const),
+              catchError((erreur: HttpErrorResponse) =>
+                of({ etat: erreur.status === 404 ? 'lien-invalide' : 'erreur' } as const),
+              ),
+              startWith({ etat: 'chargement' } as const),
+            )
+          : of({ etat: 'lien-invalide' } as const),
+      ),
+    ),
+    { initialValue: { etat: 'chargement' } as const },
+  );
+
+  constructor() {
+    afterNextRender(() => this.titre().nativeElement.focus({ preventScroll: true }));
+  }
+
+  protected confirmer(jeton: string): void {
+    if (this.annulation()?.jeton === jeton && this.annulation()?.etat === 'envoi') return;
+    this.annulation.set({ jeton, etat: 'envoi' });
+    this.aqualine
+      .annulerReservationInvite(jeton)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.annulation.set({ jeton, etat: 'annulee' });
+          this.titre().nativeElement.focus({ preventScroll: true });
+        },
+        error: (erreur: HttpErrorResponse) =>
+          this.annulation.set({ jeton, etat: erreur.status === 409 ? 'trop-tard' : 'erreur' }),
+      });
+  }
+}

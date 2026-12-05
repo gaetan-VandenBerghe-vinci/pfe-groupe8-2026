@@ -43,6 +43,7 @@
                 <button
                   type="button"
                   class="cancel-button"
+                  aria-haspopup="dialog"
                   [disabled]="annulationEnCours() !== null"
                   [attr.aria-label]="
                     textes.annulerReservation +
@@ -53,7 +54,7 @@
                     ' · ' +
                     reservation.heure_debut
                   "
-                  (click)="annulerReservation(reservation)"
+                  (click)="demanderAnnulation(reservation)"
                 >
                   @if (annulationEnCours() === reservation.seance_id) {
                     {{ textes.annulationEnCours }}
@@ -70,4 +71,32 @@
       }
     }
   }
+
+  <dialog
+    #dialogueAnnulation
+    class="annulation-dialog"
+    aria-labelledby="titre-annulation"
+    aria-describedby="description-annulation"
+    (close)="effacerSelectionAnnulation()"
+  >
+    <h2 id="titre-annulation">{{ textes.annulerReservation }}</h2>
+    <div id="description-annulation">
+      <p>{{ textes.confirmerAnnulation }}</p>
+      @if (reservationAAnnuler(); as reservation) {
+        <p class="session-time">
+          {{ nomActivite(reservation.activite) }}
+          · <time [attr.datetime]="reservation.date">{{ dateFormatee(reservation.date) }}</time> ·
+          {{ reservation.heure_debut }}–{{ reservation.heure_fin }}
+        </p>
+      }
+    </div>
+    <div class="annulation-actions">
+      <button type="button" class="keep-button" autofocus (click)="fermerDialogueAnnulation()">
+        {{ textes.conserverReservation }}
+      </button>
+      <button type="button" class="cancel-button confirm-button" (click)="confirmerAnnulation()">
+        {{ textes.confirmerAnnulationAction }}
+      </button>
+    </div>
+  </dialog>
 </main>

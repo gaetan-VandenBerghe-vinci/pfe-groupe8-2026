@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
   inject,
@@ -42,12 +43,16 @@ export class Reservations {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
+  private readonly dialogueAnnulation =
+    viewChild.required<ElementRef<HTMLDialogElement>>('dialogueAnnulation');
   private readonly actualisation = signal(0);
   private readonly requete = computed(() =>
     this.auth.isAuthenticated() ? this.actualisation() : null,
   );
   protected readonly annulationEnCours = signal<number | null>(null);
+  protected readonly reservationAAnnuler = signal<Reservation | null>(null);
   protected readonly messageAnnulation = signal<{ texte: string; erreur: boolean } | null>(null);
   protected readonly textes = obtenirTextesReservation();
 
@@ -93,17 +98,36 @@ export class Reservations {
     return 'Confirmée';
   }
 
-  protected annulerReservation(reservation: Reservation): void {
+  protected demanderAnnulation(reservation: Reservation): void {
     if (
+      this.reservationAAnnuler() ||
       this.annulationEnCours() !== null ||
-      !reservation.annulation_possible ||
-      !window.confirm(this.textes.confirmerAnnulation)
-    ) {
+      !reservation.annulation_possible
+    )
       return;
-    }
+
+    this.reservationAAnnuler.set(reservation);
+    afterNextRender(() => this.dialogueAnnulation().nativeElement.showModal(), {
+      injector: this.injector,
+    });
+  }
+
+  protected fermerDialogueAnnulation(): void {
+    this.dialogueAnnulation().nativeElement.close();
+  }
+
+  protected effacerSelectionAnnulation(): void {
+    this.reservationAAnnuler.set(null);
+  }
+
+  protected confirmerAnnulation(): void {
+    const reservation = this.reservationAAnnuler();
+    if (!reservation || this.annulationEnCours() !== null) return;
 
     this.annulationEnCours.set(reservation.seance_id);
     this.messageAnnulation.set(null);
+    this.fermerDialogueAnnulation();
+    this.titrePage().nativeElement.focus({ preventScroll: true });
     this.aqualine
       .annulerReservation(reservation.seance_id)
       .pipe(
@@ -113,7 +137,6 @@ export class Reservations {
       .subscribe({
         next: () => {
           this.messageAnnulation.set({ texte: this.textes.annulationSucces, erreur: false });
-          this.titrePage().nativeElement.focus({ preventScroll: true });
           this.actualisation.update((value) => value + 1);
         },
         error: (erreur: HttpErrorResponse) => {

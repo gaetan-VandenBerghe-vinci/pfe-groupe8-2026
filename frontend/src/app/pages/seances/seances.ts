@@ -10,8 +10,19 @@ import {
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, forkJoin, map, of, startWith, switchMap, throwError } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  catchError,
+  forkJoin,
+  map,
+  of,
+  startWith,
+  switchMap,
+  takeUntil,
+} from 'rxjs';
 import { CreditsReservation, Seance } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
@@ -21,8 +32,9 @@ type EtatConfirmation =
   | { etat: 'ferme' }
   | { etat: 'chargement' }
   | { etat: 'pret'; credits: CreditsReservation }
+  | { etat: 'invite'; erreur?: string }
   | { etat: 'envoi' }
-  | { etat: 'succes' }
+  | { etat: 'succes'; emailEnvoye?: boolean }
   | { etat: 'erreur'; code: string };
 
 const nomsActivites = new Map([
@@ -91,7 +103,7 @@ function grouperSeances(seances: Seance[]) {
 
 @Component({
   selector: 'app-seances',
-  imports: [RouterLink],
+  imports: [RouterLink, ReactiveFormsModule],
   templateUrl: './seances.html',
   styleUrl: './seances.scss',
 })
@@ -100,6 +112,7 @@ export class Seances {
   private readonly aqualine = inject(AqualineService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly fermetureDialogue = new Subject<void>();
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
   private readonly dialogue = viewChild.required<ElementRef<HTMLDialogElement>>('dialogue');
   private readonly parametres = toSignal(this.route.paramMap, {
@@ -112,6 +125,17 @@ export class Seances {
   protected readonly seanceSelectionnee = signal<Seance | null>(null);
   protected readonly confirmation = signal<EtatConfirmation>({ etat: 'ferme' });
   protected readonly textes = obtenirTextesReservation();
+  protected readonly connecte = this.auth.isAuthenticated;
+  protected readonly formulaireInvite = new FormGroup({
+    nom: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(100), Validators.pattern(/\S/)],
+    }),
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(254), Validators.email],
+    }),
+  });
   private readonly actualisation = signal(0);
 
   protected readonly semaine = computed(() => {
@@ -196,14 +220,18 @@ export class Seances {
 
   protected ouvrirConfirmation(seance: Seance): void {
     this.seanceSelectionnee.set(seance);
-    this.confirmation.set({ etat: 'chargement' });
+    const connecte = this.connecte();
+    this.formulaireInvite.reset();
+    this.confirmation.set({ etat: connecte ? 'chargement' : 'invite' });
     if (!this.dialogue().nativeElement.open) {
       this.dialogue().nativeElement.showModal();
     }
 
+    if (!connecte) return;
+
     this.aqualine
       .obtenirCreditsReservation(seance.seance_id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntil(this.fermetureDialogue), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (credits) => this.confirmation.set({ etat: 'pret', credits }),
         error: (error: unknown) =>
@@ -212,41 +240,67 @@ export class Seances {
   }
 
   protected fermerConfirmation(): void {
-    if (this.dialogue().nativeElement.open) {
+    if (this.confirmation().etat !== 'envoi' && this.dialogue().nativeElement.open) {
       this.dialogue().nativeElement.close();
     }
-    this.dialogueFerme();
+  }
+
+  protected annulerFermeture(event: Event): void {
+    if (this.confirmation().etat === 'envoi') event.preventDefault();
   }
 
   protected dialogueFerme(): void {
+    this.fermetureDialogue.next();
     this.seanceSelectionnee.set(null);
     this.confirmation.set({ etat: 'ferme' });
   }
 
-  protected confirmerReservation(): void {
+  protected confirmerReservation(sansAbonnement = false): void {
     const seance = this.seanceSelectionnee();
     const etat = this.confirmation();
     if (
       !seance ||
       etat.etat !== 'pret' ||
-      !etat.credits.abonnement_valide ||
-      etat.credits.seances_restantes < 1
+      sansAbonnement === etat.credits.abonnement_valide ||
+      (!sansAbonnement && etat.credits.seances_restantes < 1)
     ) {
       return;
     }
 
+    const requete = sansAbonnement
+      ? this.aqualine.reserverSansAbonnement(seance.seance_id).pipe(map(() => undefined))
+      : this.aqualine.creerReservation(seance.seance_id).pipe(map(() => undefined));
+    this.enregistrerReservation(requete);
+  }
+
+  protected confirmerReservationInvite(): void {
+    const seance = this.seanceSelectionnee();
+    if (!seance || this.confirmation().etat !== 'invite') return;
+    if (this.formulaireInvite.invalid) {
+      this.formulaireInvite.markAllAsTouched();
+      return;
+    }
+    const { nom, email } = this.formulaireInvite.getRawValue();
+    this.enregistrerReservation(
+      this.aqualine
+        .reserverCommeInvite(seance.seance_id, { nom: nom.trim(), email: email.trim() })
+        .pipe(map((reponse) => reponse.email_envoye)),
+      true,
+    );
+  }
+
+  private enregistrerReservation(requete: Observable<boolean | undefined>, invite = false): void {
     this.confirmation.set({ etat: 'envoi' });
-    this.aqualine
-      .creerReservation(seance.seance_id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.confirmation.set({ etat: 'succes' });
-          this.actualisation.update((value) => value + 1);
-        },
-        error: (error: unknown) =>
-          this.confirmation.set({ etat: 'erreur', code: this.codeErreur(error) }),
-      });
+    requete.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (emailEnvoye) => {
+        this.confirmation.set({ etat: 'succes', emailEnvoye });
+        this.actualisation.update((value) => value + 1);
+      },
+      error: (error: unknown) => {
+        const code = this.codeErreur(error);
+        this.confirmation.set(invite ? { etat: 'invite', erreur: code } : { etat: 'erreur', code });
+      },
+    });
   }
 
   protected peutConfirmer(): boolean {

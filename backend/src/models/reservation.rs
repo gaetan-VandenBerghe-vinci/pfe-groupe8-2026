@@ -22,6 +22,32 @@ pub struct CreateReservation {
     pub seance_id: i32,
 }
 
+#[derive(Deserialize)]
+pub struct CreateReservationInvite {
+    pub seance_id: i32,
+    pub nom: String,
+    pub email: String,
+}
+
+#[derive(Deserialize)]
+pub struct LienAnnulationInvite {
+    pub jeton: String,
+}
+
+#[derive(Serialize)]
+pub struct ReservationInviteCreee {
+    pub email_envoye: bool,
+}
+
+#[derive(Serialize)]
+pub struct AnnulationInvite {
+    pub activite: String,
+    pub date_seance: String,
+    pub heure_debut: String,
+    pub annulation_possible: bool,
+    pub reservation_annulee: bool,
+}
+
 #[derive(Serialize)]
 pub struct ReservationCreee {
     pub inscription_seance_id: i64,

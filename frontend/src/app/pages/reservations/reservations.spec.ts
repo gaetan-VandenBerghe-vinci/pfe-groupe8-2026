@@ -2,7 +2,6 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { vi } from 'vitest';
 import { routes } from '../../app.routes';
 import { AuthService } from '../../services/auth.service';
 import { Reservations } from './reservations';
@@ -24,7 +23,6 @@ describe('Reservations', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
     TestBed.inject(AuthService).logout();
-    vi.restoreAllMocks();
   });
 
   it('affiche les réservations du client connecté', async () => {
@@ -67,8 +65,7 @@ describe('Reservations', () => {
     expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
   });
 
-  it('annule une réservation autorisée et recharge la liste', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  it('demande confirmation dans le dialogue avant d’annuler et de recharger la liste', async () => {
     const fixture = TestBed.createComponent(Reservations);
     await fixture.whenStable();
 
@@ -90,13 +87,34 @@ describe('Reservations', () => {
     ]);
     await fixture.whenStable();
 
-    (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLButtonElement>('.cancel-button')
-      ?.click();
+    const page = fixture.nativeElement as HTMLElement;
+    const dialogue = page.querySelector('dialog')!;
+    dialogue.showModal = () => dialogue.setAttribute('open', '');
+    dialogue.close = () => {
+      dialogue.removeAttribute('open');
+      dialogue.dispatchEvent(new Event('close'));
+    };
+
+    const boutonAnnuler = page.querySelector<HTMLButtonElement>('.reservation .cancel-button')!;
+    boutonAnnuler.click();
+    await fixture.whenStable();
+    expect(dialogue.open).toBe(true);
+    expect(dialogue.textContent).toContain('Aquabike');
+    http.expectNone({ method: 'DELETE', url: 'http://localhost:3000/reservations/12' });
+
+    dialogue.querySelector<HTMLButtonElement>('.keep-button')!.click();
+    await fixture.whenStable();
+    expect(dialogue.open).toBe(false);
+    http.expectNone({ method: 'DELETE', url: 'http://localhost:3000/reservations/12' });
+
+    boutonAnnuler.click();
+    await fixture.whenStable();
+    dialogue.querySelector<HTMLButtonElement>('.confirm-button')!.click();
     http
       .expectOne({ method: 'DELETE', url: 'http://localhost:3000/reservations/12' })
       .flush({ seance_id: 12, seances_restantes: 4 });
     await fixture.whenStable();
+    expect(dialogue.open).toBe(false);
     http.expectOne('http://localhost:3000/reservations').flush([]);
     await fixture.whenStable();
 
