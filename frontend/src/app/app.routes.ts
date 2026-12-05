@@ -4,6 +4,11 @@ import { Home } from './home/home';
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: Home },
   {
+    path: 'connexion',
+    title: 'Connexion | Kineline',
+    loadComponent: () => import('./pages/auth/auth').then((module) => module.Auth),
+  },
+  {
     path: 'seances/:activite',
     title: 'Séances | Kineline',
     loadComponent: () => import('./pages/seances/seances').then((module) => module.Seances),

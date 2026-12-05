@@ -52,6 +52,7 @@ describe('App', () => {
       '/#aquapower',
       '/#aquagym',
       '/reservations',
+      '/connexion',
       '/seances/aquabike#contact',
     ]);
     expect(page.querySelector('footer#contact')?.textContent).toContain('info@kineline.be');
