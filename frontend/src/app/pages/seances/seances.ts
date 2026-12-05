@@ -14,6 +14,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, forkJoin, map, of, startWith, switchMap, throwError } from 'rxjs';
 import { CreditsReservation, Seance } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
+import { AuthService } from '../../services/auth.service';
 import { obtenirTextesReservation, texteErreurReservation } from './reservation-textes';
 
 type EtatConfirmation =
@@ -97,6 +98,7 @@ function grouperSeances(seances: Seance[]) {
 export class Seances {
   private readonly route = inject(ActivatedRoute);
   private readonly aqualine = inject(AqualineService);
+  private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
   private readonly dialogue = viewChild.required<ElementRef<HTMLDialogElement>>('dialogue');
@@ -153,15 +155,11 @@ export class Seances {
 
         const { activite, du, au } = requete;
         return forkJoin({
-          seances: this.aqualine.getSeances(activite, du, au),
+          seances: this.aqualine.getSeancesReservables(activite, du, au),
           joursFeries: this.aqualine.getJoursFeries(du, au),
-          reservations: this.aqualine
-            .obtenirReservationsTemporaires()
-            .pipe(
-              catchError((error: HttpErrorResponse) =>
-                error.status === 404 ? of([]) : throwError(() => error),
-              ),
-            ),
+          reservations: this.auth.isAuthenticated()
+            ? this.aqualine.obtenirMesReservations()
+            : of([]),
         }).pipe(
           map(
             ({ seances, joursFeries, reservations }) =>
@@ -204,7 +202,7 @@ export class Seances {
     }
 
     this.aqualine
-      .obtenirCreditsReservationTemporaire(seance.seance_id)
+      .obtenirCreditsReservation(seance.seance_id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (credits) => this.confirmation.set({ etat: 'pret', credits }),
@@ -239,7 +237,7 @@ export class Seances {
 
     this.confirmation.set({ etat: 'envoi' });
     this.aqualine
-      .creerReservationTemporaire(seance.seance_id)
+      .creerReservation(seance.seance_id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {

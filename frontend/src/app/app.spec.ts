@@ -59,7 +59,7 @@ describe('App', () => {
     expect(page.querySelector('h1')?.textContent).toContain('Séances Aquabike');
     expect(page.querySelector('[role="status"]')?.textContent).toContain('Chargement');
     const premiereSemaine =
-      'http://localhost:3000/seances?activite=aquabike&du=2026-03-30&au=2026-04-05';
+      'http://localhost:3000/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05';
     const joursFeries = 'http://localhost:3000/seances/jours-feries';
     const seance: Seance = {
       seance_id: 1,
@@ -85,7 +85,6 @@ describe('App', () => {
       },
     ]);
     http.expectOne(`${joursFeries}?du=2026-03-30&au=2026-04-05`).flush([]);
-    http.expectOne('http://localhost:3000/reservations/temporaire').flush([]);
     await fixture.whenStable();
 
     const dates = Array.from(page.querySelectorAll('.day h3 time'), (jour) =>
@@ -117,12 +116,13 @@ describe('App', () => {
     suivante.click();
     await fixture.whenStable();
     http
-      .expectOne('http://localhost:3000/seances?activite=aquabike&du=2026-04-06&au=2026-04-12')
+      .expectOne(
+        'http://localhost:3000/reservations/seances?activite=aquabike&du=2026-04-06&au=2026-04-12',
+      )
       .flush([]);
     http
       .expectOne(`${joursFeries}?du=2026-04-06&au=2026-04-12`)
       .flush([{ date: '2026-04-06', nom: 'Lundi de Pâques' }]);
-    http.expectOne('http://localhost:3000/reservations/temporaire').flush([]);
     await fixture.whenStable();
     expect(page.querySelectorAll('.day')).toHaveLength(7);
     expect(page.querySelector('.day.today')).toBeNull();
@@ -135,7 +135,6 @@ describe('App', () => {
     precedente.click();
     await fixture.whenStable();
     http.expectOne(`${joursFeries}?du=2026-03-30&au=2026-04-05`).flush([]);
-    http.expectOne('http://localhost:3000/reservations/temporaire').flush([]);
     http.expectOne(premiereSemaine).flush(null, { status: 500, statusText: 'Erreur serveur' });
     await fixture.whenStable();
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('Impossible de charger');

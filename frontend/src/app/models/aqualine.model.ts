@@ -15,6 +15,7 @@ export interface Seance {
 }
 
 export interface Reservation {
+  inscription_seance_id: number;
   seance_id: number;
   activite: string;
   date: string;
@@ -23,6 +24,7 @@ export interface Reservation {
   etat: EtatSeance;
   motif_annulation: string | null;
   reservation_annulee: boolean;
+  annulation_possible: boolean;
   inscrite_le: string;
 }
 
@@ -36,6 +38,11 @@ export interface ReservationCreee {
   inscription_seance_id: number;
   seance_id: number;
   seances_restantes: number;
+}
+
+export interface ReservationAnnulee {
+  seance_id: number;
+  seances_restantes: number | null;
 }
 
 export interface JourFerie {

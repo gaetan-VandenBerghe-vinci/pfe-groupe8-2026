@@ -1,15 +1,27 @@
-use axum::{Router, routing::{get, post}};
+use axum::{
+    Router,
+    routing::{delete, get},
+};
 
 use crate::{services, state::AppState};
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route(
-        "/temporaire",
-        get(services::reservations::obtenir_reservations_client_temporaire)
-            .post(services::reservations::creer_reservation_client_temporaire),
-    )
-    .route(
-        "/temporaire/credits",
-        get(services::reservations::obtenir_credits_client_temporaire),
-    )
+    Router::new()
+        .route(
+            "/",
+            get(services::reservations::obtenir_reservations_client)
+                .post(services::reservations::creer_reservation_client),
+        )
+        .route(
+            "/seances",
+            get(services::reservations::lister_seances_reservables),
+        )
+        .route(
+            "/credits",
+            get(services::reservations::obtenir_credits_reservation),
+        )
+        .route(
+            "/{seance_id}",
+            delete(services::reservations::annuler_reservation_client),
+        )
 }

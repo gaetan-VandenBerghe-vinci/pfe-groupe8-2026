@@ -181,6 +181,11 @@
         <p class="dialog-error" role="alert">
           {{ erreurReservation(etatConfirmation.code) }}
         </p>
+        @if (etatConfirmation.code === 'auth_requise') {
+          <p class="dialog-message">
+            <a routerLink="/connexion">{{ textes.connexion }}</a>
+          </p>
+        }
         <footer class="dialog-actions">
           <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
         </footer>
