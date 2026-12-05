@@ -1,10 +1,12 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { Seance } from './models/aqualine.model';
+import { authInterceptor } from './services/auth.interceptor';
+import { AuthService } from './services/auth.service';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -12,12 +14,17 @@ describe('App', () => {
     vi.setSystemTime(new Date('2026-03-29T22:30:00Z'));
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
     }).compileComponents();
   });
 
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
+    TestBed.inject(AuthService).logout();
     vi.useRealTimers();
   });
 
@@ -39,6 +46,50 @@ describe('App', () => {
     expect(destinations).toEqual(['/seances/aquabike', '/seances/aquapower', '/seances/aquagym']);
   });
 
+  it('redirige un visiteur qui ouvre directement la page des réservations', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+
+    await router.navigateByUrl('/reservations');
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/connexion');
+    expect(fixture.nativeElement.querySelector('nav a[href="/reservations"]')).toBeNull();
+    TestBed.inject(HttpTestingController).expectNone('http://localhost:3000/reservations');
+  });
+
+  it('affiche le lien des réservations pendant la session et redirige à la déconnexion', async () => {
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-de-test',
+      token_type: 'Bearer',
+      expires_in: 60,
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+    });
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/reservations');
+    await fixture.whenStable();
+
+    const requete = TestBed.inject(HttpTestingController).expectOne({
+      method: 'GET',
+      url: 'http://localhost:3000/reservations',
+    });
+    expect(requete.request.headers.get('Authorization')).toBe('Bearer jeton-de-test');
+    requete.flush([]);
+    await fixture.whenStable();
+
+    expect(page.querySelector('nav a[href="/reservations"]')?.textContent).toBe('Mes réservations');
+    expect(page.querySelector('[role="status"]')?.textContent).toContain(
+      'Vous n’avez pas encore de réservation.',
+    );
+    page.querySelector<HTMLButtonElement>('.logout-button')?.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/connexion');
+    expect(page.querySelector('nav a[href="/reservations"]')).toBeNull();
+  });
+
   it('charge la semaine de Bruxelles puis permet de passer à la suivante et de revenir', async () => {
     const fixture = TestBed.createComponent(App);
     const http = TestBed.inject(HttpTestingController);
@@ -51,7 +102,6 @@ describe('App', () => {
       '/#aquabike',
       '/#aquapower',
       '/#aquagym',
-      '/reservations',
       '/connexion',
       '/seances/aquabike#contact',
     ]);

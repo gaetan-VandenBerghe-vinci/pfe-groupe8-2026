@@ -25,6 +25,12 @@ describe('Reservations', () => {
       imports: [Reservations],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-de-test',
+      token_type: 'Bearer',
+      expires_in: 60,
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+    });
   });
 
   afterEach(() => {
@@ -33,28 +39,22 @@ describe('Reservations', () => {
     vi.restoreAllMocks();
   });
 
-  it('affiche les réservations du compte temporaire', async () => {
+  it('affiche les réservations du compte connecté', async () => {
     const fixture = TestBed.createComponent(Reservations);
     await fixture.whenStable();
 
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('http://localhost:3000/reservations/temporaire').flush([reservation]);
+    http.expectOne('http://localhost:3000/reservations').flush([reservation]);
     await fixture.whenStable();
 
     const page = fixture.nativeElement as HTMLElement;
     expect(page.querySelector('h1')?.textContent).toContain('Mes réservations');
     expect(page.querySelector('.reservation h2')?.textContent).toBe('Aquabike');
     expect(page.querySelector('.status')?.textContent).toContain('Confirmée');
-    expect(page.querySelector('.cancel-button')).toBeNull();
+    expect(page.querySelector('.cancel-button')).not.toBeNull();
   });
 
   it('annule une inscription du compte connecté et actualise son statut', async () => {
-    TestBed.inject(AuthService).storeSession({
-      access_token: 'jeton-de-test',
-      token_type: 'Bearer',
-      expires_in: 60,
-      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
-    });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const fixture = TestBed.createComponent(Reservations);
     await fixture.whenStable();
@@ -76,18 +76,5 @@ describe('Reservations', () => {
     expect(page.querySelector('.status')?.textContent).toContain('Inscription annulée');
     expect(page.querySelector('[role="status"]')?.textContent).toContain('a été annulée');
     expect(page.querySelector('.cancel-button')).toBeNull();
-  });
-
-  it('indique comment créer le compte temporaire absent', async () => {
-    const fixture = TestBed.createComponent(Reservations);
-    await fixture.whenStable();
-    TestBed.inject(HttpTestingController)
-      .expectOne('http://localhost:3000/reservations/temporaire')
-      .flush({}, { status: 404, statusText: 'Not Found' });
-    await fixture.whenStable();
-
-    expect(fixture.nativeElement.textContent).toContain(
-      'backend/examples/reservations_client_temporaire.sql',
-    );
   });
 });

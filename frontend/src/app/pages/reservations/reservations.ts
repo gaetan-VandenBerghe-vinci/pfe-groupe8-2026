@@ -9,7 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Subject, catchError, finalize, map, of, startWith, switchMap } from 'rxjs';
 import { Reservation } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
@@ -27,10 +27,7 @@ const formateurDateFrancais = new Intl.DateTimeFormat('fr-BE', {
 });
 
 type EtatPageReservations =
-  | { etat: 'chargement' }
-  | { etat: 'compte-demo-absent' }
-  | { etat: 'erreur' }
-  | { etat: 'charge'; reservations: Reservation[]; connecte: boolean };
+  { etat: 'chargement' } | { etat: 'erreur' } | { etat: 'charge'; reservations: Reservation[] };
 
 @Component({
   selector: 'app-reservations',
@@ -41,33 +38,34 @@ type EtatPageReservations =
 export class Reservations {
   private readonly aqualine = inject(AqualineService);
   private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
   private readonly actualiser = new Subject<void>();
 
-  protected readonly connecte = this.auth.isAuthenticated;
   protected readonly annulationEnCours = signal<number | null>(null);
   protected readonly annulationConfirmee = signal(false);
   protected readonly erreurAnnulation = signal('');
 
   protected readonly page = toSignal<EtatPageReservations, EtatPageReservations>(
-    toObservable(this.auth.user).pipe(
-      switchMap((utilisateur) => {
-        const connecte = utilisateur !== null;
-        const reservations = connecte
-          ? this.aqualine.obtenirMesReservations()
-          : this.aqualine.obtenirReservationsTemporaires();
+    toObservable(this.auth.isAuthenticated).pipe(
+      switchMap((connecte) => {
+        if (!connecte) {
+          void this.router.navigateByUrl('/connexion', { replaceUrl: true });
+          return of({ etat: 'chargement' } as const);
+        }
 
         return this.actualiser.pipe(
           startWith(undefined),
           switchMap(() =>
-            reservations.pipe(
-              map((reservations) => ({ etat: 'charge', reservations, connecte }) as const),
-              catchError((erreur: HttpErrorResponse) =>
-                of({
-                  etat: !connecte && erreur.status === 404 ? 'compte-demo-absent' : 'erreur',
-                } as const),
-              ),
+            this.aqualine.obtenirMesReservations().pipe(
+              map((reservations) => ({ etat: 'charge', reservations }) as const),
+              catchError((erreur: HttpErrorResponse) => {
+                if (erreur.status === 401) {
+                  this.auth.logout();
+                }
+                return of({ etat: 'erreur' } as const);
+              }),
             ),
           ),
           startWith({ etat: 'chargement' } as const),
@@ -106,7 +104,9 @@ export class Reservations {
           this.actualiser.next();
         },
         error: (erreur: HttpErrorResponse) => {
-          if (erreur.status === 409 || erreur.status === 404) {
+          if (erreur.status === 401) {
+            this.auth.logout();
+          } else if (erreur.status === 409 || erreur.status === 404) {
             this.erreurAnnulation.set('Cette inscription ne peut plus être annulée.');
             this.actualiser.next();
           } else {

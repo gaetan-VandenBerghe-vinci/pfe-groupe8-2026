@@ -9,8 +9,6 @@ use crate::{
     models::reservation::Reservation, services::auth::utilisateur_authentifie, state::AppState,
 };
 
-pub const COURRIEL_CLIENT_TEMPORAIRE: &str = "reservations.demo@kineline.test";
-
 pub async fn obtenir_mes_reservations(
     State(etat_application): State<AppState>,
     headers: HeaderMap,
@@ -19,25 +17,6 @@ pub async fn obtenir_mes_reservations(
         .await
         .map_err(|(statut, _)| statut)?;
     let reservations = lister_reservations_client(&etat_application.db, client.client_id)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    Ok(Json(reservations))
-}
-
-pub async fn obtenir_reservations_client_temporaire(
-    State(etat_application): State<AppState>,
-) -> Result<Json<Vec<Reservation>>, StatusCode> {
-    let id_client = sqlx::query_scalar::<_, i32>(
-        "SELECT client_id FROM clients WHERE email = $1 AND password_hash IS NULL",
-    )
-    .bind(COURRIEL_CLIENT_TEMPORAIRE)
-    .fetch_optional(&etat_application.db)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::NOT_FOUND)?;
-
-    let reservations = lister_reservations_client(&etat_application.db, id_client)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 

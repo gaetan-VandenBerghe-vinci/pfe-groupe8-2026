@@ -34,12 +34,12 @@ cd frontend
 npm start
 ```
 
-Ouvre ensuite <http://localhost:4200> et clique sur **Mes réservations**.
+Ouvre ensuite <http://localhost:4200>, connecte-toi et clique sur **Mes réservations**. La liste est vide si le compte n’a aucune inscription.
 
 Pour vérifier l’API sans le navigateur :
 
 ```bash
-curl -i http://localhost:3000/reservations/temporaire
+curl -i -H "Authorization: Bearer <jeton>" http://localhost:3000/reservations
 ```
 
 La réponse attendue est `200 OK` avec une liste JSON de réservations.
@@ -73,6 +73,7 @@ docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U use
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/05_renommer_tables.sql
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/06_auth_password.sql
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/07_legacy_password_nullable.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/08_supprimer_client_demo.sql
 ```
 
 Puis crée les séances futures :
@@ -81,7 +82,15 @@ Puis crée les séances futures :
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/scripts/generate_sessions_through_february_2027.sql
 ```
 
-`02_session_schema.sql` n’est pas idempotent : ne la relance pas sur une base déjà initialisée. Si les migrations 01 à 05 sont déjà appliquées, exécute seulement `06_auth_password.sql` et `07_legacy_password_nullable.sql`.
+Sur une base déjà initialisée, applique uniquement les migrations manquantes dans l’ordre.
+
+## Retirer le compte de démonstration d’une base existante
+
+Si les migrations 01 à 07 sont déjà appliquées, exécute la migration 08 depuis la racine du dépôt. Elle supprime l’ancien « Client temporaire » et les inscriptions rattachées à ce compte.
+
+```powershell
+Get-Content -Raw -Encoding utf8 backend/migration/08_supprimer_client_demo.sql | docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api
+```
 
 ## Authentification
 

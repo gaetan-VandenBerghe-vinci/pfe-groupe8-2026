@@ -2,9 +2,6 @@
   <a class="back-link" routerLink="/">← Retour aux activités</a>
 
   <h1 #titrePage tabindex="-1">Mes réservations</h1>
-  @if (!connecte()) {
-    <p class="intro">Compte temporaire de démonstration</p>
-  }
   @if (annulationConfirmee()) {
     <p class="message" role="status">Votre inscription a été annulée.</p>
   }
@@ -16,13 +13,6 @@
   @switch (resultat.etat) {
     @case ('chargement') {
       <p class="message" role="status">Chargement de vos réservations…</p>
-    }
-    @case ('compte-demo-absent') {
-      <p class="message" role="alert">
-        Le compte temporaire n’existe pas encore. Exécutez
-        <code>backend/examples/reservations_client_temporaire.sql</code> après les migrations et la
-        génération des séances.
-      </p>
     }
     @case ('erreur') {
       <p class="message" role="alert">Impossible de charger les réservations pour le moment.</p>
@@ -51,7 +41,7 @@
               <p class="registration-date">
                 Inscription du {{ dateFormatee(reservation.inscrite_le.slice(0, 10)) }}
               </p>
-              @if (resultat.connecte && connecte() && reservation.annulable) {
+              @if (reservation.annulable) {
                 <button
                   type="button"
                   class="cancel-button"
@@ -77,13 +67,7 @@
           }
         </ul>
       } @else {
-        <p class="message" role="status">
-          {{
-            resultat.connecte
-              ? 'Vous n’avez pas encore de réservation.'
-              : 'Ce compte n’a pas encore de réservation.'
-          }}
-        </p>
+        <p class="message" role="status">Vous n’avez pas encore de réservation.</p>
       }
     }
   }
