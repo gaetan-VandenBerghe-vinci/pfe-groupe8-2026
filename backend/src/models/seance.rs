@@ -31,4 +31,5 @@ pub struct Seance {
     pub etat: String,
     pub motif_annulation: Option<String>,
     pub places_max: i32,
+    pub places_restantes: i32,
 }

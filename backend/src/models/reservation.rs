@@ -1,9 +1,10 @@
 use chrono::NaiveDate;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 #[derive(Serialize, FromRow)]
 pub struct Reservation {
+    pub inscription_seance_id: i64,
     pub seance_id: i32,
     pub activite: String,
     pub date: NaiveDate,
@@ -12,5 +13,31 @@ pub struct Reservation {
     pub etat: String,
     pub motif_annulation: Option<String>,
     pub reservation_annulee: bool,
+    pub annulation_possible: bool,
     pub inscrite_le: String,
+}
+
+#[derive(Deserialize)]
+pub struct CreateReservation {
+    pub seance_id: i32,
+}
+
+#[derive(Serialize)]
+pub struct ReservationCreee {
+    pub inscription_seance_id: i64,
+    pub seance_id: i32,
+    pub seances_restantes: i32,
+}
+
+#[derive(Serialize)]
+pub struct CreditsReservation {
+    pub abonnement_valide: bool,
+    pub seances_restantes: i32,
+    pub code_erreur: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ReservationAnnulee {
+    pub seance_id: i32,
+    pub seances_restantes: Option<i32>,
 }

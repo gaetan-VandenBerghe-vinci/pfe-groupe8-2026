@@ -105,6 +105,29 @@ h1 {
   font-size: 0.85rem;
 }
 
+.cancel-button {
+  min-height: 44px;
+  margin-top: 0.8rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #7c3029;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #7c3029;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.65;
+    cursor: wait;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #0c5d6b;
+    outline-offset: 3px;
+  }
+}
+
 .message {
   margin: 0;
   padding: 1rem 1.1rem;
