@@ -2,11 +2,9 @@
   <a class="back-link" routerLink="/">← Retour aux activités</a>
 
   <h1 #titrePage tabindex="-1">Mes réservations</h1>
-  @if (annulationConfirmee()) {
-    <p class="message" role="status">Votre inscription a été annulée.</p>
-  }
-  @if (erreurAnnulation()) {
-    <p class="message" role="alert">{{ erreurAnnulation() }}</p>
+
+  @if (messageAnnulation(); as message) {
+    <p class="message" [attr.role]="message.erreur ? 'alert' : 'status'">{{ message.texte }}</p>
   }
 
   @let resultat = page();
@@ -20,7 +18,7 @@
     @case ('charge') {
       @if (resultat.reservations.length) {
         <ul class="reservation-list">
-          @for (reservation of resultat.reservations; track reservation.seance_id) {
+          @for (reservation of resultat.reservations; track reservation.inscription_seance_id) {
             <li
               class="reservation"
               [class.cancelled]="reservation.reservation_annulee || reservation.etat === 'annulee'"
@@ -41,26 +39,27 @@
               <p class="registration-date">
                 Inscription du {{ dateFormatee(reservation.inscrite_le.slice(0, 10)) }}
               </p>
-              @if (reservation.annulable) {
+              @if (reservation.annulation_possible && !reservation.reservation_annulee) {
                 <button
                   type="button"
                   class="cancel-button"
                   [disabled]="annulationEnCours() !== null"
                   [attr.aria-label]="
-                    'Annuler l’inscription à ' +
+                    textes.annulerReservation +
+                    ' · ' +
                     nomActivite(reservation.activite) +
-                    ' du ' +
+                    ' · ' +
                     dateFormatee(reservation.date) +
-                    ' à ' +
+                    ' · ' +
                     reservation.heure_debut
                   "
-                  (click)="annulerReservation(reservation.seance_id)"
+                  (click)="annulerReservation(reservation)"
                 >
-                  {{
-                    annulationEnCours() === reservation.seance_id
-                      ? 'Annulation…'
-                      : 'Annuler l’inscription'
-                  }}
+                  @if (annulationEnCours() === reservation.seance_id) {
+                    {{ textes.annulationEnCours }}
+                  } @else {
+                    {{ textes.annulerReservation }}
+                  }
                 </button>
               }
             </li>

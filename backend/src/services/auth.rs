@@ -10,24 +10,17 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::Utc;
-use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
+use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use rand_core::OsRng;
-use serde::{Deserialize, Serialize};
 
 use crate::{
+    auth::{Claims, authenticated_client_id},
     models::user::{ApiError, AuthResponse, LoginRequest, RegisterRequest, User},
     state::AppState,
 };
 
 const TOKEN_LIFETIME_SECONDS: u64 = 24 * 60 * 60;
 const INVALID_CREDENTIALS: &str = "Email ou mot de passe invalide.";
-
-#[derive(Debug, Deserialize, Serialize)]
-struct Claims {
-    sub: String,
-    exp: usize,
-    iat: usize,
-}
 
 type ApiResult<T> = Result<T, (StatusCode, Json<ApiError>)>;
 
@@ -169,53 +162,28 @@ pub async fn get_current_user(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> ApiResult<Json<User>> {
-    utilisateur_authentifie(&state, &headers).await.map(Json)
-}
-
-pub async fn utilisateur_authentifie(state: &AppState, headers: &HeaderMap) -> ApiResult<User> {
-    let token = headers
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .ok_or_else(|| {
-            api_error(
-                StatusCode::UNAUTHORIZED,
-                "Jeton d'authentification manquant ou invalide.",
-            )
-        })?;
-
-    let claims = decode::<Claims>(
-        token,
-        &DecodingKey::from_secret(state.jwt_secret.as_bytes()),
-        &Validation::new(Algorithm::HS256),
-    )
-    .map_err(|_| {
-        api_error(
-            StatusCode::UNAUTHORIZED,
-            "Jeton d'authentification manquant ou invalide.",
-        )
-    })?
-    .claims;
-
-    let client_id = claims.sub.parse::<i32>().map_err(|_| {
+    let client_id = authenticated_client_id(&headers, &state.jwt_secret).map_err(|_| {
         api_error(
             StatusCode::UNAUTHORIZED,
             "Jeton d'authentification manquant ou invalide.",
         )
     })?;
 
-    sqlx::query_as::<_, User>("SELECT client_id, nom, email FROM clients WHERE client_id = $1")
-        .bind(client_id)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(|error| {
-            eprintln!("Current user lookup failed: {error}");
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Impossible de charger le compte.",
-            )
-        })?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, INVALID_CREDENTIALS))
+    let user =
+        sqlx::query_as::<_, User>("SELECT client_id, nom, email FROM clients WHERE client_id = $1")
+            .bind(client_id)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(|error| {
+                eprintln!("Current user lookup failed: {error}");
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Impossible de charger le compte.",
+                )
+            })?
+            .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, INVALID_CREDENTIALS))?;
+
+    Ok(Json(user))
 }
 
 fn is_valid_email(email: &str) -> bool {
@@ -264,7 +232,8 @@ fn api_error(status: StatusCode, message: &'static str) -> (StatusCode, Json<Api
 
 #[cfg(test)]
 mod tests {
-    use super::{Claims, create_token, hash_password, verify_password};
+    use super::{create_token, hash_password, verify_password};
+    use crate::auth::Claims;
     use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 
     #[test]

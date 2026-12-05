@@ -1,3 +1,4 @@
+mod auth;
 mod controllers;
 mod models;
 mod services;
@@ -48,7 +49,7 @@ async fn main() {
             HeaderValue::from_static("http://localhost:4200"),
             HeaderValue::from_static("http://127.0.0.1:4200"),
         ])
-        .allow_methods([Method::GET, Method::POST])
+        .allow_methods([Method::GET, Method::POST, Method::DELETE])
         .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION]);
 
     let app = Router::new()

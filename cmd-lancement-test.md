@@ -47,14 +47,16 @@ La réponse attendue est `200 OK` avec une liste JSON de réservations.
 ## Tester le mail d’annulation
 
 1. Crée un compte avec l’adresse `client.demo@kineline.test` depuis **Connexion**.
-2. S’il n’a pas encore de réservation, ajoute-lui une séance future dans la base de développement avec la commande ci-dessous.
-3. Dans **Mes réservations**, clique sur **Annuler l’inscription**, puis confirme.
-4. Ouvre <http://localhost:8025>. Le mail doit apparaître dans Mailpit avec le nom du client et les détails de la séance.
+2. Attribue-lui des crédits de test dans la base de développement avec la commande ci-dessous.
+3. Réserve une séance prévue dans au moins deux jours pour avoir le temps de l’annuler.
+4. Dans **Mes réservations**, clique sur **Annuler la réservation**, puis confirme.
+5. Ouvre <http://localhost:8025>. Le mail doit apparaître dans Mailpit avec le nom du client et les détails de la séance.
 
 Exécute cette commande depuis la racine du dépôt, après avoir généré les séances futures.
 
-```bash
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api -c "INSERT INTO inscriptions_seances (seance_id, client_id) SELECT s.seance_id, c.client_id FROM seances AS s CROSS JOIN clients AS c WHERE c.email = 'client.demo@kineline.test' AND s.etat = 'scheduled' AND s.heure_debut > CURRENT_TIMESTAMP AND NOT EXISTS (SELECT 1 FROM inscriptions_seances AS i WHERE i.seance_id = s.seance_id AND i.client_id = c.client_id) ORDER BY s.heure_debut, s.seance_id LIMIT 1 ON CONFLICT DO NOTHING;"
+```powershell
+Get-Content -Raw -Encoding utf8 backend/scripts/seed_reservations_test.sql |
+  docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -v client_email=client.demo@kineline.test -U user -d simple_api
 ```
 
 Mailpit fonctionne sans compte. L’adresse de démonstration du gestionnaire est `gestionnaire@kineline.test`. Pour la modifier, ajoute `NOTIFICATION_GESTIONNAIRE_EMAIL` à `backend/.env` et relance le backend. Les messages sont consultables dans la boîte locale de Mailpit.
@@ -72,8 +74,10 @@ docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U use
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/04_belgian_public_holidays.sql
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/05_renommer_tables.sql
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/06_auth_password.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/06_reservations_credits.sql
 docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/07_legacy_password_nullable.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/08_supprimer_client_demo.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/08_uml_subscription_catalog.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/09_supprimer_client_demo.sql
 ```
 
 Puis crée les séances futures :
@@ -86,10 +90,10 @@ Sur une base déjà initialisée, applique uniquement les migrations manquantes 
 
 ## Retirer le compte de démonstration d’une base existante
 
-Si les migrations 01 à 07 sont déjà appliquées, exécute la migration 08 depuis la racine du dépôt. Elle supprime l’ancien « Client temporaire » et les inscriptions rattachées à ce compte.
+Une fois les migrations précédentes appliquées, exécute la migration 09 depuis la racine du dépôt. Elle supprime l’ancien « Client temporaire » et les inscriptions rattachées à ce compte.
 
 ```powershell
-Get-Content -Raw -Encoding utf8 backend/migration/08_supprimer_client_demo.sql | docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api
+Get-Content -Raw -Encoding utf8 backend/migration/09_supprimer_client_demo.sql | docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api
 ```
 
 ## Authentification

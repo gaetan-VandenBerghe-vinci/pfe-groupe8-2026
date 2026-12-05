@@ -4,16 +4,18 @@ import {
   DestroyRef,
   ElementRef,
   afterNextRender,
+  computed,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { Subject, catchError, finalize, map, of, startWith, switchMap } from 'rxjs';
+import { catchError, finalize, map, of, startWith, switchMap } from 'rxjs';
 import { Reservation } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
+import { obtenirTextesReservation, texteErreurReservation } from '../seances/reservation-textes';
 
 const nomsActivites = new Map([
   ['aquabike', 'Aquabike'],
@@ -41,33 +43,30 @@ export class Reservations {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
-  private readonly actualiser = new Subject<void>();
-
+  private readonly actualisation = signal(0);
+  private readonly requete = computed(() =>
+    this.auth.isAuthenticated() ? this.actualisation() : null,
+  );
   protected readonly annulationEnCours = signal<number | null>(null);
-  protected readonly annulationConfirmee = signal(false);
-  protected readonly erreurAnnulation = signal('');
+  protected readonly messageAnnulation = signal<{ texte: string; erreur: boolean } | null>(null);
+  protected readonly textes = obtenirTextesReservation();
 
   protected readonly page = toSignal<EtatPageReservations, EtatPageReservations>(
-    toObservable(this.auth.isAuthenticated).pipe(
-      switchMap((connecte) => {
-        if (!connecte) {
+    toObservable(this.requete).pipe(
+      switchMap((requete) => {
+        if (requete === null) {
           void this.router.navigateByUrl('/connexion', { replaceUrl: true });
           return of({ etat: 'chargement' } as const);
         }
 
-        return this.actualiser.pipe(
-          startWith(undefined),
-          switchMap(() =>
-            this.aqualine.obtenirMesReservations().pipe(
-              map((reservations) => ({ etat: 'charge', reservations }) as const),
-              catchError((erreur: HttpErrorResponse) => {
-                if (erreur.status === 401) {
-                  this.auth.logout();
-                }
-                return of({ etat: 'erreur' } as const);
-              }),
-            ),
-          ),
+        return this.aqualine.obtenirMesReservations().pipe(
+          map((reservations) => ({ etat: 'charge', reservations }) as const),
+          catchError((erreur: HttpErrorResponse) => {
+            if (erreur.status === 401) {
+              this.auth.logout();
+            }
+            return of({ etat: 'erreur' } as const);
+          }),
           startWith({ etat: 'chargement' } as const),
         );
       }),
@@ -77,43 +76,6 @@ export class Reservations {
 
   constructor() {
     afterNextRender(() => this.titrePage().nativeElement.focus({ preventScroll: true }));
-  }
-
-  protected annulerReservation(seanceId: number): void {
-    if (
-      this.annulationEnCours() !== null ||
-      !window.confirm('Voulez-vous annuler cette inscription ?')
-    ) {
-      return;
-    }
-
-    this.annulationEnCours.set(seanceId);
-    this.erreurAnnulation.set('');
-    this.annulationConfirmee.set(false);
-
-    this.aqualine
-      .annulerReservation(seanceId)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.annulationEnCours.set(null)),
-      )
-      .subscribe({
-        next: () => {
-          this.annulationConfirmee.set(true);
-          this.titrePage().nativeElement.focus({ preventScroll: true });
-          this.actualiser.next();
-        },
-        error: (erreur: HttpErrorResponse) => {
-          if (erreur.status === 401) {
-            this.auth.logout();
-          } else if (erreur.status === 409 || erreur.status === 404) {
-            this.erreurAnnulation.set('Cette inscription ne peut plus être annulée.');
-            this.actualiser.next();
-          } else {
-            this.erreurAnnulation.set('Impossible d’annuler cette inscription pour le moment.');
-          }
-        },
-      });
   }
 
   protected nomActivite(activite: string): string {
@@ -129,5 +91,52 @@ export class Reservations {
     if (reservation.etat === 'annulee') return 'Séance annulée';
     if (reservation.etat === 'terminee') return 'Terminée';
     return 'Confirmée';
+  }
+
+  protected annulerReservation(reservation: Reservation): void {
+    if (
+      this.annulationEnCours() !== null ||
+      !reservation.annulation_possible ||
+      !window.confirm(this.textes.confirmerAnnulation)
+    ) {
+      return;
+    }
+
+    this.annulationEnCours.set(reservation.seance_id);
+    this.messageAnnulation.set(null);
+    this.aqualine
+      .annulerReservation(reservation.seance_id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.annulationEnCours.set(null)),
+      )
+      .subscribe({
+        next: () => {
+          this.messageAnnulation.set({ texte: this.textes.annulationSucces, erreur: false });
+          this.titrePage().nativeElement.focus({ preventScroll: true });
+          this.actualisation.update((value) => value + 1);
+        },
+        error: (erreur: HttpErrorResponse) => {
+          if (erreur.status === 401) {
+            this.auth.logout();
+            return;
+          }
+          this.messageAnnulation.set({
+            texte: texteErreurReservation(this.codeErreur(erreur)),
+            erreur: true,
+          });
+          if (erreur.status === 404 || erreur.status === 409) {
+            this.actualisation.update((value) => value + 1);
+          }
+        },
+      });
+  }
+
+  private codeErreur(error: unknown): string {
+    if (error instanceof HttpErrorResponse && typeof error.error === 'object' && error.error) {
+      const code: unknown = Reflect.get(error.error, 'code');
+      if (typeof code === 'string') return code;
+    }
+    return 'generique';
   }
 }

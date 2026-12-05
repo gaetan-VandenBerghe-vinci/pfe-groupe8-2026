@@ -68,7 +68,29 @@
                             <time [attr.datetime]="seance.heure_fin">{{ seance.heure_fin }}</time>
                           </strong>
                           @if (seance.etat === 'annulee') {
-                            <span>Annulée</span>
+                            <span>{{ textes.annulee }}</span>
+                          } @else {
+                            <div class="session-actions">
+                              <button
+                                type="button"
+                                [disabled]="
+                                  resultat.seancesReservees.has(seance.seance_id) ||
+                                  seance.places_restantes === 0
+                                "
+                                (click)="ouvrirConfirmation(seance)"
+                              >
+                                @if (resultat.seancesReservees.has(seance.seance_id)) {
+                                  {{ textes.dejaReservee }}
+                                } @else if (seance.places_restantes === 0) {
+                                  {{ textes.complete }}
+                                } @else {
+                                  {{ textes.reserver }}
+                                }
+                              </button>
+                              <span class="places-restantes">
+                                {{ textes.placesRestantes }} : {{ seance.places_restantes }}
+                              </span>
+                            </div>
                           }
                         </li>
                       }
@@ -88,3 +110,86 @@
     </section>
   }
 </main>
+
+<dialog
+  #dialogue
+  class="booking-dialog"
+  aria-labelledby="booking-title"
+  aria-describedby="booking-description"
+  (close)="dialogueFerme()"
+>
+  <header class="dialog-header">
+    <h2 id="booking-title">{{ textes.confirmerTitre }}</h2>
+    <button
+      type="button"
+      class="dialog-close"
+      [attr.aria-label]="textes.fermer"
+      autofocus
+      (click)="fermerConfirmation()"
+    >
+      ×
+    </button>
+  </header>
+
+  @if (seanceSelectionnee(); as seance) {
+    <div id="booking-description" class="booking-details">
+      <p>
+        <strong>{{ textes.activite }} :</strong> {{ nomActivite() }}
+      </p>
+      <p>
+        <strong>{{ textes.date }} :</strong> {{ dateFormatee(seance.date) }}
+      </p>
+      <p>
+        <strong>{{ textes.heure }} :</strong> {{ seance.heure_debut }}–{{ seance.heure_fin }}
+      </p>
+    </div>
+
+    @let etatConfirmation = confirmation();
+    @switch (etatConfirmation.etat) {
+      @case ('chargement') {
+        <p class="dialog-message" role="status">{{ textes.chargerCredits }}</p>
+      }
+      @case ('pret') {
+        <p class="credits-count">
+          {{ textes.creditsRestants }} :
+          <strong>{{ etatConfirmation.credits.seances_restantes }}</strong>
+        </p>
+        @if (codeErreurCredits(); as code) {
+          <p class="dialog-error" role="alert">{{ erreurReservation(code) }}</p>
+        } @else {
+          <p class="dialog-message">{{ textes.reserverUnePlace }}</p>
+        }
+        <footer class="dialog-actions">
+          <button type="button" class="secondary" (click)="fermerConfirmation()">
+            {{ textes.fermer }}
+          </button>
+          <button type="button" [disabled]="!peutConfirmer()" (click)="confirmerReservation()">
+            {{ textes.confirmer }}
+          </button>
+        </footer>
+      }
+      @case ('envoi') {
+        <p class="dialog-message" role="status">{{ textes.chargement }}</p>
+      }
+      @case ('succes') {
+        <p class="dialog-success" role="status">{{ textes.succes }}</p>
+        <footer class="dialog-actions">
+          <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
+        </footer>
+      }
+      @case ('erreur') {
+        <p class="dialog-error" role="alert">
+          {{ erreurReservation(etatConfirmation.code) }}
+        </p>
+        @if (etatConfirmation.code === 'auth_requise') {
+          <p class="dialog-message">
+            <a routerLink="/connexion">{{ textes.connexion }}</a>
+          </p>
+        }
+        <footer class="dialog-actions">
+          <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
+        </footer>
+      }
+    }
+  }
+</dialog>
