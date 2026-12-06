@@ -785,6 +785,153 @@
     font-size: 2rem;
   }
 
+  .enrollment-manager {
+    margin-top: 1.25rem;
+  }
+
+  .manager-field {
+    display: grid;
+    min-width: 0;
+    gap: 0.45rem;
+
+    label {
+      color: #35565c;
+      font-size: 0.78rem;
+      font-weight: 750;
+    }
+
+    select {
+      width: 100%;
+      min-height: 2.85rem;
+      padding: 0.6rem 0.75rem;
+      border: 1px solid #d5e1e2;
+      border-radius: 0.6rem;
+      background: #fbfdfd;
+      color: #284950;
+      font: inherit;
+      font-size: 0.8rem;
+
+      &:focus {
+        border-color: #16818a;
+        outline: 3px solid rgba(22, 129, 138, 0.16);
+      }
+
+      &:disabled {
+        cursor: not-allowed;
+        opacity: 0.65;
+      }
+    }
+  }
+
+  .places-summary,
+  .manager-feedback {
+    margin: 0.7rem 0;
+    color: #6f8588;
+    font-size: 0.75rem;
+  }
+
+  .add-client-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.7rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #edf2f0;
+
+    .button {
+      white-space: nowrap;
+    }
+  }
+
+  .manager-success {
+    margin: 0.8rem 0;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid #cfe9dc;
+    border-radius: 0.6rem;
+    background: #f0faf4;
+    color: #28694b;
+    font-size: 0.78rem;
+    line-height: 1.5;
+  }
+
+  .enrolled-clients {
+    margin-top: 1rem;
+
+    h3 {
+      margin: 0 0 0.55rem;
+      color: #34545a;
+      font-size: 0.82rem;
+    }
+
+    ul {
+      display: grid;
+      gap: 0.55rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.8rem;
+      padding: 0.7rem 0;
+      border-bottom: 1px solid #edf2f0;
+    }
+  }
+
+  .client-details {
+    display: grid;
+    min-width: 0;
+    gap: 0.18rem;
+
+    strong {
+      color: #34545a;
+      font-size: 0.8rem;
+    }
+
+    span,
+    small {
+      overflow-wrap: anywhere;
+      color: #7e9294;
+      font-size: 0.7rem;
+    }
+  }
+
+  .no-enrollments {
+    margin: 0;
+    color: #819395;
+    font-size: 0.75rem;
+  }
+
+  .withdraw-button {
+    min-height: 2.35rem;
+    flex: 0 0 auto;
+    padding-inline: 0.75rem;
+  }
+
+  .withdraw-confirmation {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    color: #73504a;
+    font-size: 0.72rem;
+  }
+
+  .button-danger {
+    min-height: 2.35rem;
+    padding: 0.45rem 0.7rem;
+    background: #a63d39;
+    color: #fff;
+
+    &:hover:not(:disabled) {
+      background: #84302d;
+    }
+  }
+
   .quick-actions {
     display: grid;
     margin-top: 1rem;
@@ -1056,6 +1203,18 @@
 
     .stat-card small {
       font-size: 0.62rem;
+    }
+
+    .add-client-form {
+      grid-template-columns: 1fr;
+    }
+
+    .add-client-form .button {
+      width: 100%;
+    }
+
+    .enrolled-clients li {
+      align-items: flex-start;
     }
 
     .closure-banner {

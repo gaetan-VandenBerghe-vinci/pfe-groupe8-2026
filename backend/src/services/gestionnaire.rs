@@ -1,14 +1,23 @@
 use std::env;
 
 use axum::{
-    Json,
-    extract::State,
+    Json, Router,
+    extract::{Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
+    routing::{delete, get},
 };
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 
-use crate::state::AppState;
+use crate::{
+    models::gestionnaire::{
+        ClientGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
+        InscriptionGestionnaire, InscriptionRetireeGestionnaire, SeanceGestionnaire,
+    },
+    state::AppState,
+};
 
 const COOKIE_NAME: &str = "gestionnaire_session";
 const DUREE_SESSION_SECONDES: i64 = 8 * 60 * 60;
@@ -37,18 +46,401 @@ fn jeton_cookie(headers: &HeaderMap) -> Option<String> {
         .find_map(|(nom, valeur)| (nom == COOKIE_NAME).then(|| valeur.to_owned()))
 }
 
+async fn verifier_acces_gestionnaire(
+    entetes: &HeaderMap,
+    base_donnees: &PgPool,
+) -> Result<(), StatusCode> {
+    let jeton = jeton_cookie(entetes).ok_or(StatusCode::UNAUTHORIZED)?;
+    let session_valide: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1
+             FROM sessions_gestionnaire
+             WHERE token_hash = md5($1) AND expire_le > CURRENT_TIMESTAMP
+         )",
+    )
+    .bind(jeton)
+    .fetch_one(base_donnees)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if session_valide {
+        Ok(())
+    } else {
+        Err(StatusCode::UNAUTHORIZED)
+    }
+}
+
+pub fn routes_gestionnaire() -> Router<AppState> {
+    Router::new()
+        .route("/seances", get(lister_seances_gestionnaire))
+        .route("/clients", get(lister_clients_gestionnaire))
+        .route(
+            "/seances/{seance_id}/inscriptions",
+            get(lister_inscriptions_seance).post(ajouter_client_seance),
+        )
+        .route(
+            "/inscriptions/{inscription_id}",
+            delete(retirer_client_seance),
+        )
+}
+
+async fn lister_seances_gestionnaire(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<SeanceGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let seances = sqlx::query_as::<_, SeanceGestionnaire>(
+        "SELECT s.seance_id,
+                ts.nom AS activite,
+                to_char(s.date, 'DD/MM/YYYY') AS date,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut,
+                to_char(s.heure_fin AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_fin,
+                s.places_max,
+                GREATEST(
+                    s.places_max - (
+                        SELECT COUNT(*)::integer
+                        FROM inscriptions_seances AS i
+                        WHERE i.seance_id = s.seance_id
+                          AND i.date_annulation IS NULL
+                    ),
+                    0
+                ) AS places_restantes
+         FROM seances AS s
+         JOIN creneaux_recurrents AS cr
+           ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
+         WHERE s.etat = 'scheduled'
+           AND s.heure_debut > CURRENT_TIMESTAMP
+         ORDER BY s.heure_debut, s.seance_id",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(seances))
+}
+
+async fn lister_clients_gestionnaire(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<ClientGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let clients = sqlx::query_as::<_, ClientGestionnaire>(
+        "SELECT client_id, nom, email
+         FROM clients
+         ORDER BY nom, email",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(clients))
+}
+
+async fn lister_inscriptions_seance(
+    State(etat_application): State<AppState>,
+    Path(id_seance): Path<i32>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<InscriptionGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let inscriptions = sqlx::query_as::<_, InscriptionGestionnaire>(
+        "SELECT i.inscription_seance_id,
+                c.client_id,
+                c.nom,
+                c.email,
+                (i.ligne_abonnement_id IS NOT NULL OR i.abonnement_id IS NOT NULL)
+                    AS abonnement_utilise
+         FROM inscriptions_seances AS i
+         JOIN clients AS c ON c.client_id = i.client_id
+         WHERE i.seance_id = $1 AND i.date_annulation IS NULL
+         ORDER BY c.nom, c.email",
+    )
+    .bind(id_seance)
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(inscriptions))
+}
+
+#[derive(sqlx::FromRow)]
+struct SeanceAInscrire {
+    seance_id: i32,
+    type_sport_id: i32,
+    date: NaiveDate,
+    places_max: i32,
+    etat: String,
+    est_future: bool,
+    periode_fermeture: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct AbonnementDisponibleGestionnaire {
+    ligne_abonnement_id: i32,
+}
+
+async fn ajouter_client_seance(
+    State(etat_application): State<AppState>,
+    Path(id_seance): Path<i32>,
+    entetes: HeaderMap,
+    Json(requete): Json<InscriptionClientGestionnaire>,
+) -> Result<(StatusCode, Json<InscriptionCreeeGestionnaire>), StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let seance = sqlx::query_as::<_, SeanceAInscrire>(
+        "SELECT s.seance_id,
+                cr.type_sport_id,
+                s.date,
+                s.places_max,
+                s.etat,
+                s.heure_debut > statement_timestamp() AS est_future,
+                EXISTS (
+                    SELECT 1
+                    FROM periodes_fermeture AS pf
+                    WHERE s.date BETWEEN pf.date_debut AND pf.date_fin
+                ) AS periode_fermeture
+         FROM seances AS s
+         JOIN creneaux_recurrents AS cr
+           ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         WHERE s.seance_id = $1
+         FOR UPDATE OF s",
+    )
+    .bind(id_seance)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if seance.etat != "scheduled" || !seance.est_future || seance.periode_fermeture {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    let client_existant: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM clients WHERE client_id = $1)")
+            .bind(requete.client_id)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !client_existant {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    let (deja_inscrit, nombre_inscriptions): (bool, i64) = sqlx::query_as(
+        "SELECT COALESCE(bool_or(client_id = $2), false), COUNT(*)
+         FROM inscriptions_seances
+         WHERE seance_id = $1 AND date_annulation IS NULL",
+    )
+    .bind(seance.seance_id)
+    .bind(requete.client_id)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if deja_inscrit || nombre_inscriptions >= i64::from(seance.places_max) {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    let abonnement = sqlx::query_as::<_, AbonnementDisponibleGestionnaire>(
+        "SELECT ac.ligne_abonnement_id
+         FROM abonnement_clients AS ac
+         JOIN abonnements AS a ON a.abonnement_id = ac.abo_id
+         WHERE ac.client_id = $1
+           AND a.type_sport_id = $2
+           AND ac.statut = 'ACTIF'
+           AND ac.date_debut <= $3
+           AND ac.date_fin >= $3
+           AND ac.nb_seance_restante > 0
+         ORDER BY ac.date_fin, ac.ligne_abonnement_id
+         LIMIT 1
+         FOR UPDATE OF ac",
+    )
+    .bind(requete.client_id)
+    .bind(seance.type_sport_id)
+    .bind(seance.date)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let id_ligne_abonnement = abonnement
+        .as_ref()
+        .map(|abonnement| abonnement.ligne_abonnement_id);
+    let seances_restantes = if let Some(abonnement) = abonnement.as_ref() {
+        Some(
+            sqlx::query_scalar::<_, i32>(
+                "UPDATE abonnement_clients
+                 SET nb_seance_restante = nb_seance_restante - 1,
+                     statut = CASE WHEN nb_seance_restante = 1 THEN 'TERMINE' ELSE statut END
+                 WHERE ligne_abonnement_id = $1 AND nb_seance_restante > 0
+                 RETURNING nb_seance_restante",
+            )
+            .bind(abonnement.ligne_abonnement_id)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        )
+    } else {
+        None
+    };
+
+    let inscription_seance_id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO inscriptions_seances (
+             seance_id,
+             client_id,
+             ligne_abonnement_id,
+             status_paiement,
+             client_reservant_id
+         )
+         VALUES ($1, $2, $3, 'non_requis', $2)
+         RETURNING inscription_seance_id",
+    )
+    .bind(seance.seance_id)
+    .bind(requete.client_id)
+    .bind(id_ligne_abonnement)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(|erreur| {
+        if matches!(&erreur, sqlx::Error::Database(database) if database.is_unique_violation()) {
+            StatusCode::CONFLICT
+        } else {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    })?;
+
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(InscriptionCreeeGestionnaire {
+            inscription_seance_id,
+            seances_restantes,
+        }),
+    ))
+}
+
+async fn retirer_client_seance(
+    State(etat_application): State<AppState>,
+    Path(id_inscription): Path<i64>,
+    entetes: HeaderMap,
+) -> Result<Json<InscriptionRetireeGestionnaire>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let id_seance = sqlx::query_scalar::<_, i32>(
+        "SELECT seance_id
+         FROM inscriptions_seances
+         WHERE inscription_seance_id = $1 AND date_annulation IS NULL",
+    )
+    .bind(id_inscription)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    let seance_future: Option<bool> = sqlx::query_scalar(
+        "SELECT heure_debut > statement_timestamp()
+         FROM seances
+         WHERE seance_id = $1 AND etat = 'scheduled'
+         FOR UPDATE",
+    )
+    .bind(id_seance)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if seance_future != Some(true) {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    let (ligne_abonnement_id, abonnement_legacy_id): (Option<i32>, Option<i32>) = sqlx::query_as(
+        "SELECT ligne_abonnement_id, abonnement_id
+             FROM inscriptions_seances
+             WHERE inscription_seance_id = $1 AND date_annulation IS NULL
+             FOR UPDATE",
+    )
+    .bind(id_inscription)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    sqlx::query(
+        "UPDATE inscriptions_seances
+         SET date_annulation = statement_timestamp()
+         WHERE inscription_seance_id = $1",
+    )
+    .bind(id_inscription)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let seances_restantes = if let Some(id_ligne_abonnement) = ligne_abonnement_id {
+        Some(
+            sqlx::query_scalar::<_, i32>(
+                "UPDATE abonnement_clients
+                 SET nb_seance_restante = nb_seance_restante + 1,
+                     statut = CASE WHEN statut = 'TERMINE' THEN 'ACTIF' ELSE statut END
+                 WHERE ligne_abonnement_id = $1
+                 RETURNING nb_seance_restante",
+            )
+            .bind(id_ligne_abonnement)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        )
+    } else if let Some(id_abonnement_legacy) = abonnement_legacy_id {
+        Some(
+            sqlx::query_scalar::<_, i32>(
+                "UPDATE abonnements_legacy
+                 SET seances_restantes = LEAST(seances_total, seances_restantes + 1),
+                     etat = CASE WHEN etat = 'epuise' THEN 'actif' ELSE etat END
+                 WHERE abonnement_id = $1
+                 RETURNING seances_restantes",
+            )
+            .bind(id_abonnement_legacy)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        )
+    } else {
+        None
+    };
+
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(InscriptionRetireeGestionnaire { seances_restantes }))
+}
+
 fn cookie_session(jeton: &str) -> Result<HeaderValue, StatusCode> {
     let secure =
         env::var("ADMIN_COOKIE_SECURE").is_ok_and(|valeur| valeur.eq_ignore_ascii_case("true"));
     let secure_attribute = if secure { "; Secure" } else { "" };
 
     HeaderValue::from_str(&format!(
-        "{COOKIE_NAME}={jeton}; HttpOnly; SameSite=Strict; Path=/gestionnaire/auth; Max-Age={DUREE_SESSION_SECONDES}{secure_attribute}"
+        "{COOKIE_NAME}={jeton}; HttpOnly; SameSite=Strict; Path=/gestionnaire; Max-Age={DUREE_SESSION_SECONDES}{secure_attribute}"
     ))
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 fn cookie_session_efface() -> HeaderValue {
+    HeaderValue::from_static(
+        "gestionnaire_session=; HttpOnly; SameSite=Strict; Path=/gestionnaire; Max-Age=0",
+    )
+}
+
+fn ancien_cookie_session_efface() -> HeaderValue {
     HeaderValue::from_static(
         "gestionnaire_session=; HttpOnly; SameSite=Strict; Path=/gestionnaire/auth; Max-Age=0",
     )
@@ -101,6 +493,9 @@ pub async fn connexion(
     response
         .headers_mut()
         .insert(header::SET_COOKIE, cookie_session(&jeton)?);
+    response
+        .headers_mut()
+        .append(header::SET_COOKIE, ancien_cookie_session_efface());
     Ok(response)
 }
 
@@ -140,12 +535,17 @@ pub async fn deconnexion(
     response
         .headers_mut()
         .insert(header::SET_COOKIE, cookie_session_efface());
+    response
+        .headers_mut()
+        .append(header::SET_COOKIE, ancien_cookie_session_efface());
     Ok(response)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::jeton_cookie;
+    use super::{
+        ancien_cookie_session_efface, cookie_session, cookie_session_efface, jeton_cookie,
+    };
     use axum::http::{HeaderMap, HeaderValue, header};
 
     #[test]
@@ -157,5 +557,23 @@ mod tests {
         );
 
         assert_eq!(jeton_cookie(&headers).as_deref(), Some("abc123"));
+    }
+
+    #[test]
+    fn cookie_gestionnaire_couvre_les_routes_et_efface_l_ancienne_portee() {
+        let cookie = cookie_session("abc123").unwrap();
+        assert!(cookie.to_str().unwrap().contains("Path=/gestionnaire;"));
+        assert!(
+            ancien_cookie_session_efface()
+                .to_str()
+                .unwrap()
+                .contains("Path=/gestionnaire/auth; Max-Age=0")
+        );
+        assert!(
+            cookie_session_efface()
+                .to_str()
+                .unwrap()
+                .contains("Path=/gestionnaire; Max-Age=0")
+        );
     }
 }

@@ -57,10 +57,95 @@ describe('Gestionnaire', () => {
       prenom: 'Équipe',
       email: 'gestionnaire@kineline.test',
     });
+
+    const seances = http.expectOne('http://localhost:3000/gestionnaire/seances');
+    const clients = http.expectOne('http://localhost:3000/gestionnaire/clients');
+    expect(seances.request.withCredentials).toBe(true);
+    expect(clients.request.withCredentials).toBe(true);
+    seances.flush([
+      {
+        seance_id: 42,
+        activite: 'Aquagym',
+        date: '14/07/2026',
+        heure_debut: '10:00',
+        heure_fin: '11:00',
+        places_max: 10,
+        places_restantes: 3,
+      },
+    ]);
+    clients.flush([{ client_id: 7, nom: 'Client de test', email: 'client@test.be' }]);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
     await fixture.whenStable();
 
     expect(page.querySelector('h1')?.textContent).toContain('Bonjour');
     expect(page.textContent).toContain('Actions rapides');
+    expect(page.textContent).toContain('Client de test');
+    expect(page.textContent).toContain('3 place(s) restante(s)');
     expect(page.querySelectorAll('button:disabled').length).toBeGreaterThan(0);
+
+    const clientSelection = page.querySelector<HTMLSelectElement>('#client-a-ajouter')!;
+    clientSelection.value = '7';
+    clientSelection.dispatchEvent(new Event('change', { bubbles: true }));
+    page
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+
+    const ajout = http.expectOne({
+      method: 'POST',
+      url: 'http://localhost:3000/gestionnaire/seances/42/inscriptions',
+    });
+    expect(ajout.request.body).toEqual({ client_id: 7 });
+    expect(ajout.request.withCredentials).toBe(true);
+    ajout.flush({ inscription_seance_id: 105, seances_restantes: null });
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([
+      {
+        inscription_seance_id: 105,
+        client_id: 7,
+        nom: 'Client de test',
+        email: 'client@test.be',
+        abonnement_utilise: false,
+      },
+    ]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
+      {
+        seance_id: 42,
+        activite: 'Aquagym',
+        date: '14/07/2026',
+        heure_debut: '10:00',
+        heure_fin: '11:00',
+        places_max: 10,
+        places_restantes: 2,
+      },
+    ]);
+    await fixture.whenStable();
+    expect(page.textContent).toContain('Client ajouté à la séance sans utiliser de crédit.');
+
+    page.querySelector<HTMLButtonElement>('.withdraw-button')!.click();
+    await fixture.whenStable();
+    page.querySelector<HTMLButtonElement>('.button-danger')!.click();
+    await fixture.whenStable();
+    const retrait = http.expectOne({
+      method: 'DELETE',
+      url: 'http://localhost:3000/gestionnaire/inscriptions/105',
+    });
+    expect(retrait.request.withCredentials).toBe(true);
+    retrait.flush({ seances_restantes: null });
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
+      {
+        seance_id: 42,
+        activite: 'Aquagym',
+        date: '14/07/2026',
+        heure_debut: '10:00',
+        heure_fin: '11:00',
+        places_max: 10,
+        places_restantes: 3,
+      },
+    ]);
+    await fixture.whenStable();
+    expect(page.textContent).toContain('Client retiré de la séance.');
   });
 });

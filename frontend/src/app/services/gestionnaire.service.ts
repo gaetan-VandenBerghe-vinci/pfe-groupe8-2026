@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { API_BASE_URL } from './api-url';
 
 export interface ProfilGestionnaire {
   admin_id: number;
@@ -9,10 +10,44 @@ export interface ProfilGestionnaire {
   email: string;
 }
 
+export interface SeanceGestionnaire {
+  seance_id: number;
+  activite: string;
+  date: string;
+  heure_debut: string;
+  heure_fin: string;
+  places_max: number;
+  places_restantes: number;
+}
+
+export interface ClientGestionnaire {
+  client_id: number;
+  nom: string;
+  email: string;
+}
+
+export interface InscriptionGestionnaire {
+  inscription_seance_id: number;
+  client_id: number;
+  nom: string;
+  email: string;
+  abonnement_utilise: boolean;
+}
+
+export interface InscriptionCreeeGestionnaire {
+  inscription_seance_id: number;
+  seances_restantes: number | null;
+}
+
+export interface InscriptionRetireeGestionnaire {
+  seances_restantes: number | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class GestionnaireService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:3000/gestionnaire/auth';
+  private readonly apiUrl = `${API_BASE_URL}/gestionnaire/auth`;
+  private readonly apiGestionnaireUrl = `${API_BASE_URL}/gestionnaire`;
   private readonly options = { withCredentials: true };
 
   connexion(email: string, motDePasse: string): Observable<ProfilGestionnaire> {
@@ -29,5 +64,35 @@ export class GestionnaireService {
 
   deconnexion(): Observable<void> {
     return this.http.post<void>(`${this.apiUrl}/logout`, {}, this.options);
+  }
+
+  listerSeances(): Observable<SeanceGestionnaire[]> {
+    return this.http.get<SeanceGestionnaire[]>(`${this.apiGestionnaireUrl}/seances`, this.options);
+  }
+
+  listerClients(): Observable<ClientGestionnaire[]> {
+    return this.http.get<ClientGestionnaire[]>(`${this.apiGestionnaireUrl}/clients`, this.options);
+  }
+
+  listerInscriptions(idSeance: number): Observable<InscriptionGestionnaire[]> {
+    return this.http.get<InscriptionGestionnaire[]>(
+      `${this.apiGestionnaireUrl}/seances/${idSeance}/inscriptions`,
+      this.options,
+    );
+  }
+
+  ajouterClient(idSeance: number, idClient: number): Observable<InscriptionCreeeGestionnaire> {
+    return this.http.post<InscriptionCreeeGestionnaire>(
+      `${this.apiGestionnaireUrl}/seances/${idSeance}/inscriptions`,
+      { client_id: idClient },
+      this.options,
+    );
+  }
+
+  retirerClient(idInscription: number): Observable<InscriptionRetireeGestionnaire> {
+    return this.http.delete<InscriptionRetireeGestionnaire>(
+      `${this.apiGestionnaireUrl}/inscriptions/${idInscription}`,
+      this.options,
+    );
   }
 }

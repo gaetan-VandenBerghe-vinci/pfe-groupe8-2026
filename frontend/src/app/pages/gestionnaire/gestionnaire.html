@@ -171,7 +171,7 @@
             <div>
               <span class="eyebrow">ESPACE GESTIONNAIRE</span>
               <h1>Bonjour, {{ profil()?.prenom }} <span aria-hidden="true">☀</span></h1>
-              <p>Retrouvez bientôt ici les informations importantes du centre.</p>
+              <p>Gérez les inscriptions aux prochaines séances du centre.</p>
             </div>
             <div class="welcome-mark" aria-hidden="true">
               <span class="sun-disc"></span>
@@ -183,15 +183,15 @@
           <section class="stats-grid" aria-label="Indicateurs du centre">
             <article class="stat-card">
               <span class="stat-icon mint" aria-hidden="true">▦</span>
-              <span class="stat-label">Séances aujourd’hui</span>
-              <strong>—</strong>
-              <small>Planning à connecter</small>
+              <span class="stat-label">Séances à venir</span>
+              <strong>{{ seances().length }}</strong>
+              <small>Séances planifiées</small>
             </article>
             <article class="stat-card">
               <span class="stat-icon blue" aria-hidden="true">♙</span>
               <span class="stat-label">Clients inscrits</span>
-              <strong>—</strong>
-              <small>Inscriptions à connecter</small>
+              <strong>{{ inscriptions().length }}</strong>
+              <small>Pour la séance sélectionnée</small>
             </article>
             <article class="stat-card">
               <span class="stat-icon peach" aria-hidden="true">◷</span>
@@ -214,31 +214,150 @@
                   <span class="eyebrow">ORGANISATION</span>
                   <h2>Les prochaines séances</h2>
                 </div>
-                <button
-                  class="button button-outline"
-                  type="button"
-                  disabled
-                  title="Disponible dans une prochaine étape"
-                >
-                  Voir le planning
-                </button>
+                <span class="coming-badge">{{ seances().length }} séance(s)</span>
               </div>
-              <div class="empty-state">
-                <span class="empty-illustration" aria-hidden="true">◌</span>
-                <strong>Le planning prendra place ici</strong>
-                <p>
-                  Les horaires et les inscriptions seront reliés à la base de données à l’étape
-                  suivante.
-                </p>
-                <button
-                  class="button button-primary"
-                  type="button"
-                  disabled
-                  title="Disponible dans une prochaine étape"
-                >
-                  Ajouter à une séance <span aria-hidden="true">＋</span>
-                </button>
-              </div>
+              @if (chargementGestionnaire()) {
+                <p class="manager-feedback" role="status">Chargement des séances et des clients…</p>
+              } @else if (seances().length === 0) {
+                <div class="empty-state">
+                  <span class="empty-illustration" aria-hidden="true">◌</span>
+                  <strong>Aucune séance à venir</strong>
+                  <p>Les séances futures apparaîtront ici dès qu’elles seront disponibles.</p>
+                </div>
+              } @else {
+                <div class="enrollment-manager">
+                  <div class="enrollment-controls">
+                    <div class="manager-field">
+                      <label for="seance-a-gerer">Séance</label>
+                      <select
+                        id="seance-a-gerer"
+                        #seanceSelection
+                        [value]="seanceSelectionneeId()"
+                        (change)="changerSeance(seanceSelection.value)"
+                      >
+                        @for (seance of seances(); track seance.seance_id) {
+                          <option [value]="seance.seance_id">
+                            {{ seance.date }} · {{ seance.heure_debut }} — {{ seance.heure_fin }} ·
+                            {{ seance.activite }}
+                          </option>
+                        }
+                      </select>
+                    </div>
+
+                    @if (seanceSelectionnee(); as seance) {
+                      <p class="places-summary" aria-live="polite">
+                        {{ seance.places_restantes }} place(s) restante(s) sur
+                        {{ seance.places_max }}
+                      </p>
+                    }
+
+                    <form
+                      class="add-client-form"
+                      (submit)="$event.preventDefault(); ajouterClient()"
+                    >
+                      <div class="manager-field">
+                        <label for="client-a-ajouter">Ajouter un client</label>
+                        <select
+                          id="client-a-ajouter"
+                          #clientSelection
+                          [value]="clientSelectionneId() ?? ''"
+                          (change)="changerClient(clientSelection.value)"
+                          [disabled]="
+                            clientsDisponibles().length === 0 ||
+                            chargementInscriptions() ||
+                            operationEnCours()
+                          "
+                        >
+                          <option value="">Choisir un client…</option>
+                          @for (client of clientsDisponibles(); track client.client_id) {
+                            <option [value]="client.client_id">
+                              {{ client.nom }} · {{ client.email }}
+                            </option>
+                          }
+                        </select>
+                      </div>
+                      <button
+                        class="button button-primary"
+                        type="submit"
+                        [disabled]="
+                          clientSelectionneId() === null ||
+                          seanceSelectionnee()?.places_restantes === 0 ||
+                          chargementInscriptions() ||
+                          operationEnCours()
+                        "
+                      >
+                        {{ operationEnCours() ? 'En cours…' : 'Ajouter à la séance' }}
+                      </button>
+                    </form>
+
+                    @if (messageSucces()) {
+                      <p class="manager-success" role="status">{{ messageSucces() }}</p>
+                    }
+
+                    <div class="enrolled-clients">
+                      <h3>Clients inscrits ({{ inscriptions().length }})</h3>
+                      @if (chargementInscriptions()) {
+                        <p class="no-enrollments" role="status">Chargement des inscriptions…</p>
+                      } @else if (inscriptions().length === 0) {
+                        <p class="no-enrollments">Aucun client n’est encore inscrit.</p>
+                      } @else {
+                        <ul>
+                          @for (
+                            inscription of inscriptions();
+                            track inscription.inscription_seance_id
+                          ) {
+                            <li>
+                              <div class="client-details">
+                                <strong>{{ inscription.nom }}</strong>
+                                <span>{{ inscription.email }}</span>
+                                <small>
+                                  {{
+                                    inscription.abonnement_utilise
+                                      ? 'Crédit d’abonnement'
+                                      : 'Sans crédit'
+                                  }}
+                                </small>
+                              </div>
+                              @if (
+                                inscriptionEnConfirmation() === inscription.inscription_seance_id
+                              ) {
+                                <div class="withdraw-confirmation">
+                                  <span>Confirmer le retrait ?</span>
+                                  <button
+                                    class="button button-danger"
+                                    type="button"
+                                    [disabled]="operationEnCours()"
+                                    (click)="confirmerRetrait(inscription)"
+                                  >
+                                    Confirmer
+                                  </button>
+                                  <button
+                                    class="button button-quiet"
+                                    type="button"
+                                    [disabled]="operationEnCours()"
+                                    (click)="annulerRetrait()"
+                                  >
+                                    Garder
+                                  </button>
+                                </div>
+                              } @else {
+                                <button
+                                  class="button button-outline withdraw-button"
+                                  type="button"
+                                  [disabled]="operationEnCours()"
+                                  (click)="demanderRetrait(inscription.inscription_seance_id)"
+                                >
+                                  Retirer
+                                </button>
+                              }
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </div>
+                  </div>
+                </div>
+              }
             </article>
 
             <article class="content-card quick-card">
