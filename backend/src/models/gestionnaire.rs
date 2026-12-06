@@ -14,6 +14,17 @@ pub struct SeanceGestionnaire {
 }
 
 #[derive(Serialize, FromRow)]
+pub struct SeanceAnnuleeGestionnaire {
+    pub seance_id: i32,
+    pub activite: String,
+    pub date: String,
+    pub heure_debut: String,
+    pub heure_fin: String,
+    pub motif_annulation: Option<String>,
+    pub motif_blocage_reactivation: Option<String>,
+}
+
+#[derive(Serialize, FromRow)]
 pub struct ClientGestionnaire {
     pub client_id: i32,
     pub nom: String,

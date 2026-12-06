@@ -23,7 +23,11 @@ import {
   switchMap,
   takeUntil,
 } from 'rxjs';
-import { CreditsReservation, Seance } from '../../models/aqualine.model';
+import {
+  CreditsReservation,
+  PeriodeFermetureCalendrier,
+  Seance,
+} from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
 import { obtenirTextesReservation, texteErreurReservation } from './reservation-textes';
@@ -101,6 +105,22 @@ function grouperSeances(seances: Seance[]) {
   return jours;
 }
 
+function grouperMotifsFermeture(
+  fermetures: PeriodeFermetureCalendrier[],
+  jours: { date: string }[],
+): Map<string, string[]> {
+  const motifsParJour = new Map<string, string[]>();
+  for (const jour of jours) {
+    const motifs = fermetures
+      .filter((fermeture) => fermeture.date_debut <= jour.date && jour.date <= fermeture.date_fin)
+      .map((fermeture) => fermeture.motif);
+    if (motifs.length > 0) {
+      motifsParJour.set(jour.date, motifs);
+    }
+  }
+  return motifsParJour;
+}
+
 @Component({
   selector: 'app-seances',
   imports: [RouterLink, ReactiveFormsModule],
@@ -169,7 +189,13 @@ export class Seances {
     if (!this.nomActivite()) return null;
 
     const { du, au } = this.semaine();
-    return { activite: this.activite(), du, au, actualisation: this.actualisation() };
+    return {
+      activite: this.activite(),
+      du,
+      au,
+      jours: this.semaine().jours,
+      actualisation: this.actualisation(),
+    };
   });
 
   protected readonly planning = toSignal(
@@ -177,20 +203,22 @@ export class Seances {
       switchMap((requete) => {
         if (!requete) return of({ etat: 'chargement' } as const);
 
-        const { activite, du, au } = requete;
+        const { activite, du, au, jours } = requete;
         return forkJoin({
           seances: this.aqualine.getSeancesReservables(activite, du, au),
           joursFeries: this.aqualine.getJoursFeries(du, au),
+          fermetures: this.aqualine.getPeriodesFermeture(du, au),
           reservations: this.auth.isAuthenticated()
             ? this.aqualine.obtenirMesReservations()
             : of([]),
         }).pipe(
           map(
-            ({ seances, joursFeries, reservations }) =>
+            ({ seances, joursFeries, fermetures, reservations }) =>
               ({
                 etat: 'charge',
                 jours: grouperSeances(seances),
                 joursFeries: new Map(joursFeries.map(({ date, nom }) => [date, nom])),
+                fermetures: grouperMotifsFermeture(fermetures, jours),
                 seancesReservees: new Set(
                   reservations
                     .filter((reservation) => !reservation.reservation_annulee)

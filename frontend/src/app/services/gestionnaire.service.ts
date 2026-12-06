@@ -20,6 +20,16 @@ export interface SeanceGestionnaire {
   places_restantes: number;
 }
 
+export interface SeanceAnnuleeGestionnaire {
+  seance_id: number;
+  activite: string;
+  date: string;
+  heure_debut: string;
+  heure_fin: string;
+  motif_annulation: string | null;
+  motif_blocage_reactivation: string | null;
+}
+
 export interface ClientGestionnaire {
   client_id: number;
   nom: string;
@@ -87,6 +97,21 @@ export class GestionnaireService {
 
   listerSeances(): Observable<SeanceGestionnaire[]> {
     return this.http.get<SeanceGestionnaire[]>(`${this.apiGestionnaireUrl}/seances`, this.options);
+  }
+
+  listerSeancesAnnulees(): Observable<SeanceAnnuleeGestionnaire[]> {
+    return this.http.get<SeanceAnnuleeGestionnaire[]>(
+      `${this.apiGestionnaireUrl}/seances/annulees`,
+      this.options,
+    );
+  }
+
+  reactiverSeance(idSeance: number): Observable<void> {
+    return this.http.put<void>(
+      `${this.apiGestionnaireUrl}/seances/${idSeance}/reactiver`,
+      {},
+      this.options,
+    );
   }
 
   listerClients(): Observable<ClientGestionnaire[]> {

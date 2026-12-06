@@ -10,6 +10,7 @@ import {
   PeriodeFermetureGestionnaire,
   ProfilGestionnaire,
   ResultatFermetureGestionnaire,
+  SeanceAnnuleeGestionnaire,
   SeanceGestionnaire,
 } from '../../services/gestionnaire.service';
 
@@ -45,11 +46,16 @@ export class Gestionnaire {
   protected readonly operationEnCours = signal(false);
   protected readonly messageSucces = signal('');
   protected readonly seances = signal<SeanceGestionnaire[]>([]);
+  protected readonly seancesAnnulees = signal<SeanceAnnuleeGestionnaire[]>([]);
   protected readonly clients = signal<ClientGestionnaire[]>([]);
   protected readonly inscriptions = signal<InscriptionGestionnaire[]>([]);
   protected readonly seanceSelectionneeId = signal<number | null>(null);
   protected readonly clientSelectionneId = signal<number | null>(null);
   protected readonly inscriptionEnConfirmation = signal<number | null>(null);
+  protected readonly chargementHistorique = signal(false);
+  protected readonly operationReactivationId = signal<number | null>(null);
+  protected readonly erreurHistorique = signal('');
+  protected readonly messageHistorique = signal('');
   protected readonly periodesFermeture = signal<PeriodeFermetureGestionnaire[]>([]);
   protected readonly chargementFermetures = signal(false);
   protected readonly operationFermetureEnCours = signal(false);
@@ -199,6 +205,32 @@ export class Gestionnaire {
     });
   }
 
+  protected reactiverSeance(seance: SeanceAnnuleeGestionnaire): void {
+    if (seance.motif_blocage_reactivation !== null || this.operationReactivationId() !== null) {
+      return;
+    }
+
+    this.operationReactivationId.set(seance.seance_id);
+    this.erreurHistorique.set('');
+    this.messageHistorique.set('');
+    this.api.reactiverSeance(seance.seance_id).subscribe({
+      next: () => {
+        this.operationReactivationId.set(null);
+        this.messageHistorique.set(
+          'Séance réactivée. Les inscriptions annulées ne sont pas restaurées ; vous pouvez inscrire à nouveau les clients.',
+        );
+        this.chargerDonneesGestionnaire();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.operationReactivationId.set(null);
+        if (error.status === 409) {
+          this.chargerHistoriqueSeances();
+        }
+        this.erreurHistorique.set(this.messageErreurReactivation(error));
+      },
+    });
+  }
+
   protected enregistrerPeriodeFermeture(): void {
     const formulaire = this.formulairePeriodeFermeture;
     if (formulaire.invalid) {
@@ -296,6 +328,9 @@ export class Gestionnaire {
     this.chargementGestionnaire.set(true);
     this.erreur.set('');
     this.chargerPeriodesFermeture();
+    if (this.sectionActive() === 'seances') {
+      this.chargerHistoriqueSeances();
+    }
     forkJoin({
       seances: this.api.listerSeances(),
       clients: this.api.listerClients(),
@@ -315,6 +350,21 @@ export class Gestionnaire {
       error: () => {
         this.chargementGestionnaire.set(false);
         this.erreur.set('Impossible de charger les séances et les clients. Réessayez.');
+      },
+    });
+  }
+
+  private chargerHistoriqueSeances(): void {
+    this.chargementHistorique.set(true);
+    this.erreurHistorique.set('');
+    this.api.listerSeancesAnnulees().subscribe({
+      next: (seances) => {
+        this.seancesAnnulees.set(seances);
+        this.chargementHistorique.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.chargementHistorique.set(false);
+        this.erreurHistorique.set(this.messageErreurHistorique(error));
       },
     });
   }
@@ -383,6 +433,29 @@ export class Gestionnaire {
       return 'La route des périodes de fermeture est introuvable. Redémarrez le backend puis actualisez la page.';
     }
     return this.messageErreurFermeture(error);
+  }
+
+  private messageErreurHistorique(error: HttpErrorResponse): string {
+    if (error.status === 401) {
+      return 'Votre session gestionnaire a expiré. Reconnectez-vous.';
+    }
+    if (error.status === 404) {
+      return 'L’historique des séances annulées est indisponible sur ce backend.';
+    }
+    return 'Impossible de charger l’historique des séances annulées.';
+  }
+
+  private messageErreurReactivation(error: HttpErrorResponse): string {
+    if (error.status === 401) {
+      return 'Votre session gestionnaire a expiré. Reconnectez-vous.';
+    }
+    if (error.status === 404) {
+      return 'Cette séance annulée n’existe plus.';
+    }
+    if (error.status === 409) {
+      return 'Cette séance est passée ou une période de fermeture couvre sa date. Elle ne peut pas être réactivée.';
+    }
+    return 'La séance n’a pas pu être réactivée. Réessayez.';
   }
 
   private fermetureEnregistree(resultat: ResultatFermetureGestionnaire): void {

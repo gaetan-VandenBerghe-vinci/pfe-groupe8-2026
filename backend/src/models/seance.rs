@@ -22,6 +22,13 @@ pub struct JourFerie {
 }
 
 #[derive(Serialize, FromRow)]
+pub struct PeriodeFermetureCalendrier {
+    pub date_debut: NaiveDate,
+    pub date_fin: NaiveDate,
+    pub motif: String,
+}
+
+#[derive(Serialize, FromRow)]
 pub struct Seance {
     pub seance_id: i32,
     pub activite: String,

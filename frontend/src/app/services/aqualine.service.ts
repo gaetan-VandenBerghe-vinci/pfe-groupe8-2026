@@ -6,6 +6,7 @@ import {
   CoordonneesInvite,
   CreditsReservation,
   JourFerie,
+  PeriodeFermetureCalendrier,
   Reservation,
   ReservationAnnulee,
   ReservationCreee,
@@ -29,6 +30,12 @@ export class AqualineService {
 
   getJoursFeries(du: string, au: string): Observable<JourFerie[]> {
     return this.http.get<JourFerie[]>(`${API_BASE_URL}/seances/jours-feries`, {
+      params: { du, au },
+    });
+  }
+
+  getPeriodesFermeture(du: string, au: string): Observable<PeriodeFermetureCalendrier[]> {
+    return this.http.get<PeriodeFermetureCalendrier[]>(`${API_BASE_URL}/seances/fermetures`, {
       params: { du, au },
     });
   }

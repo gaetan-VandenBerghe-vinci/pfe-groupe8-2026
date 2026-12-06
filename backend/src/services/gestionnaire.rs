@@ -15,7 +15,8 @@ use crate::{
     models::gestionnaire::{
         ClientGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
         InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
-        PeriodeFermetureRequete, ResultatFermetureGestionnaire, SeanceGestionnaire,
+        PeriodeFermetureRequete, ResultatFermetureGestionnaire, SeanceAnnuleeGestionnaire,
+        SeanceGestionnaire,
     },
     state::AppState,
 };
@@ -73,6 +74,14 @@ async fn verifier_acces_gestionnaire(
 pub fn routes_gestionnaire() -> Router<AppState> {
     Router::new()
         .route("/seances", get(lister_seances_gestionnaire))
+        .route(
+            "/seances/annulees",
+            get(lister_seances_annulees_gestionnaire),
+        )
+        .route(
+            "/seances/{seance_id}/reactiver",
+            put(reactiver_seance_gestionnaire),
+        )
         .route("/clients", get(lister_clients_gestionnaire))
         .route(
             "/seances/{seance_id}/inscriptions",
@@ -127,6 +136,124 @@ async fn lister_seances_gestionnaire(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(seances))
+}
+
+async fn lister_seances_annulees_gestionnaire(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<SeanceAnnuleeGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let seances = sqlx::query_as::<_, SeanceAnnuleeGestionnaire>(
+        "SELECT s.seance_id,
+                ts.nom AS activite,
+                to_char(s.date, 'DD/MM/YYYY') AS date,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut,
+                to_char(s.heure_fin AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_fin,
+                s.motif_annulation,
+                CASE
+                    WHEN s.heure_debut <= statement_timestamp()
+                        THEN 'Cette séance est passée.'
+                    WHEN EXISTS (
+                        SELECT 1
+                        FROM periodes_fermeture AS pf
+                        WHERE s.date BETWEEN pf.date_debut AND pf.date_fin
+                    )
+                        THEN 'Une période de fermeture couvre cette date.'
+                    ELSE NULL
+                END AS motif_blocage_reactivation
+         FROM seances AS s
+         JOIN creneaux_recurrents AS cr
+           ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
+         WHERE s.etat = 'cancelled'
+         ORDER BY s.date DESC, s.heure_debut DESC, s.seance_id DESC",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(seances))
+}
+
+async fn reactiver_seance_gestionnaire(
+    State(etat_application): State<AppState>,
+    Path(id_seance): Path<i32>,
+    entetes: HeaderMap,
+) -> Result<StatusCode, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    sqlx::query("LOCK TABLE periodes_fermeture IN SHARE MODE")
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let seance = sqlx::query_as::<_, SeanceReactivableGestionnaire>(
+        "SELECT s.etat,
+                s.heure_debut > statement_timestamp() AS est_future,
+                EXISTS (
+                    SELECT 1
+                    FROM periodes_fermeture AS pf
+                    WHERE s.date BETWEEN pf.date_debut AND pf.date_fin
+                ) AS periode_fermeture
+         FROM seances AS s
+         WHERE s.seance_id = $1
+         FOR UPDATE OF s",
+    )
+    .bind(id_seance)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if seance.etat != "cancelled"
+        || !peut_reactiver_seance(seance.est_future, seance.periode_fermeture)
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    let resultat = sqlx::query(
+        "UPDATE seances
+         SET etat = 'scheduled', motif_annulation = NULL
+         WHERE seance_id = $1
+           AND etat = 'cancelled'
+           AND heure_debut > statement_timestamp()
+           AND NOT EXISTS (
+               SELECT 1
+               FROM periodes_fermeture AS pf
+               WHERE seances.date BETWEEN pf.date_debut AND pf.date_fin
+           )",
+    )
+    .bind(id_seance)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if resultat.rows_affected() != 1 {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(sqlx::FromRow)]
+struct SeanceReactivableGestionnaire {
+    etat: String,
+    est_future: bool,
+    periode_fermeture: bool,
+}
+
+fn peut_reactiver_seance(est_future: bool, periode_fermeture: bool) -> bool {
+    est_future && !periode_fermeture
 }
 
 async fn lister_clients_gestionnaire(
@@ -807,7 +934,7 @@ pub async fn deconnexion(
 mod tests {
     use super::{
         ancien_cookie_session_efface, cookie_session, cookie_session_efface, jeton_cookie,
-        valider_periode_fermeture,
+        peut_reactiver_seance, valider_periode_fermeture,
     };
     use crate::models::gestionnaire::PeriodeFermetureRequete;
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -868,5 +995,12 @@ mod tests {
             }),
             Err(StatusCode::BAD_REQUEST)
         ));
+    }
+
+    #[test]
+    fn ne_reactive_que_les_seances_futures_hors_fermeture() {
+        assert!(peut_reactiver_seance(true, false));
+        assert!(!peut_reactiver_seance(false, false));
+        assert!(!peut_reactiver_seance(true, true));
     }
 }

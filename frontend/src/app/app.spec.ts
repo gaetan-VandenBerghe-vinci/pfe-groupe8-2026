@@ -65,6 +65,8 @@ describe('App', () => {
     expect(page.querySelector('a[href="/reservations"]')?.textContent).toContain(
       'Mes réservations',
     );
+  });
+
   it('revient à l’accueil en cliquant sur le logo Kineline', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
@@ -145,6 +147,7 @@ describe('App', () => {
     const premiereSemaine =
       'http://localhost:3000/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05';
     const joursFeries = 'http://localhost:3000/seances/jours-feries';
+    const fermetures = 'http://localhost:3000/seances/fermetures';
     const seance: Seance = {
       seance_id: 1,
       activite: 'aquabike',
@@ -169,6 +172,7 @@ describe('App', () => {
       },
     ]);
     http.expectOne(`${joursFeries}?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${fermetures}?du=2026-03-30&au=2026-04-05`).flush([]);
     await fixture.whenStable();
 
     const dates = Array.from(page.querySelectorAll('.day h3 time'), (jour) =>
@@ -207,18 +211,32 @@ describe('App', () => {
     http
       .expectOne(`${joursFeries}?du=2026-04-06&au=2026-04-12`)
       .flush([{ date: '2026-04-06', nom: 'Lundi de Pâques' }]);
+    http
+      .expectOne(`${fermetures}?du=2026-04-06&au=2026-04-12`)
+      .flush([
+        {
+          date_debut: '2026-04-06',
+          date_fin: '2026-04-07',
+          motif: 'Vacances de printemps',
+        },
+      ]);
     await fixture.whenStable();
     expect(page.querySelectorAll('.day')).toHaveLength(7);
     expect(page.querySelector('.day.today')).toBeNull();
     expect(page.querySelector('.day.holiday time')?.getAttribute('datetime')).toBe('2026-04-06');
     expect(page.querySelector('.holiday-label')?.textContent).toContain('Jour férié');
     expect(page.querySelector('.holiday-label')?.textContent).toContain('Lundi de Pâques');
-    expect(page.querySelector('[role="status"]')?.textContent).toContain('Aucune séance à venir');
+    expect(page.querySelector('.closure-label')?.textContent).toContain('Vacances de printemps');
+    expect(page.querySelector('.closure-label')?.textContent).toContain('Fermeture du centre');
+    expect(page.querySelector('[role="status"]')?.textContent).not.toContain(
+      'Aucune séance à venir',
+    );
     expect(precedente.getAttribute('aria-disabled')).toBe('false');
 
     precedente.click();
     await fixture.whenStable();
     http.expectOne(`${joursFeries}?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${fermetures}?du=2026-03-30&au=2026-04-05`).flush([]);
     http.expectOne(premiereSemaine).flush(null, { status: 500, statusText: 'Erreur serveur' });
     await fixture.whenStable();
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('Impossible de charger');
@@ -240,6 +258,7 @@ describe('App', () => {
     const calendrier =
       'http://localhost:3000/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05';
     const joursFeries = 'http://localhost:3000/seances/jours-feries?du=2026-03-30&au=2026-04-05';
+    const fermetures = 'http://localhost:3000/seances/fermetures?du=2026-03-30&au=2026-04-05';
     http.expectOne(calendrier).flush([
       {
         seance_id: 12,
@@ -254,6 +273,7 @@ describe('App', () => {
       },
     ]);
     http.expectOne(joursFeries).flush([]);
+    http.expectOne(fermetures).flush([]);
     await fixture.whenStable();
     const dialogue = page.querySelector('dialog')!;
     // L’ouverture native du dialogue dépend du navigateur.
@@ -283,6 +303,7 @@ describe('App', () => {
     await fixture.whenStable();
     http.expectOne(calendrier).flush([]);
     http.expectOne(joursFeries).flush([]);
+    http.expectOne(fermetures).flush([]);
     await fixture.whenStable();
     expect(dialogue.textContent).toContain('e-mail de confirmation');
 

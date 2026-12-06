@@ -108,10 +108,13 @@ describe('Gestionnaire', () => {
     const seances = http.expectOne('http://localhost:3000/gestionnaire/seances');
     const clients = http.expectOne('http://localhost:3000/gestionnaire/clients');
     const fermetures = http.expectOne('http://localhost:3000/gestionnaire/fermetures');
+    const historique = http.expectOne('http://localhost:3000/gestionnaire/seances/annulees');
     expect(seances.request.withCredentials).toBe(true);
     expect(clients.request.withCredentials).toBe(true);
     expect(fermetures.request.withCredentials).toBe(true);
+    expect(historique.request.withCredentials).toBe(true);
     fermetures.flush([]);
+    historique.flush([]);
     seances.flush([
       {
         seance_id: 42,
@@ -339,6 +342,9 @@ describe('Gestionnaire', () => {
       http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
       http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
       http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+      if (TestBed.inject(Router).url === '/gestionnaire/seances') {
+        http.expectOne('http://localhost:3000/gestionnaire/seances/annulees').flush([]);
+      }
       await fixture.whenStable();
     };
 
@@ -349,6 +355,7 @@ describe('Gestionnaire', () => {
     expect(apercu.querySelector('.schedule-card')).not.toBeNull();
     expect(apercu.querySelector('.lower-grid')).not.toBeNull();
     expect(apercu.querySelector('.closure-manager')).not.toBeNull();
+    expect(apercu.querySelector('.historique-seances')).toBeNull();
     expect(apercu.textContent).toContain('Abonnements');
     expect(
       apercu.querySelector('.lower-grid a[routerLink="/gestionnaire/clients"]'),
@@ -373,6 +380,9 @@ describe('Gestionnaire', () => {
       await chargerPage();
       const page = harness.routeNativeElement!;
       expect(page.querySelector('h1')?.textContent).toContain(titre);
+      expect(page.querySelector('.historique-seances') !== null).toBe(
+        url === '/gestionnaire/seances',
+      );
       if (url === '/gestionnaire/clients') {
         expect(page.querySelector('.empty-state')?.textContent).toContain(
           'Aucun client disponible',
@@ -382,5 +392,81 @@ describe('Gestionnaire', () => {
         page.querySelector(`.side-nav a[routerLink="${url}"]`)?.getAttribute('aria-current'),
       ).toBe('location');
     }
+  });
+
+  it('réactive une séance annulée autorisée et bloque celles sous fermeture', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/seances');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
+      admin_id: 1,
+      nom: 'Gestionnaires',
+      prenom: 'Équipe',
+      email: 'gestionnaire@kineline.test',
+    });
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/annulees').flush([
+      {
+        seance_id: 31,
+        activite: 'Aquagym',
+        date: '21/12/2026',
+        heure_debut: '10:00',
+        heure_fin: '11:00',
+        motif_annulation: 'Fermeture de test',
+        motif_blocage_reactivation: null,
+      },
+      {
+        seance_id: 32,
+        activite: 'Aquabike',
+        date: '22/12/2026',
+        heure_debut: '11:00',
+        heure_fin: '11:45',
+        motif_annulation: 'Congés annuels',
+        motif_blocage_reactivation: 'Une période de fermeture couvre cette date.',
+      },
+    ]);
+    await fixture.whenStable();
+
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('.historique-seances')?.textContent).toContain(
+      'Historique des séances annulées',
+    );
+    const boutons = page.querySelectorAll<HTMLButtonElement>('.annulled-session-list button');
+    expect(boutons).toHaveLength(2);
+    expect(boutons[0].disabled).toBe(false);
+    expect(boutons[1].disabled).toBe(true);
+    expect(page.textContent).toContain('Une période de fermeture couvre cette date.');
+
+    boutons[0].click();
+    await fixture.whenStable();
+    const reactivation = http.expectOne({
+      method: 'PUT',
+      url: 'http://localhost:3000/gestionnaire/seances/31/reactiver',
+    });
+    expect(reactivation.request.withCredentials).toBe(true);
+    reactivation.flush(null);
+
+    http.expectOne('http://localhost:3000/gestionnaire/seances/annulees').flush([
+      {
+        seance_id: 32,
+        activite: 'Aquabike',
+        date: '22/12/2026',
+        heure_debut: '11:00',
+        heure_fin: '11:45',
+        motif_annulation: 'Congés annuels',
+        motif_blocage_reactivation: 'Une période de fermeture couvre cette date.',
+      },
+    ]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    await fixture.whenStable();
+
+    expect(page.textContent).toContain('Séance réactivée.');
+    expect(page.textContent).toContain('Les inscriptions annulées ne sont pas restaurées');
   });
 });

@@ -39,7 +39,12 @@
           <div class="calendar">
             @for (jour of semaine().jours; track jour.date) {
               @let jourFerie = resultat.joursFeries.get(jour.date);
-              <div class="day" [class.today]="jour.aujourdhui" [class.holiday]="jourFerie">
+              @let motifsFermeture = resultat.fermetures.get(jour.date) ?? [];
+              <div
+                class="day"
+                [class.today]="jour.aujourdhui"
+                [class.holiday]="jourFerie"
+              >
                 <h3>
                   <time
                     [attr.datetime]="jour.date"
@@ -54,6 +59,14 @@
                     <p class="holiday-label">
                       <strong>Jour férié</strong>
                       <span>{{ jourFerie }}</span>
+                    </p>
+                  }
+                  @if (motifsFermeture.length > 0) {
+                    <p class="holiday-label closure-label" role="status">
+                      <strong>Fermeture du centre</strong>
+                      @for (motif of motifsFermeture; track motif) {
+                        <span>{{ motif }}</span>
+                      }
                     </p>
                   }
                   @if (resultat.jours.get(jour.date); as seances) {
@@ -95,14 +108,14 @@
                         </li>
                       }
                     </ul>
-                  } @else if (!jourFerie && resultat.jours.size) {
+                  } @else if (!jourFerie && !motifsFermeture.length && resultat.jours.size) {
                     <p class="empty-day">Aucune séance</p>
                   }
                 </div>
               </div>
             }
           </div>
-          @if (!resultat.jours.size) {
+          @if (!resultat.jours.size && !resultat.fermetures.size) {
             <p class="message" role="status">Aucune séance à venir cette semaine.</p>
           }
         }

@@ -402,6 +402,67 @@
             </section>
           }
 
+          @if (sectionActive() === 'seances') {
+            <section class="content-card historique-seances" aria-labelledby="titre-historique-seances">
+              <div class="card-heading">
+                <div>
+                  <span class="eyebrow">SUIVI DU PLANNING</span>
+                  <h2 id="titre-historique-seances">Historique des séances annulées</h2>
+                </div>
+                <span class="coming-badge">{{ seancesAnnulees().length }} séance(s)</span>
+              </div>
+              <p class="history-note">
+                Une séance ne peut être réactivée que si elle est à venir et qu’aucune période de
+                fermeture ne couvre sa date. Les inscriptions annulées ne sont pas rétablies.
+              </p>
+              @if (erreurHistorique()) {
+                <p class="form-error" role="alert">{{ erreurHistorique() }}</p>
+              }
+              @if (messageHistorique()) {
+                <p class="manager-success" role="status">{{ messageHistorique() }}</p>
+              }
+              @if (chargementHistorique()) {
+                <p class="manager-feedback" role="status">
+                  Chargement de l’historique des séances…
+                </p>
+              } @else if (seancesAnnulees().length === 0) {
+                <p class="no-enrollments">Aucune séance annulée dans l’historique.</p>
+              } @else {
+                <ul class="annulled-session-list">
+                  @for (seance of seancesAnnulees(); track seance.seance_id) {
+                    <li>
+                      <div class="annulled-session-details">
+                        <strong>{{ seance.activite }} · {{ seance.date }}</strong>
+                        <span>{{ seance.heure_debut }} — {{ seance.heure_fin }}</span>
+                        <small>Motif : {{ seance.motif_annulation ?? 'Non renseigné' }}</small>
+                        @if (seance.motif_blocage_reactivation) {
+                          <small class="history-blocked">
+                            {{ seance.motif_blocage_reactivation }}
+                          </small>
+                        }
+                      </div>
+                      <button
+                        class="button button-outline"
+                        type="button"
+                        [disabled]="
+                          seance.motif_blocage_reactivation !== null ||
+                          operationReactivationId() !== null
+                        "
+                        (click)="reactiverSeance(seance)"
+                      >
+                        {{
+                          operationReactivationId() === seance.seance_id
+                            ? 'Réactivation…'
+                            : 'Réactiver la séance'
+                        }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </section>
+          }
+
           @if (sectionActive() === 'apercu') {
             <section class="content-grid lower-grid">
               <article class="content-card">

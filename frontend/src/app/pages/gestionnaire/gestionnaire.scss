@@ -937,6 +937,56 @@
     font-size: 0.75rem;
   }
 
+  .historique-seances {
+    margin-top: 1rem;
+  }
+
+  .history-note {
+    margin: 0.9rem 0;
+    color: #6f8588;
+    font-size: 0.76rem;
+    line-height: 1.5;
+  }
+
+  .annulled-session-list {
+    display: grid;
+    gap: 0.55rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.8rem 0;
+      border-bottom: 1px solid #edf2f0;
+    }
+  }
+
+  .annulled-session-details {
+    display: grid;
+    min-width: 0;
+    gap: 0.2rem;
+
+    strong {
+      color: #34545a;
+      font-size: 0.82rem;
+    }
+
+    span,
+    small {
+      color: #7e9294;
+      font-size: 0.72rem;
+    }
+
+    .history-blocked {
+      color: #9c5c38;
+      font-weight: 700;
+    }
+  }
+
   .closure-manager {
     margin-top: 1rem;
   }
@@ -1276,6 +1326,15 @@
     .closure-list ul li {
       align-items: flex-start;
       flex-direction: column;
+    }
+
+    .annulled-session-list li {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .annulled-session-list .button {
+      width: 100%;
     }
 
     .closure-period-actions {

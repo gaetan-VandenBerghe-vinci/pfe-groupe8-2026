@@ -67,6 +67,12 @@ export interface JourFerie {
   nom: string;
 }
 
+export interface PeriodeFermetureCalendrier {
+  date_debut: string;
+  date_fin: string;
+  motif: string;
+}
+
 export interface NotificationItem {
   id: number;
   destinataire: 'Client' | 'Gestionnaire';

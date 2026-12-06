@@ -5,7 +5,9 @@ use axum::{
 };
 
 use crate::{
-    models::seance::{JourFerie, PeriodeJoursFeries, Seance, SeanceFilters},
+    models::seance::{
+        JourFerie, PeriodeFermetureCalendrier, PeriodeJoursFeries, Seance, SeanceFilters,
+    },
     state::AppState,
 };
 
@@ -79,4 +81,27 @@ pub async fn get_jours_feries(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(jours_feries))
+}
+
+pub async fn get_periodes_fermeture(
+    State(state): State<AppState>,
+    Query(periode): Query<PeriodeJoursFeries>,
+) -> Result<Json<Vec<PeriodeFermetureCalendrier>>, StatusCode> {
+    if !(0..366).contains(&(periode.au - periode.du).num_days()) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let fermetures = sqlx::query_as::<_, PeriodeFermetureCalendrier>(
+        "SELECT date_debut, date_fin, motif
+         FROM periodes_fermeture
+         WHERE date_debut <= $2 AND date_fin >= $1
+         ORDER BY date_debut, date_fin, periode_fermeture_id",
+    )
+    .bind(periode.du)
+    .bind(periode.au)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(fermetures))
 }
