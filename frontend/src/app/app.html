@@ -10,6 +10,12 @@
     <a routerLink="/" fragment="aquagym">Aquagym</a>
     <a routerLink="/reservations">Mes réservations</a>
     <a routerLink="/gestionnaire">Gestionnaire</a>
+    @if (auth.user(); as utilisateur) {
+      <span class="user-greeting">Bonjour {{ utilisateur.name }}</span>
+      <button class="logout-button" type="button" (click)="deconnecter()">Se déconnecter</button>
+    } @else {
+      <a routerLink="/connexion">Se connecter</a>
+    }
     <a [routerLink]="[]" fragment="contact">Contact</a>
   </nav>
 </header>

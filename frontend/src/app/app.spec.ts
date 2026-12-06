@@ -53,13 +53,14 @@ describe('App', () => {
       '/#aquagym',
       '/reservations',
       '/gestionnaire',
+      '/connexion',
       '/seances/aquabike#contact',
     ]);
     expect(page.querySelector('footer#contact')?.textContent).toContain('info@kineline.be');
     expect(page.querySelector('h1')?.textContent).toContain('Séances Aquabike');
     expect(page.querySelector('[role="status"]')?.textContent).toContain('Chargement');
     const premiereSemaine =
-      'http://localhost:3000/seances?activite=aquabike&du=2026-03-30&au=2026-04-05';
+      'http://localhost:3000/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05';
     const joursFeries = 'http://localhost:3000/seances/jours-feries';
     const seance: Seance = {
       seance_id: 1,
@@ -70,14 +71,20 @@ describe('App', () => {
       etat: 'planifiee',
       motif_annulation: null,
       places_max: 16,
+      places_restantes: 15,
     };
-    http
-      .expectOne(premiereSemaine)
-      .flush([
-        { ...seance, seance_id: 2, heure_debut: '00:00', heure_fin: '00:45' },
-        seance,
-        { ...seance, seance_id: 3, heure_debut: '19:30', heure_fin: '20:15', etat: 'annulee' },
-      ]);
+    http.expectOne(premiereSemaine).flush([
+      { ...seance, seance_id: 2, heure_debut: '00:00', heure_fin: '00:45' },
+      seance,
+      { ...seance, seance_id: 3, heure_debut: '19:30', heure_fin: '20:15', etat: 'annulee' },
+      {
+        ...seance,
+        seance_id: 4,
+        heure_debut: '20:15',
+        heure_fin: '21:00',
+        places_restantes: 0,
+      },
+    ]);
     http.expectOne(`${joursFeries}?du=2026-03-30&au=2026-04-05`).flush([]);
     await fixture.whenStable();
 
@@ -96,17 +103,23 @@ describe('App', () => {
     expect(page.querySelector('time[aria-current="date"]')?.getAttribute('datetime')).toBe(
       dates[0],
     );
-    expect(page.querySelectorAll('.day li')).toHaveLength(2);
+    expect(page.querySelectorAll('.day li')).toHaveLength(3);
     expect(page.querySelector('.day h3 time')?.getAttribute('datetime')).toBe('2026-03-30');
     expect(page.querySelector('.day ul')?.textContent).toContain('Annulée');
     expect(page.querySelector('.day ul')?.textContent).not.toContain('00:00');
+    expect(page.querySelector<HTMLButtonElement>('.session-actions button')?.disabled).toBe(false);
+    expect(page.querySelectorAll<HTMLButtonElement>('.session-actions button')[1].disabled).toBe(
+      true,
+    );
     const [precedente, suivante] = page.querySelectorAll<HTMLButtonElement>('.week-actions button');
     expect(precedente.getAttribute('aria-disabled')).toBe('true');
 
     suivante.click();
     await fixture.whenStable();
     http
-      .expectOne('http://localhost:3000/seances?activite=aquabike&du=2026-04-06&au=2026-04-12')
+      .expectOne(
+        'http://localhost:3000/reservations/seances?activite=aquabike&du=2026-04-06&au=2026-04-12',
+      )
       .flush([]);
     http
       .expectOne(`${joursFeries}?du=2026-04-06&au=2026-04-12`)

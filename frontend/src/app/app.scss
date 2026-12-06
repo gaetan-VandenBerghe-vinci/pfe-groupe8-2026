@@ -53,16 +53,26 @@
 
 .nav {
   display: flex;
+  align-items: center;
   gap: 1.25rem;
   flex-wrap: wrap;
 
-  a {
+  a,
+  .logout-button {
     position: relative;
     color: #e6f4f8;
     text-decoration: none;
     font-size: 0.92rem;
     font-weight: 600;
     transition: color 0.2s ease;
+
+    &.logout-button {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+    }
 
     &::after {
       position: absolute;
@@ -91,6 +101,11 @@
       outline: 2px solid #7ae5db;
       outline-offset: 0.55rem;
     }
+  }
+
+  .user-greeting {
+    color: #b7dce5;
+    font-size: 0.88rem;
   }
 }
 

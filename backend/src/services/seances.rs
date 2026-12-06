@@ -31,7 +31,16 @@ pub async fn get_seances(
                     ELSE 'planifiee'
                 END AS etat,
                 s.motif_annulation,
-                s.places_max
+                s.places_max,
+                GREATEST(
+                    s.places_max - (
+                        SELECT COUNT(*)::integer
+                        FROM inscriptions_seances AS i
+                        WHERE i.seance_id = s.seance_id
+                          AND i.date_annulation IS NULL
+                    ),
+                    0
+                ) AS places_restantes
          FROM seances AS s
          JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
          JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id

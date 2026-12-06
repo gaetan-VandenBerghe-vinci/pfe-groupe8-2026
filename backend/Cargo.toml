@@ -5,10 +5,13 @@ edition = "2024"
 
 [dependencies]
 axum = { version = "0.8.9", features = ["macros"] }
-chrono = { version = "0.4", default-features = false, features = ["serde"] }
+argon2 = "0.5"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+jsonwebtoken = "9"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "macros"] }
 serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "chrono"] }
 dotenvy = "0.15.7"
 tower-http = { version = "0.6", features = ["cors"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
 

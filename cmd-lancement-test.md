@@ -19,7 +19,15 @@ cd backend
 cargo run
 ```
 
-Laisse ce terminal ouvert. Attends le message `DB OK : 1`.
+Configure une clé privée JWT dans `backend/.env` avant le premier lancement.
+Génère une clé avec `openssl rand -hex 32`, puis ajoute-la ainsi :
+
+```env
+AUTH_JWT_SECRET=<clé générée>
+```
+
+Le backend refuse de démarrer si cette clé contient moins de 32 octets.
+Attends le message `DB OK : 1` avant de continuer.
 
 ### 3. Démarrer le site
 
@@ -28,46 +36,44 @@ cd frontend
 npm start
 ```
 
-Laisse ce terminal ouvert et ouvre <http://localhost:4200>.
+Ouvre ensuite <http://localhost:4200> et clique sur **Mes réservations**.
 
-## Préparer « Mes réservations » (une seule fois)
-
-Cette étape ajoute un client de démonstration et ses réservations aux prochaines séances déjà
-présentes dans la base. Depuis la racine du dépôt, exécute :
+Pour vérifier l’API sans le navigateur :
 
 ```bash
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/examples/reservations_client_temporaire.sql
+curl -i http://localhost:3000/reservations/temporaire
 ```
 
-Cette commande utilise PostgreSQL dans Docker : il n’est pas nécessaire d’installer `psql`.
-Elle peut être relancée sans dupliquer le client ni ses inscriptions. **Ne rejoue pas les migrations**
-pour préparer cette page.
+La réponse attendue est `200 OK` avec une liste JSON de réservations.
 
-## Créer ou réinitialiser le compte gestionnaire
+## Initialisation d’une base vide uniquement
 
-Le compte est déjà présent dans la base de démonstration; cette étape n’est pas nécessaire au
-lancement habituel. Pour le créer ou changer son mot de passe, depuis la racine du dépôt, remplace
-`VOTRE_MOT_DE_PASSE` par un mot de passe d’au moins 8 caractères :
+N’exécute cette section que si les tables d’application n’existent pas encore. Depuis la racine du dépôt, applique les migrations dans l’ordre :
 
 ```bash
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -v admin_password='VOTRE_MOT_DE_PASSE' -U user -d simple_api < backend/examples/gestionnaire_demo.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/01_user_table.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/02_session_schema.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/03_seed_schedule.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/04_belgian_public_holidays.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/05_renommer_tables.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/06_auth_password.sql
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/07_legacy_password_nullable.sql
 ```
 
-Le mot de passe est haché par PostgreSQL; le script ne stocke que son hash.
+Puis crée les séances futures :
 
-## À montrer pendant le checkup
+```bash
+docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/scripts/generate_sessions_through_february_2027.sql
+```
 
-- Accueil : présentation des activités.
-- Menu **Aquabike**, **Aquapower** ou **Aquagym** : séances chargées depuis PostgreSQL.
-- **Mes réservations** : ouvre <http://localhost:4200/reservations> pour voir les inscriptions du compte de démonstration.
-- Espace gestionnaire : ouvre <http://localhost:4200/gestionnaire> et se connecter avec `gestionnaire@kineline.test` / `admin123`.
-- Dans le tableau de bord, les boutons d’action sont visibles mais désactivés : leur fonctionnement viendra dans une prochaine étape.
+`02_session_schema.sql` n’est pas idempotent : ne la relance pas sur une base déjà initialisée. Si les migrations 01 à 05 sont déjà appliquées, exécute seulement `06_auth_password.sql` et `07_legacy_password_nullable.sql`.
 
-La base de démonstration conserve ses données dans le volume Docker. Pour le lancement habituel,
-démarre uniquement la base, l’API et le frontend ; ne rejoue pas les migrations ni les scripts de
-préparation.
+## Authentification
 
-## À noter
+L’inscription et la connexion sont disponibles sur `/auth/register` et `/auth/login`. Les deux renvoient un jeton Bearer valable 24 heures. Pour vérifier le jeton et récupérer le compte courant :
 
-Le compte gestionnaire et les données de démonstration sont déjà dans la base existante. Les scripts
-de préparation ne sont utiles que si tu dois recréer ces données.
+```bash
+curl -H "Authorization: Bearer <jeton>" http://localhost:3000/auth/me
+```
+
+L’inscription attend un JSON avec `name`, `email` et `password`. Les comptes dont `password_hash` est vide ne peuvent pas se connecter avant la mise en place d’une réinitialisation de mot de passe.
