@@ -30,6 +30,30 @@ describe('Gestionnaire', () => {
     );
   });
 
+  it('signale quand la route des périodes n’est pas encore disponible dans le backend', async () => {
+    const fixture = TestBed.createComponent(Gestionnaire);
+    const http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
+      admin_id: 1,
+      nom: 'Gestionnaires',
+      prenom: 'Équipe',
+      email: 'gestionnaire@kineline.test',
+    });
+
+    http
+      .expectOne('http://localhost:3000/gestionnaire/fermetures')
+      .flush({}, { status: 404, statusText: 'Introuvable' });
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Redémarrez le backend puis actualisez la page.',
+    );
+  });
+
   it('ouvre le tableau de bord après une authentification réussie', async () => {
     const fixture = TestBed.createComponent(Gestionnaire);
     const http = TestBed.inject(HttpTestingController);
@@ -60,8 +84,11 @@ describe('Gestionnaire', () => {
 
     const seances = http.expectOne('http://localhost:3000/gestionnaire/seances');
     const clients = http.expectOne('http://localhost:3000/gestionnaire/clients');
+    const fermetures = http.expectOne('http://localhost:3000/gestionnaire/fermetures');
     expect(seances.request.withCredentials).toBe(true);
     expect(clients.request.withCredentials).toBe(true);
+    expect(fermetures.request.withCredentials).toBe(true);
+    fermetures.flush([]);
     seances.flush([
       {
         seance_id: 42,
@@ -147,5 +174,101 @@ describe('Gestionnaire', () => {
     ]);
     await fixture.whenStable();
     expect(page.textContent).toContain('Client retiré de la séance.');
+
+    const dateDebut = page.querySelector<HTMLInputElement>('#fermeture-date-debut')!;
+    const dateFin = page.querySelector<HTMLInputElement>('#fermeture-date-fin')!;
+    const motif = page.querySelector<HTMLInputElement>('#fermeture-motif')!;
+    dateDebut.value = '2026-07-14';
+    dateDebut.dispatchEvent(new Event('input', { bubbles: true }));
+    dateFin.value = '2026-07-14';
+    dateFin.dispatchEvent(new Event('input', { bubbles: true }));
+    motif.value = 'Congés annuels';
+    motif.dispatchEvent(new Event('input', { bubbles: true }));
+    page
+      .querySelector<HTMLFormElement>('.closure-form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+
+    const creationFermeture = http.expectOne({
+      method: 'POST',
+      url: 'http://localhost:3000/gestionnaire/fermetures',
+    });
+    expect(creationFermeture.request.body).toEqual({
+      date_debut: '2026-07-14',
+      date_fin: '2026-07-14',
+      motif: 'Congés annuels',
+    });
+    creationFermeture.flush({
+      seances_annulees: 1,
+      inscriptions_annulees: 1,
+      credits_restitues: 1,
+    });
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([
+      {
+        periode_fermeture_id: 3,
+        date_debut: '2026-07-14',
+        date_fin: '2026-07-14',
+        motif: 'Congés annuels',
+      },
+    ]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http
+      .expectOne('http://localhost:3000/gestionnaire/clients')
+      .flush([{ client_id: 7, nom: 'Client de test', email: 'client@test.be' }]);
+    await fixture.whenStable();
+    expect(page.textContent).toContain('1 séance(s) annulée(s)');
+    expect(page.textContent).toContain('14/07/2026');
+
+    Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Modifier')!
+      .click();
+    motif.value = 'Vacances annuelles';
+    motif.dispatchEvent(new Event('input', { bubbles: true }));
+    page
+      .querySelector<HTMLFormElement>('.closure-form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    const modificationFermeture = http.expectOne({
+      method: 'PUT',
+      url: 'http://localhost:3000/gestionnaire/fermetures/3',
+    });
+    expect(modificationFermeture.request.body.motif).toBe('Vacances annuelles');
+    modificationFermeture.flush({
+      seances_annulees: 0,
+      inscriptions_annulees: 0,
+      credits_restitues: 0,
+    });
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([
+      {
+        periode_fermeture_id: 3,
+        date_debut: '2026-07-14',
+        date_fin: '2026-07-14',
+        motif: 'Vacances annuelles',
+      },
+    ]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http
+      .expectOne('http://localhost:3000/gestionnaire/clients')
+      .flush([{ client_id: 7, nom: 'Client de test', email: 'client@test.be' }]);
+    await fixture.whenStable();
+
+    Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Supprimer')!
+      .click();
+    await fixture.whenStable();
+    page.querySelector<HTMLButtonElement>('.closure-list .button-danger')!.click();
+    await fixture.whenStable();
+    const suppressionFermeture = http.expectOne({
+      method: 'DELETE',
+      url: 'http://localhost:3000/gestionnaire/fermetures/3',
+    });
+    suppressionFermeture.flush(null);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http
+      .expectOne('http://localhost:3000/gestionnaire/clients')
+      .flush([{ client_id: 7, nom: 'Client de test', email: 'client@test.be' }]);
+    await fixture.whenStable();
+    expect(page.textContent).toContain('Période supprimée.');
   });
 });

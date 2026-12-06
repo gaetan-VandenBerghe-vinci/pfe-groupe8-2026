@@ -1,20 +1,21 @@
-use std::env;
+use std::{collections::HashMap, env};
 
 use axum::{
     Json, Router,
     extract::{Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{delete, get},
+    routing::{delete, get, put},
 };
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
     models::gestionnaire::{
         ClientGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
-        InscriptionGestionnaire, InscriptionRetireeGestionnaire, SeanceGestionnaire,
+        InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
+        PeriodeFermetureRequete, ResultatFermetureGestionnaire, SeanceGestionnaire,
     },
     state::AppState,
 };
@@ -80,6 +81,14 @@ pub fn routes_gestionnaire() -> Router<AppState> {
         .route(
             "/inscriptions/{inscription_id}",
             delete(retirer_client_seance),
+        )
+        .route(
+            "/fermetures",
+            get(lister_periodes_fermeture).post(creer_periode_fermeture),
+        )
+        .route(
+            "/fermetures/{periode_id}",
+            put(modifier_periode_fermeture).delete(supprimer_periode_fermeture),
         )
 }
 
@@ -163,6 +172,259 @@ async fn lister_inscriptions_seance(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(inscriptions))
+}
+
+async fn lister_periodes_fermeture(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<PeriodeFermetureGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let periodes = sqlx::query_as::<_, PeriodeFermetureGestionnaire>(
+        "SELECT periode_fermeture_id, date_debut, date_fin, motif
+         FROM periodes_fermeture
+         ORDER BY date_debut DESC, periode_fermeture_id DESC",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(periodes))
+}
+
+async fn creer_periode_fermeture(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+    Json(requete): Json<PeriodeFermetureRequete>,
+) -> Result<(StatusCode, Json<ResultatFermetureGestionnaire>), StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let requete = valider_periode_fermeture(requete)?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    sqlx::query(
+        "INSERT INTO periodes_fermeture (date_debut, date_fin, motif)
+         VALUES ($1, $2, $3)",
+    )
+    .bind(requete.date_debut)
+    .bind(requete.date_fin)
+    .bind(&requete.motif)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let resultat = annuler_seances_periode(
+        &mut transaction,
+        requete.date_debut,
+        requete.date_fin,
+        &requete.motif,
+    )
+    .await?;
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok((StatusCode::CREATED, Json(resultat)))
+}
+
+async fn modifier_periode_fermeture(
+    State(etat_application): State<AppState>,
+    Path(id_periode): Path<i32>,
+    entetes: HeaderMap,
+    Json(requete): Json<PeriodeFermetureRequete>,
+) -> Result<Json<ResultatFermetureGestionnaire>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let requete = valider_periode_fermeture(requete)?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let periode_modifiee = sqlx::query_scalar::<_, i32>(
+        "UPDATE periodes_fermeture
+         SET date_debut = $1, date_fin = $2, motif = $3
+         WHERE periode_fermeture_id = $4
+         RETURNING periode_fermeture_id",
+    )
+    .bind(requete.date_debut)
+    .bind(requete.date_fin)
+    .bind(&requete.motif)
+    .bind(id_periode)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if periode_modifiee.is_none() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    let resultat = annuler_seances_periode(
+        &mut transaction,
+        requete.date_debut,
+        requete.date_fin,
+        &requete.motif,
+    )
+    .await?;
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(resultat))
+}
+
+async fn supprimer_periode_fermeture(
+    State(etat_application): State<AppState>,
+    Path(id_periode): Path<i32>,
+    entetes: HeaderMap,
+) -> Result<StatusCode, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let resultat = sqlx::query(
+        "DELETE FROM periodes_fermeture
+         WHERE periode_fermeture_id = $1",
+    )
+    .bind(id_periode)
+    .execute(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if resultat.rows_affected() == 0 {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+struct PeriodeFermetureValidee {
+    date_debut: NaiveDate,
+    date_fin: NaiveDate,
+    motif: String,
+}
+
+fn valider_periode_fermeture(
+    requete: PeriodeFermetureRequete,
+) -> Result<PeriodeFermetureValidee, StatusCode> {
+    let motif = requete.motif.trim().to_owned();
+    if requete.date_debut > requete.date_fin || motif.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    Ok(PeriodeFermetureValidee {
+        date_debut: requete.date_debut,
+        date_fin: requete.date_fin,
+        motif,
+    })
+}
+
+async fn annuler_seances_periode(
+    transaction: &mut Transaction<'_, Postgres>,
+    date_debut: NaiveDate,
+    date_fin: NaiveDate,
+    motif: &str,
+) -> Result<ResultatFermetureGestionnaire, StatusCode> {
+    let seances = sqlx::query_scalar::<_, i32>(
+        "SELECT seance_id
+         FROM seances
+         WHERE date BETWEEN $1 AND $2
+           AND etat = 'scheduled'
+           AND heure_debut > statement_timestamp()
+         ORDER BY seance_id
+         FOR UPDATE",
+    )
+    .bind(date_debut)
+    .bind(date_fin)
+    .fetch_all(&mut **transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    if seances.is_empty() {
+        return Ok(ResultatFermetureGestionnaire {
+            seances_annulees: 0,
+            inscriptions_annulees: 0,
+            credits_restitues: 0,
+        });
+    }
+
+    sqlx::query(
+        "UPDATE seances
+         SET etat = 'cancelled', motif_annulation = $2
+         WHERE seance_id = ANY($1)",
+    )
+    .bind(&seances)
+    .bind(motif)
+    .execute(&mut **transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let inscriptions = sqlx::query_as::<_, (Option<i32>, Option<i32>)>(
+        "UPDATE inscriptions_seances
+         SET date_annulation = statement_timestamp()
+         WHERE seance_id = ANY($1) AND date_annulation IS NULL
+         RETURNING ligne_abonnement_id, abonnement_id",
+    )
+    .bind(&seances)
+    .fetch_all(&mut **transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let mut credits_abonnement = HashMap::<i32, i32>::new();
+    let mut credits_abonnement_legacy = HashMap::<i32, i32>::new();
+    let mut nombre_credits_restitues = 0;
+    for (id_ligne_abonnement, id_abonnement_legacy) in &inscriptions {
+        if let Some(id_ligne_abonnement) = id_ligne_abonnement {
+            *credits_abonnement.entry(*id_ligne_abonnement).or_default() += 1;
+            nombre_credits_restitues += 1;
+        } else if let Some(id_abonnement_legacy) = id_abonnement_legacy {
+            *credits_abonnement_legacy
+                .entry(*id_abonnement_legacy)
+                .or_default() += 1;
+            nombre_credits_restitues += 1;
+        }
+    }
+
+    for (id_ligne_abonnement, nombre_credits) in credits_abonnement {
+        let resultat = sqlx::query(
+            "UPDATE abonnement_clients
+             SET nb_seance_restante = nb_seance_restante + $2,
+                 statut = CASE WHEN statut = 'TERMINE' THEN 'ACTIF' ELSE statut END
+             WHERE ligne_abonnement_id = $1",
+        )
+        .bind(id_ligne_abonnement)
+        .bind(nombre_credits)
+        .execute(&mut **transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if resultat.rows_affected() != 1 {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    for (id_abonnement_legacy, nombre_credits) in credits_abonnement_legacy {
+        let resultat = sqlx::query(
+            "UPDATE abonnements_legacy
+             SET seances_restantes = LEAST(seances_total, seances_restantes + $2),
+                 etat = CASE WHEN etat = 'epuise' THEN 'actif' ELSE etat END
+             WHERE abonnement_id = $1",
+        )
+        .bind(id_abonnement_legacy)
+        .bind(nombre_credits)
+        .execute(&mut **transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if resultat.rows_affected() != 1 {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    Ok(ResultatFermetureGestionnaire {
+        seances_annulees: seances.len(),
+        inscriptions_annulees: inscriptions.len(),
+        credits_restitues: nombre_credits_restitues,
+    })
 }
 
 #[derive(sqlx::FromRow)]
@@ -545,8 +807,11 @@ pub async fn deconnexion(
 mod tests {
     use super::{
         ancien_cookie_session_efface, cookie_session, cookie_session_efface, jeton_cookie,
+        valider_periode_fermeture,
     };
-    use axum::http::{HeaderMap, HeaderValue, header};
+    use crate::models::gestionnaire::PeriodeFermetureRequete;
+    use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+    use chrono::NaiveDate;
 
     #[test]
     fn lit_le_cookie_gestionnaire_parmi_les_autres_cookies() {
@@ -575,5 +840,33 @@ mod tests {
                 .unwrap()
                 .contains("Path=/gestionnaire; Max-Age=0")
         );
+    }
+
+    #[test]
+    fn valide_les_dates_et_le_motif_d_une_fermeture() {
+        let periode = valider_periode_fermeture(PeriodeFermetureRequete {
+            date_debut: NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+            date_fin: NaiveDate::from_ymd_opt(2026, 8, 14).unwrap(),
+            motif: "  Congés d’été  ".to_owned(),
+        })
+        .unwrap();
+        assert_eq!(periode.motif, "Congés d’été");
+
+        assert!(matches!(
+            valider_periode_fermeture(PeriodeFermetureRequete {
+                date_debut: NaiveDate::from_ymd_opt(2026, 8, 15).unwrap(),
+                date_fin: NaiveDate::from_ymd_opt(2026, 8, 14).unwrap(),
+                motif: "Fermeture".to_owned(),
+            }),
+            Err(StatusCode::BAD_REQUEST)
+        ));
+        assert!(matches!(
+            valider_periode_fermeture(PeriodeFermetureRequete {
+                date_debut: NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+                date_fin: NaiveDate::from_ymd_opt(2026, 8, 14).unwrap(),
+                motif: "   ".to_owned(),
+            }),
+            Err(StatusCode::BAD_REQUEST)
+        ));
     }
 }

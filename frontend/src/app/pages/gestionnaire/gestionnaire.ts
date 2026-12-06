@@ -7,7 +7,9 @@ import {
   ClientGestionnaire,
   GestionnaireService,
   InscriptionGestionnaire,
+  PeriodeFermetureGestionnaire,
   ProfilGestionnaire,
+  ResultatFermetureGestionnaire,
   SeanceGestionnaire,
 } from '../../services/gestionnaire.service';
 
@@ -25,6 +27,11 @@ export class Gestionnaire {
     email: ['gestionnaire@kineline.test', [Validators.required, Validators.email]],
     mot_de_passe: ['', Validators.required],
   });
+  protected readonly formulairePeriodeFermeture = this.formBuilder.nonNullable.group({
+    date_debut: ['', Validators.required],
+    date_fin: ['', Validators.required],
+    motif: ['', Validators.required],
+  });
 
   protected readonly etat = signal<EtatGestionnaire>('verification');
   protected readonly profil = signal<ProfilGestionnaire | null>(null);
@@ -40,6 +47,13 @@ export class Gestionnaire {
   protected readonly seanceSelectionneeId = signal<number | null>(null);
   protected readonly clientSelectionneId = signal<number | null>(null);
   protected readonly inscriptionEnConfirmation = signal<number | null>(null);
+  protected readonly periodesFermeture = signal<PeriodeFermetureGestionnaire[]>([]);
+  protected readonly chargementFermetures = signal(false);
+  protected readonly operationFermetureEnCours = signal(false);
+  protected readonly periodeEnModification = signal<number | null>(null);
+  protected readonly periodeEnSuppression = signal<number | null>(null);
+  protected readonly erreurFermeture = signal('');
+  protected readonly messageFermeture = signal('');
   protected readonly seanceSelectionnee = computed(
     () => this.seances().find((seance) => seance.seance_id === this.seanceSelectionneeId()) ?? null,
   );
@@ -182,6 +196,95 @@ export class Gestionnaire {
     });
   }
 
+  protected enregistrerPeriodeFermeture(): void {
+    const formulaire = this.formulairePeriodeFermeture;
+    if (formulaire.invalid) {
+      formulaire.markAllAsTouched();
+      this.erreurFermeture.set('Complétez toutes les informations de la période.');
+      return;
+    }
+
+    const periode = formulaire.getRawValue();
+    if (periode.date_debut > periode.date_fin || !periode.motif.trim()) {
+      this.erreurFermeture.set(
+        'La date de début doit précéder la date de fin et le motif ne peut pas être vide.',
+      );
+      return;
+    }
+
+    this.operationFermetureEnCours.set(true);
+    this.erreurFermeture.set('');
+    this.messageFermeture.set('');
+    const idPeriode = this.periodeEnModification();
+    const requete =
+      idPeriode === null
+        ? this.api.creerPeriodeFermeture(periode)
+        : this.api.modifierPeriodeFermeture(idPeriode, periode);
+
+    requete.subscribe({
+      next: (resultat) => this.fermetureEnregistree(resultat),
+      error: (error: HttpErrorResponse) => {
+        this.operationFermetureEnCours.set(false);
+        this.erreurFermeture.set(this.messageErreurFermeture(error));
+      },
+    });
+  }
+
+  protected modifierPeriodeFermeture(periode: PeriodeFermetureGestionnaire): void {
+    this.periodeEnModification.set(periode.periode_fermeture_id);
+    this.periodeEnSuppression.set(null);
+    this.erreurFermeture.set('');
+    this.messageFermeture.set('');
+    this.formulairePeriodeFermeture.setValue({
+      date_debut: periode.date_debut,
+      date_fin: periode.date_fin,
+      motif: periode.motif,
+    });
+  }
+
+  protected annulerModificationPeriode(): void {
+    this.periodeEnModification.set(null);
+    this.formulairePeriodeFermeture.reset();
+    this.erreurFermeture.set('');
+    this.messageFermeture.set('');
+  }
+
+  protected demanderSuppressionPeriode(idPeriode: number): void {
+    this.periodeEnSuppression.set(idPeriode);
+    this.periodeEnModification.set(null);
+    this.formulairePeriodeFermeture.reset();
+    this.erreurFermeture.set('');
+  }
+
+  protected annulerSuppressionPeriode(): void {
+    this.periodeEnSuppression.set(null);
+  }
+
+  protected supprimerPeriodeFermeture(idPeriode: number): void {
+    this.operationFermetureEnCours.set(true);
+    this.erreurFermeture.set('');
+    this.messageFermeture.set('');
+    this.api.supprimerPeriodeFermeture(idPeriode).subscribe({
+      next: () => {
+        this.operationFermetureEnCours.set(false);
+        this.periodeEnSuppression.set(null);
+        this.messageFermeture.set(
+          'Période supprimée. Les séances déjà annulées ne sont pas réactivées automatiquement.',
+        );
+        this.chargerDonneesGestionnaire();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.operationFermetureEnCours.set(false);
+        this.erreurFermeture.set(this.messageErreurFermeture(error));
+      },
+    });
+  }
+
+  protected formaterDatePeriode(date: string): string {
+    const [annee, mois, jour] = date.split('-');
+    return annee && mois && jour ? `${jour}/${mois}/${annee}` : date;
+  }
+
   protected get formulaireConnexion() {
     return this.formulaire;
   }
@@ -189,6 +292,7 @@ export class Gestionnaire {
   private chargerDonneesGestionnaire(): void {
     this.chargementGestionnaire.set(true);
     this.erreur.set('');
+    this.chargerPeriodesFermeture();
     forkJoin({
       seances: this.api.listerSeances(),
       clients: this.api.listerClients(),
@@ -247,6 +351,52 @@ export class Gestionnaire {
       return 'Cette action est impossible : séance complète, client déjà inscrit ou séance indisponible.';
     }
     return 'L’opération n’a pas pu être effectuée. Réessayez.';
+  }
+
+  private chargerPeriodesFermeture(): void {
+    this.chargementFermetures.set(true);
+    this.api.listerPeriodesFermeture().subscribe({
+      next: (periodes) => {
+        this.periodesFermeture.set(periodes);
+        this.chargementFermetures.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.chargementFermetures.set(false);
+        this.erreurFermeture.set(this.messageErreurChargementFermetures(error));
+      },
+    });
+  }
+
+  private messageErreurChargementFermetures(error: HttpErrorResponse): string {
+    if (error.status === 404) {
+      return 'La route des périodes de fermeture est introuvable. Redémarrez le backend puis actualisez la page.';
+    }
+    return this.messageErreurFermeture(error);
+  }
+
+  private fermetureEnregistree(resultat: ResultatFermetureGestionnaire): void {
+    this.operationFermetureEnCours.set(false);
+    this.periodeEnModification.set(null);
+    this.formulairePeriodeFermeture.reset();
+    this.messageFermeture.set(
+      `Période enregistrée : ${resultat.seances_annulees} séance(s) annulée(s), ` +
+        `${resultat.inscriptions_annulees} inscription(s) annulée(s) et ` +
+        `${resultat.credits_restitues} crédit(s) restitué(s).`,
+    );
+    this.chargerDonneesGestionnaire();
+  }
+
+  private messageErreurFermeture(error: HttpErrorResponse): string {
+    if (error.status === 401) {
+      return 'Votre session gestionnaire a expiré. Reconnectez-vous.';
+    }
+    if (error.status === 400) {
+      return 'Vérifiez les dates et le motif de la période.';
+    }
+    if (error.status === 404) {
+      return 'Cette période n’existe plus. Actualisez la liste.';
+    }
+    return 'La gestion de cette période a échoué. Réessayez.';
   }
 
   private verifierSession(): void {

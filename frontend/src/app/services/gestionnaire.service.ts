@@ -43,6 +43,25 @@ export interface InscriptionRetireeGestionnaire {
   seances_restantes: number | null;
 }
 
+export interface PeriodeFermetureGestionnaire {
+  periode_fermeture_id: number;
+  date_debut: string;
+  date_fin: string;
+  motif: string;
+}
+
+export interface PeriodeFermetureRequete {
+  date_debut: string;
+  date_fin: string;
+  motif: string;
+}
+
+export interface ResultatFermetureGestionnaire {
+  seances_annulees: number;
+  inscriptions_annulees: number;
+  credits_restitues: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class GestionnaireService {
   private readonly http = inject(HttpClient);
@@ -92,6 +111,41 @@ export class GestionnaireService {
   retirerClient(idInscription: number): Observable<InscriptionRetireeGestionnaire> {
     return this.http.delete<InscriptionRetireeGestionnaire>(
       `${this.apiGestionnaireUrl}/inscriptions/${idInscription}`,
+      this.options,
+    );
+  }
+
+  listerPeriodesFermeture(): Observable<PeriodeFermetureGestionnaire[]> {
+    return this.http.get<PeriodeFermetureGestionnaire[]>(
+      `${this.apiGestionnaireUrl}/fermetures`,
+      this.options,
+    );
+  }
+
+  creerPeriodeFermeture(
+    periode: PeriodeFermetureRequete,
+  ): Observable<ResultatFermetureGestionnaire> {
+    return this.http.post<ResultatFermetureGestionnaire>(
+      `${this.apiGestionnaireUrl}/fermetures`,
+      periode,
+      this.options,
+    );
+  }
+
+  modifierPeriodeFermeture(
+    idPeriode: number,
+    periode: PeriodeFermetureRequete,
+  ): Observable<ResultatFermetureGestionnaire> {
+    return this.http.put<ResultatFermetureGestionnaire>(
+      `${this.apiGestionnaireUrl}/fermetures/${idPeriode}`,
+      periode,
+      this.options,
+    );
+  }
+
+  supprimerPeriodeFermeture(idPeriode: number): Observable<void> {
+    return this.http.delete<void>(
+      `${this.apiGestionnaireUrl}/fermetures/${idPeriode}`,
       this.options,
     );
   }

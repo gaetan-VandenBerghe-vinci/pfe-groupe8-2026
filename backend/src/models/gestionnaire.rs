@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
@@ -42,4 +43,26 @@ pub struct InscriptionCreeeGestionnaire {
 #[derive(Serialize)]
 pub struct InscriptionRetireeGestionnaire {
     pub seances_restantes: Option<i32>,
+}
+
+#[derive(Deserialize)]
+pub struct PeriodeFermetureRequete {
+    pub date_debut: NaiveDate,
+    pub date_fin: NaiveDate,
+    pub motif: String,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct PeriodeFermetureGestionnaire {
+    pub periode_fermeture_id: i32,
+    pub date_debut: NaiveDate,
+    pub date_fin: NaiveDate,
+    pub motif: String,
+}
+
+#[derive(Serialize)]
+pub struct ResultatFermetureGestionnaire {
+    pub seances_annulees: usize,
+    pub inscriptions_annulees: usize,
+    pub credits_restitues: usize,
 }

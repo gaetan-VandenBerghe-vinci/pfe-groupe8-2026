@@ -440,20 +440,155 @@
             </article>
           </section>
 
-          <section id="fermetures" class="closure-banner">
-            <span class="closure-icon" aria-hidden="true">▤</span>
-            <div>
-              <strong>Périodes de fermeture</strong>
-              <p>Les congés et jours de fermeture seront visibles ici.</p>
+          <section id="fermetures" class="content-card closure-manager">
+            <div class="card-heading">
+              <div>
+                <span class="eyebrow">CALENDRIER DU CENTRE</span>
+                <h2>Périodes de congé et de fermeture</h2>
+              </div>
+              <span class="coming-badge">{{ periodesFermeture().length }} période(s)</span>
             </div>
-            <button
-              class="button button-outline"
-              type="button"
-              disabled
-              title="Disponible dans une prochaine étape"
-            >
-              Gérer les périodes
-            </button>
+
+            <p class="closure-warning">
+              L’ajout ou la modification d’une période annule les séances futures concernées ainsi
+              que leurs inscriptions. Les crédits d’abonnement utilisés sont restitués. Supprimer
+              une période ne réactive pas automatiquement les séances déjà annulées.
+            </p>
+
+            @if (erreurFermeture()) {
+              <p class="form-error" role="alert">{{ erreurFermeture() }}</p>
+            }
+            @if (messageFermeture()) {
+              <p class="manager-success" role="status">{{ messageFermeture() }}</p>
+            }
+
+            <div class="closure-layout">
+              <form
+                class="closure-form"
+                [formGroup]="formulairePeriodeFermeture"
+                (submit)="$event.preventDefault(); enregistrerPeriodeFermeture()"
+                novalidate
+              >
+                <h3>
+                  {{
+                    periodeEnModification() === null ? 'Ajouter une période' : 'Modifier la période'
+                  }}
+                </h3>
+
+                <div class="closure-date-fields">
+                  <div class="manager-field">
+                    <label for="fermeture-date-debut">Date de début</label>
+                    <input id="fermeture-date-debut" type="date" formControlName="date_debut" />
+                  </div>
+                  <div class="manager-field">
+                    <label for="fermeture-date-fin">Date de fin</label>
+                    <input id="fermeture-date-fin" type="date" formControlName="date_fin" />
+                  </div>
+                </div>
+
+                <div class="manager-field">
+                  <label for="fermeture-motif">Motif de la fermeture</label>
+                  <input
+                    id="fermeture-motif"
+                    type="text"
+                    maxlength="200"
+                    formControlName="motif"
+                    placeholder="Ex. congés d’été"
+                  />
+                </div>
+
+                <div class="closure-form-actions">
+                  <button
+                    class="button button-primary"
+                    type="submit"
+                    [disabled]="operationFermetureEnCours()"
+                  >
+                    {{
+                      operationFermetureEnCours()
+                        ? 'Enregistrement…'
+                        : periodeEnModification() === null
+                          ? 'Ajouter la fermeture'
+                          : 'Enregistrer les modifications'
+                    }}
+                  </button>
+                  @if (periodeEnModification() !== null) {
+                    <button
+                      class="button button-quiet"
+                      type="button"
+                      [disabled]="operationFermetureEnCours()"
+                      (click)="annulerModificationPeriode()"
+                    >
+                      Annuler
+                    </button>
+                  }
+                </div>
+              </form>
+
+              <div class="closure-list">
+                <h3>Périodes enregistrées</h3>
+                @if (chargementFermetures()) {
+                  <p class="no-enrollments" role="status">Chargement des périodes…</p>
+                } @else if (periodesFermeture().length === 0) {
+                  <p class="no-enrollments">Aucune période de fermeture n’est enregistrée.</p>
+                } @else {
+                  <ul>
+                    @for (periode of periodesFermeture(); track periode.periode_fermeture_id) {
+                      <li>
+                        <div class="closure-period-details">
+                          <strong>{{ periode.motif }}</strong>
+                          <span>
+                            {{ formaterDatePeriode(periode.date_debut) }}
+                            @if (periode.date_debut !== periode.date_fin) {
+                              — {{ formaterDatePeriode(periode.date_fin) }}
+                            }
+                          </span>
+                        </div>
+                        @if (periodeEnSuppression() === periode.periode_fermeture_id) {
+                          <div class="withdraw-confirmation">
+                            <span>Supprimer cette période ?</span>
+                            <button
+                              class="button button-danger"
+                              type="button"
+                              [disabled]="operationFermetureEnCours()"
+                              (click)="supprimerPeriodeFermeture(periode.periode_fermeture_id)"
+                            >
+                              Confirmer
+                            </button>
+                            <button
+                              class="button button-quiet"
+                              type="button"
+                              [disabled]="operationFermetureEnCours()"
+                              (click)="annulerSuppressionPeriode()"
+                            >
+                              Garder
+                            </button>
+                          </div>
+                        } @else {
+                          <div class="closure-period-actions">
+                            <button
+                              class="button button-outline"
+                              type="button"
+                              [disabled]="operationFermetureEnCours()"
+                              (click)="modifierPeriodeFermeture(periode)"
+                            >
+                              Modifier
+                            </button>
+                            <button
+                              class="button button-outline"
+                              type="button"
+                              [disabled]="operationFermetureEnCours()"
+                              (click)="demanderSuppressionPeriode(periode.periode_fermeture_id)"
+                            >
+                              Supprimer
+                            </button>
+                          </div>
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+            </div>
           </section>
 
           <footer class="dashboard-footer">
