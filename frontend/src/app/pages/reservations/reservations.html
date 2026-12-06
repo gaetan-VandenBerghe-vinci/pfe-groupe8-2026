@@ -2,7 +2,6 @@
   <a class="back-link" routerLink="/">← Retour aux activités</a>
 
   <h1 #titrePage tabindex="-1">Mes réservations</h1>
-  <p class="intro">Retrouvez et gérez vos séances réservées.</p>
 
   @if (messageAnnulation(); as message) {
     <p class="message" [attr.role]="message.erreur ? 'alert' : 'status'">{{ message.texte }}</p>
@@ -13,22 +12,13 @@
     @case ('chargement') {
       <p class="message" role="status">Chargement de vos réservations…</p>
     }
-    @case ('non-connecte') {
-      <p class="message" role="alert">
-        Connectez-vous pour consulter vos réservations.
-        <a routerLink="/connexion">Aller à la connexion</a>
-      </p>
-    }
     @case ('erreur') {
       <p class="message" role="alert">Impossible de charger les réservations pour le moment.</p>
     }
     @case ('charge') {
       @if (resultat.reservations.length) {
         <ul class="reservation-list">
-          @for (
-            reservation of resultat.reservations;
-            track reservation.inscription_seance_id
-          ) {
+          @for (reservation of resultat.reservations; track reservation.inscription_seance_id) {
             <li
               class="reservation"
               [class.cancelled]="reservation.reservation_annulee || reservation.etat === 'annulee'"
@@ -53,8 +43,18 @@
                 <button
                   type="button"
                   class="cancel-button"
-                  [disabled]="annulationEnCours() === reservation.seance_id"
-                  (click)="annulerReservation(reservation)"
+                  aria-haspopup="dialog"
+                  [disabled]="annulationEnCours() !== null"
+                  [attr.aria-label]="
+                    textes.annulerReservation +
+                    ' · ' +
+                    nomActivite(reservation.activite) +
+                    ' · ' +
+                    dateFormatee(reservation.date) +
+                    ' · ' +
+                    reservation.heure_debut
+                  "
+                  (click)="demanderAnnulation(reservation)"
                 >
                   @if (annulationEnCours() === reservation.seance_id) {
                     {{ textes.annulationEnCours }}
@@ -67,8 +67,36 @@
           }
         </ul>
       } @else {
-        <p class="message" role="status">Ce compte n’a pas encore de réservation.</p>
+        <p class="message" role="status">Vous n’avez pas encore de réservation.</p>
       }
     }
   }
+
+  <dialog
+    #dialogueAnnulation
+    class="annulation-dialog"
+    aria-labelledby="titre-annulation"
+    aria-describedby="description-annulation"
+    (close)="effacerSelectionAnnulation()"
+  >
+    <h2 id="titre-annulation">{{ textes.annulerReservation }}</h2>
+    <div id="description-annulation">
+      <p>{{ textes.confirmerAnnulation }}</p>
+      @if (reservationAAnnuler(); as reservation) {
+        <p class="session-time">
+          {{ nomActivite(reservation.activite) }}
+          · <time [attr.datetime]="reservation.date">{{ dateFormatee(reservation.date) }}</time> ·
+          {{ reservation.heure_debut }}–{{ reservation.heure_fin }}
+        </p>
+      }
+    </div>
+    <div class="annulation-actions">
+      <button type="button" class="keep-button" autofocus (click)="fermerDialogueAnnulation()">
+        {{ textes.conserverReservation }}
+      </button>
+      <button type="button" class="cancel-button confirm-button" (click)="confirmerAnnulation()">
+        {{ textes.confirmerAnnulationAction }}
+      </button>
+    </div>
+  </dialog>
 </main>

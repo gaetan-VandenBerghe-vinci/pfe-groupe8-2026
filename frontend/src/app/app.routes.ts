@@ -1,5 +1,7 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { Home } from './home/home';
+import { AuthService } from './services/auth.service';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: Home },
@@ -14,8 +16,19 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/seances/seances').then((module) => module.Seances),
   },
   {
+    path: 'annulation-reservation',
+    title: 'Annuler une réservation | Kineline',
+    loadComponent: () =>
+      import('./pages/annulation-invite/annulation-invite').then(
+        (module) => module.AnnulationInvitePage,
+      ),
+  },
+  {
     path: 'reservations',
     title: 'Mes réservations | Kineline',
+    canActivate: [
+      () => inject(AuthService).isAuthenticated() || inject(Router).createUrlTree(['/connexion']),
+    ],
     loadComponent: () =>
       import('./pages/reservations/reservations').then((module) => module.Reservations),
   },

@@ -1,17 +1,21 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
+  DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
+  computed,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
-import { catchError, map, of, startWith, switchMap } from 'rxjs';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { catchError, finalize, map, of, startWith, switchMap } from 'rxjs';
 import { Reservation } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
+import { AuthService } from '../../services/auth.service';
 import { obtenirTextesReservation, texteErreurReservation } from '../seances/reservation-textes';
 
 const nomsActivites = new Map([
@@ -26,10 +30,7 @@ const formateurDateFrancais = new Intl.DateTimeFormat('fr-BE', {
 });
 
 type EtatPageReservations =
-  | { etat: 'chargement' }
-  | { etat: 'non-connecte' }
-  | { etat: 'erreur' }
-  | { etat: 'charge'; reservations: Reservation[] };
+  { etat: 'chargement' } | { etat: 'erreur' } | { etat: 'charge'; reservations: Reservation[] };
 
 @Component({
   selector: 'app-reservations',
@@ -39,25 +40,43 @@ type EtatPageReservations =
 })
 export class Reservations {
   private readonly aqualine = inject(AqualineService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
+  private readonly dialogueAnnulation =
+    viewChild.required<ElementRef<HTMLDialogElement>>('dialogueAnnulation');
   private readonly actualisation = signal(0);
+  private readonly requete = computed(() =>
+    this.auth.isAuthenticated() ? this.actualisation() : null,
+  );
   protected readonly annulationEnCours = signal<number | null>(null);
+  protected readonly reservationAAnnuler = signal<Reservation | null>(null);
   protected readonly messageAnnulation = signal<{ texte: string; erreur: boolean } | null>(null);
   protected readonly textes = obtenirTextesReservation();
 
-  protected readonly page = toSignal(
-    toObservable(this.actualisation).pipe(
-      switchMap(() =>
-        this.aqualine.obtenirMesReservations().pipe(
+  protected readonly page = toSignal<EtatPageReservations, EtatPageReservations>(
+    toObservable(this.requete).pipe(
+      switchMap((requete) => {
+        if (requete === null) {
+          void this.router.navigateByUrl('/connexion', { replaceUrl: true });
+          return of({ etat: 'chargement' } as const);
+        }
+
+        return this.aqualine.obtenirMesReservations().pipe(
           map((reservations) => ({ etat: 'charge', reservations }) as const),
-          catchError((error: HttpErrorResponse) =>
-            of({ etat: error.status === 401 ? 'non-connecte' : 'erreur' } as const),
-          ),
+          catchError((erreur: HttpErrorResponse) => {
+            if (erreur.status === 401) {
+              this.auth.logout();
+            }
+            return of({ etat: 'erreur' } as const);
+          }),
           startWith({ etat: 'chargement' } as const),
-        ),
-      ),
+        );
+      }),
     ),
-    { initialValue: { etat: 'chargement' } as const },
+    { initialValue: { etat: 'chargement' } },
   );
 
   constructor() {
@@ -79,25 +98,61 @@ export class Reservations {
     return 'Confirmée';
   }
 
-  protected annulerReservation(reservation: Reservation): void {
-    if (this.annulationEnCours() !== null || !reservation.annulation_possible) return;
+  protected demanderAnnulation(reservation: Reservation): void {
+    if (
+      this.reservationAAnnuler() ||
+      this.annulationEnCours() !== null ||
+      !reservation.annulation_possible
+    )
+      return;
+
+    this.reservationAAnnuler.set(reservation);
+    afterNextRender(() => this.dialogueAnnulation().nativeElement.showModal(), {
+      injector: this.injector,
+    });
+  }
+
+  protected fermerDialogueAnnulation(): void {
+    this.dialogueAnnulation().nativeElement.close();
+  }
+
+  protected effacerSelectionAnnulation(): void {
+    this.reservationAAnnuler.set(null);
+  }
+
+  protected confirmerAnnulation(): void {
+    const reservation = this.reservationAAnnuler();
+    if (!reservation || this.annulationEnCours() !== null) return;
 
     this.annulationEnCours.set(reservation.seance_id);
     this.messageAnnulation.set(null);
-    this.aqualine.annulerReservation(reservation.seance_id).subscribe({
-      next: () => {
-        this.annulationEnCours.set(null);
-        this.messageAnnulation.set({ texte: this.textes.annulationSucces, erreur: false });
-        this.actualisation.update((value) => value + 1);
-      },
-      error: (error: unknown) => {
-        this.annulationEnCours.set(null);
-        this.messageAnnulation.set({
-          texte: texteErreurReservation(this.codeErreur(error)),
-          erreur: true,
-        });
-      },
-    });
+    this.fermerDialogueAnnulation();
+    this.titrePage().nativeElement.focus({ preventScroll: true });
+    this.aqualine
+      .annulerReservation(reservation.seance_id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.annulationEnCours.set(null)),
+      )
+      .subscribe({
+        next: () => {
+          this.messageAnnulation.set({ texte: this.textes.annulationSucces, erreur: false });
+          this.actualisation.update((value) => value + 1);
+        },
+        error: (erreur: HttpErrorResponse) => {
+          if (erreur.status === 401) {
+            this.auth.logout();
+            return;
+          }
+          this.messageAnnulation.set({
+            texte: texteErreurReservation(this.codeErreur(erreur)),
+            erreur: true,
+          });
+          if (erreur.status === 404 || erreur.status === 409) {
+            this.actualisation.update((value) => value + 1);
+          }
+        },
+      });
   }
 
   private codeErreur(error: unknown): string {

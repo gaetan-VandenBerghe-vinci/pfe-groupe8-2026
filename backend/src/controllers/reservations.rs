@@ -1,6 +1,6 @@
 use axum::{
     Router,
-    routing::{delete, get},
+    routing::{delete, get, post},
 };
 
 use crate::{services, state::AppState};
@@ -19,6 +19,22 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/credits",
             get(services::reservations::obtenir_credits_reservation),
+        )
+        .route(
+            "/sans-abonnement",
+            post(services::reservations::creer_reservation_sans_abonnement),
+        )
+        .route(
+            "/invite",
+            post(services::reservations::creer_reservation_invite),
+        )
+        .route(
+            "/invite/consultation",
+            post(services::reservations::consulter_annulation_invite),
+        )
+        .route(
+            "/invite/annulation",
+            post(services::reservations::annuler_reservation_invite),
         )
         .route(
             "/{seance_id}",

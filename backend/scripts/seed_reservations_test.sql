@@ -1,5 +1,8 @@
 -- Opt-in seed for a registered test client; inserts only missing test plans and memberships.
+\if :{?client_email}
+\else
 \set client_email 'replace-with-registered-test-client@example.test'
+\endif
 
 SELECT client_id AS test_client_id
 FROM clients
@@ -8,7 +11,7 @@ WHERE email = :'client_email'
 
 \if :{?test_client_id}
 \else
-\echo 'Register the test client first, then set client_email at the top of this script.'
+\echo 'Register the test client first, then pass -v client_email=... or set it in this script.'
 \quit 1
 \endif
 
