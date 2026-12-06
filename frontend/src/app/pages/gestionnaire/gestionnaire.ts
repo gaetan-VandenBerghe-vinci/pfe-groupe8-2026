@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import {
   ClientGestionnaire,
@@ -14,6 +14,7 @@ import {
 } from '../../services/gestionnaire.service';
 
 type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
+type SectionGestionnaire = 'apercu' | 'seances' | 'clients' | 'fermetures';
 
 @Component({
   selector: 'app-gestionnaire',
@@ -22,6 +23,7 @@ type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
 })
 export class Gestionnaire {
   private readonly api = inject(GestionnaireService);
+  private readonly route = inject(ActivatedRoute);
   private readonly formBuilder = inject(FormBuilder);
   private readonly formulaire = this.formBuilder.nonNullable.group({
     email: ['gestionnaire@kineline.test', [Validators.required, Validators.email]],
@@ -36,6 +38,7 @@ export class Gestionnaire {
   protected readonly etat = signal<EtatGestionnaire>('verification');
   protected readonly profil = signal<ProfilGestionnaire | null>(null);
   protected readonly erreur = signal('');
+  protected readonly sectionActive = signal<SectionGestionnaire>(this.lireSectionRoute());
   protected readonly connexionEnCours = signal(false);
   protected readonly chargementGestionnaire = signal(false);
   protected readonly chargementInscriptions = signal(false);
@@ -314,6 +317,14 @@ export class Gestionnaire {
         this.erreur.set('Impossible de charger les séances et les clients. Réessayez.');
       },
     });
+  }
+
+  private lireSectionRoute(): SectionGestionnaire {
+    const chemin = this.route.snapshot.url[0]?.path;
+    if (chemin === 'seances' || chemin === 'clients' || chemin === 'fermetures') {
+      return chemin;
+    }
+    return 'apercu';
   }
 
   private chargerInscriptions(idSeance: number): void {

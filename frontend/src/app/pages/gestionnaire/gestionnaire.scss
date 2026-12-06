@@ -390,7 +390,8 @@
     display: grid;
     gap: 0.3rem;
 
-    a {
+    a,
+    .nav-disabled {
       display: flex;
       min-height: 2.8rem;
       align-items: center;
@@ -401,14 +402,18 @@
       font-size: 0.85rem;
       font-weight: 650;
       text-decoration: none;
+    }
 
-      span {
-        width: 1.2rem;
-        color: #7d999c;
-        font-size: 1.05rem;
-        text-align: center;
-      }
+    a > span:first-child,
+    .nav-disabled > span:first-child {
+      width: 1.2rem;
+      flex: 0 0 auto;
+      color: #7d999c;
+      font-size: 1.05rem;
+      text-align: center;
+    }
 
+    a {
       &:hover,
       &.active {
         background: #eaf6f3;
@@ -417,6 +422,33 @@
 
       &.active span {
         color: #0b6970;
+      }
+
+      &.active {
+        min-height: 3.1rem;
+        padding-inline: 0.9rem;
+        box-shadow: inset 3px 0 #0b6970;
+        font-size: 0.9rem;
+        font-weight: 800;
+      }
+    }
+
+    .nav-disabled {
+      color: #91a1a1;
+      cursor: not-allowed;
+    }
+
+    .nav-disabled-text {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+
+      small {
+        color: #91a1a1;
+        font-size: 0.65rem;
+        font-weight: 600;
       }
     }
   }
@@ -670,8 +702,7 @@
     }
   }
 
-  .stat-icon,
-  .quick-icon {
+  .stat-icon {
     display: grid;
     width: 2.35rem;
     aspect-ratio: 1;
@@ -709,7 +740,7 @@
 
   .content-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
   }
 
@@ -1031,57 +1062,6 @@
     }
   }
 
-  .quick-actions {
-    display: grid;
-    margin-top: 1rem;
-  }
-
-  .quick-action {
-    display: flex;
-    min-height: 4.3rem;
-    align-items: center;
-    gap: 0.7rem;
-    padding: 0.5rem 0;
-    border: 0;
-    border-bottom: 1px solid #edf2f0;
-    background: transparent;
-    text-align: left;
-
-    &:last-child {
-      border-bottom: 0;
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.72;
-    }
-  }
-
-  .quick-action > span:nth-child(2) {
-    display: grid;
-    min-width: 0;
-    gap: 0.25rem;
-
-    strong {
-      color: #3a595e;
-      font-size: 0.75rem;
-    }
-
-    small {
-      color: #89999b;
-      font-size: 0.68rem;
-    }
-  }
-
-  .quick-icon {
-    flex: 0 0 auto;
-  }
-
-  .action-arrow {
-    margin-left: auto;
-    color: #8ba1a0;
-  }
-
   .compact-empty {
     display: flex;
     min-height: 118px;
@@ -1204,12 +1184,17 @@
       margin-top: 0.75rem;
       overflow-x: auto;
 
-      a {
+      a,
+      .nav-disabled {
         min-height: 2.5rem;
         flex: 0 0 auto;
         gap: 0.4rem;
         padding-inline: 0.65rem;
         font-size: 0.72rem;
+      }
+
+      .nav-disabled-text small {
+        display: none;
       }
     }
 

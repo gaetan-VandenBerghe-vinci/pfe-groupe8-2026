@@ -1,14 +1,16 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../app.routes';
 import { Gestionnaire } from './gestionnaire';
 
 describe('Gestionnaire', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Gestionnaire],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
   });
 
@@ -30,10 +32,47 @@ describe('Gestionnaire', () => {
     );
   });
 
-  it('signale quand la route des périodes n’est pas encore disponible dans le backend', async () => {
+  it('charge la vue d’ensemble après une authentification réussie', async () => {
     const fixture = TestBed.createComponent(Gestionnaire);
     const http = TestBed.inject(HttpTestingController);
     await fixture.whenStable();
+
+    http
+      .expectOne('http://localhost:3000/gestionnaire/auth/me')
+      .flush({}, { status: 401, statusText: 'Non autorisé' });
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLInputElement>('#gestionnaire-password')!.value = 'mot-de-passe-de-test';
+    page
+      .querySelector<HTMLInputElement>('#gestionnaire-password')!
+      .dispatchEvent(new Event('input'));
+    page
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+
+    const connexion = http.expectOne('http://localhost:3000/gestionnaire/auth/login');
+    expect(connexion.request.withCredentials).toBe(true);
+    connexion.flush({
+      admin_id: 1,
+      nom: 'Gestionnaires',
+      prenom: 'Équipe',
+      email: 'gestionnaire@kineline.test',
+    });
+
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    await fixture.whenStable();
+
+    expect(page.querySelector('h1')?.textContent).toContain('Bonjour');
+  });
+
+  it('signale quand la route des périodes n’est pas encore disponible dans le backend', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/fermetures');
+    const http = TestBed.inject(HttpTestingController);
+    await harness.fixture.whenStable();
 
     http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
       admin_id: 1,
@@ -47,35 +86,19 @@ describe('Gestionnaire', () => {
       .flush({}, { status: 404, statusText: 'Introuvable' });
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
-    await fixture.whenStable();
+    await harness.fixture.whenStable();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+    expect(harness.routeNativeElement?.textContent).toContain(
       'Redémarrez le backend puis actualisez la page.',
     );
   });
 
-  it('ouvre le tableau de bord après une authentification réussie', async () => {
-    const fixture = TestBed.createComponent(Gestionnaire);
+  it('ouvre la page des séances et permet de gérer les inscriptions après connexion', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/seances');
+    const fixture = harness.fixture;
     const http = TestBed.inject(HttpTestingController);
     await fixture.whenStable();
-    http
-      .expectOne('http://localhost:3000/gestionnaire/auth/me')
-      .flush({}, { status: 401, statusText: 'Non autorisé' });
-    await fixture.whenStable();
-
-    const page = fixture.nativeElement as HTMLElement;
-    const motDePasse = page.querySelector<HTMLInputElement>('#gestionnaire-password')!;
-    motDePasse.value = 'mot-de-passe-de-test';
-    motDePasse.dispatchEvent(new Event('input'));
-    page
-      .querySelector('form')!
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await fixture.whenStable();
-
-    const login = http.expectOne('http://localhost:3000/gestionnaire/auth/login');
-    expect(login.request.withCredentials).toBe(true);
-    expect(login.request.body.email).toBe('gestionnaire@kineline.test');
-    login.flush({
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
       admin_id: 1,
       nom: 'Gestionnaires',
       prenom: 'Équipe',
@@ -106,11 +129,21 @@ describe('Gestionnaire', () => {
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
     await fixture.whenStable();
 
-    expect(page.querySelector('h1')?.textContent).toContain('Bonjour');
-    expect(page.textContent).toContain('Actions rapides');
+    let page = harness.routeNativeElement!;
+    expect(TestBed.inject(Router).url).toBe('/gestionnaire/seances');
+    expect(page.querySelector('h1')?.textContent).toContain('Les prochaines séances');
+    expect(page.querySelector('.quick-card')).toBeNull();
+    expect(page.textContent).not.toContain('Actions rapides');
     expect(page.textContent).toContain('Client de test');
     expect(page.textContent).toContain('3 place(s) restante(s)');
     expect(page.querySelectorAll('button:disabled').length).toBeGreaterThan(0);
+
+    const lienSeances = page.querySelector<HTMLAnchorElement>(
+      '.side-nav a[routerLink="/gestionnaire/seances"]',
+    )!;
+    expect(lienSeances.classList.contains('active')).toBe(true);
+    expect(lienSeances.getAttribute('aria-current')).toBe('location');
+    expect(page.querySelector('.side-nav .nav-disabled[aria-disabled="true"]')).not.toBeNull();
 
     const clientSelection = page.querySelector<HTMLSelectElement>('#client-a-ajouter')!;
     clientSelection.value = '7';
@@ -174,6 +207,25 @@ describe('Gestionnaire', () => {
     ]);
     await fixture.whenStable();
     expect(page.textContent).toContain('Client retiré de la séance.');
+
+    page
+      .querySelector<HTMLAnchorElement>('.side-nav a[routerLink="/gestionnaire/fermetures"]')!
+      .click();
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/gestionnaire/fermetures');
+    page = harness.routeNativeElement!;
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
+      admin_id: 1,
+      nom: 'Gestionnaires',
+      prenom: 'Équipe',
+      email: 'gestionnaire@kineline.test',
+    });
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    await fixture.whenStable();
+    expect(page.querySelector('h1')?.textContent).toContain('Périodes de congé et de fermeture');
 
     const dateDebut = page.querySelector<HTMLInputElement>('#fermeture-date-debut')!;
     const dateFin = page.querySelector<HTMLInputElement>('#fermeture-date-fin')!;
@@ -270,5 +322,65 @@ describe('Gestionnaire', () => {
       .flush([{ client_id: 7, nom: 'Client de test', email: 'client@test.be' }]);
     await fixture.whenStable();
     expect(page.textContent).toContain('Période supprimée.');
+  });
+
+  it('navigue vers chaque page dédiée depuis la navigation latérale', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+
+    const chargerPage = async (): Promise<void> => {
+      http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
+        admin_id: 1,
+        nom: 'Gestionnaires',
+        prenom: 'Équipe',
+        email: 'gestionnaire@kineline.test',
+      });
+      http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+      http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+      http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+      await fixture.whenStable();
+    };
+
+    await fixture.whenStable();
+    await chargerPage();
+    const apercu = harness.routeNativeElement!;
+    expect(apercu.querySelector('h1')?.textContent).toContain('Bonjour');
+    expect(apercu.querySelector('.schedule-card')).not.toBeNull();
+    expect(apercu.querySelector('.lower-grid')).not.toBeNull();
+    expect(apercu.querySelector('.closure-manager')).not.toBeNull();
+    expect(apercu.textContent).toContain('Abonnements');
+    expect(
+      apercu.querySelector('.lower-grid a[routerLink="/gestionnaire/clients"]'),
+    ).not.toBeNull();
+
+    const destinations = [
+      ['/gestionnaire/seances', 'Les prochaines séances'],
+      ['/gestionnaire/clients', 'Clients'],
+      ['/gestionnaire/fermetures', 'Périodes de congé et de fermeture'],
+      ['/gestionnaire', 'Bonjour'],
+    ];
+
+    for (const [url, titre] of destinations) {
+      const lien = harness.routeNativeElement?.querySelector<HTMLAnchorElement>(
+        `.side-nav a[routerLink="${url}"]`,
+      );
+      expect(lien).not.toBeNull();
+      lien!.click();
+      await fixture.whenStable();
+
+      expect(TestBed.inject(Router).url).toBe(url);
+      await chargerPage();
+      const page = harness.routeNativeElement!;
+      expect(page.querySelector('h1')?.textContent).toContain(titre);
+      if (url === '/gestionnaire/clients') {
+        expect(page.querySelector('.empty-state')?.textContent).toContain(
+          'Aucun client disponible',
+        );
+      }
+      expect(
+        page.querySelector(`.side-nav a[routerLink="${url}"]`)?.getAttribute('aria-current'),
+      ).toBe('location');
+    }
   });
 });
