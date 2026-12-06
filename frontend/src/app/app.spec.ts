@@ -5,9 +5,11 @@ import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { Seance } from './models/aqualine.model';
+import { AuthService } from './services/auth.service';
 
 describe('App', () => {
   beforeEach(async () => {
+    localStorage.removeItem('kineline.auth-session');
     // Il est déjà lundi à Bruxelles, même si la date UTC est encore dimanche.
     vi.setSystemTime(new Date('2026-03-29T22:30:00Z'));
     await TestBed.configureTestingModule({
@@ -18,6 +20,7 @@ describe('App', () => {
 
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
+    TestBed.inject(AuthService).logout();
     vi.useRealTimers();
   });
 
@@ -39,6 +42,26 @@ describe('App', () => {
     expect(destinations).toEqual(['/seances/aquabike', '/seances/aquapower', '/seances/aquagym']);
   });
 
+  it('affiche Mes réservations uniquement lorsque le client est connecté', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+
+    expect(page.querySelector('a[href="/reservations"]')).toBeNull();
+
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'demo-token',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      user: { id: 8, name: 'Test User', email: 'test@example.com' },
+    });
+    fixture.detectChanges();
+
+    expect(page.querySelector('a[href="/reservations"]')?.textContent).toContain(
+      'Mes réservations',
+    );
+  });
+
   it('charge la semaine de Bruxelles puis permet de passer à la suivante et de revenir', async () => {
     const fixture = TestBed.createComponent(App);
     const http = TestBed.inject(HttpTestingController);
@@ -51,7 +74,6 @@ describe('App', () => {
       '/#aquabike',
       '/#aquapower',
       '/#aquagym',
-      '/reservations',
       '/gestionnaire',
       '/connexion',
       '/seances/aquabike#contact',

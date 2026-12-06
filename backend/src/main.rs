@@ -49,7 +49,8 @@ async fn main() {
             HeaderValue::from_static("http://127.0.0.1:4200"),
         ])
         .allow_methods([Method::GET, Method::POST, Method::DELETE])
-        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION]);
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
+        .allow_credentials(true);
 
     let app = Router::new()
         .nest("/auth", controllers::auth::routes())
