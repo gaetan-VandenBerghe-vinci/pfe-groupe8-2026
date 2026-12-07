@@ -22,6 +22,8 @@ async fn main() {
         jwt_secret.len() >= 32,
         "AUTH_JWT_SECRET doit contenir au moins 32 octets"
     );
+    let notifications = services::notifications::ServiceNotifications::depuis_configuration()
+        .unwrap_or_else(|erreur| panic!("Configuration des notifications : {erreur}"));
 
     let pool = PgPoolOptions::new()
         .max_connections(5)
@@ -39,7 +41,7 @@ async fn main() {
     let state = AppState {
         db: pool,
         jwt_secret,
-        notifications: services::notifications::ServiceNotifications::depuis_configuration(),
+        notifications,
     };
 
     // build our application with a multiple route

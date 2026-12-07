@@ -587,9 +587,9 @@ pub async fn creer_reservation_invite(
         .notifications
         .confirmer_reservation_invite(adresse, nom, &activite, &date, &heure, &jeton)
         .await;
-    if envoi.is_err() {
+    if let Err(erreur) = &envoi {
         eprintln!(
-            "Échec de la confirmation de réservation pour la séance {}",
+            "Échec de la confirmation de réservation pour la séance {} : {erreur}",
             seance.seance_id
         );
     }

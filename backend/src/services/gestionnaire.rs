@@ -1,4 +1,7 @@
-use std::{collections::HashMap, env};
+use std::{
+    collections::{HashMap, HashSet},
+    env,
+};
 
 use axum::{
     Json, Router,
@@ -18,6 +21,7 @@ use crate::{
         PeriodeFermetureRequete, ResultatFermetureGestionnaire, SeanceAnnuleeGestionnaire,
         SeanceGestionnaire,
     },
+    services::notifications::ServiceNotifications,
     state::AppState,
 };
 
@@ -343,17 +347,8 @@ async fn creer_periode_fermeture(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let resultat = annuler_seances_periode(
-        &mut transaction,
-        requete.date_debut,
-        requete.date_fin,
-        &requete.motif,
-    )
-    .await?;
-    transaction
-        .commit()
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let resultat =
+        appliquer_fermeture(transaction, &etat_application.notifications, requete).await?;
 
     Ok((StatusCode::CREATED, Json(resultat)))
 }
@@ -389,17 +384,8 @@ async fn modifier_periode_fermeture(
         return Err(StatusCode::NOT_FOUND);
     }
 
-    let resultat = annuler_seances_periode(
-        &mut transaction,
-        requete.date_debut,
-        requete.date_fin,
-        &requete.motif,
-    )
-    .await?;
-    transaction
-        .commit()
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let resultat =
+        appliquer_fermeture(transaction, &etat_application.notifications, requete).await?;
 
     Ok(Json(resultat))
 }
@@ -447,12 +433,80 @@ fn valider_periode_fermeture(
     })
 }
 
+#[derive(sqlx::FromRow)]
+struct InscriptionAnnuleeFermeture {
+    seance_id: i32,
+    ligne_abonnement_id: Option<i32>,
+    abonnement_id: Option<i32>,
+    email: String,
+    activite: String,
+    date_seance: String,
+    heure_debut: String,
+}
+
+async fn appliquer_fermeture(
+    mut transaction: Transaction<'_, Postgres>,
+    notifications: &ServiceNotifications,
+    requete: PeriodeFermetureValidee,
+) -> Result<ResultatFermetureGestionnaire, StatusCode> {
+    let (resultat, inscriptions) = annuler_seances_periode(
+        &mut transaction,
+        requete.date_debut,
+        requete.date_fin,
+        &requete.motif,
+    )
+    .await?;
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    if !inscriptions.is_empty() {
+        let notifications = notifications.clone();
+        let motif = requete.motif;
+        tokio::spawn(async move {
+            let mut destinataires = HashSet::new();
+            for inscription in inscriptions {
+                if !destinataires.insert((
+                    inscription.seance_id,
+                    inscription.email.trim().to_lowercase(),
+                )) {
+                    continue;
+                }
+                if let Err(erreur) = notifications
+                    .notifier_annulation_seance(
+                        &inscription.email,
+                        &inscription.activite,
+                        &inscription.date_seance,
+                        &inscription.heure_debut,
+                        &motif,
+                    )
+                    .await
+                {
+                    eprintln!(
+                        "Échec de la notification d’annulation de la séance {} : {erreur}",
+                        inscription.seance_id
+                    );
+                }
+            }
+        });
+    }
+
+    Ok(resultat)
+}
+
 async fn annuler_seances_periode(
     transaction: &mut Transaction<'_, Postgres>,
     date_debut: NaiveDate,
     date_fin: NaiveDate,
     motif: &str,
-) -> Result<ResultatFermetureGestionnaire, StatusCode> {
+) -> Result<
+    (
+        ResultatFermetureGestionnaire,
+        Vec<InscriptionAnnuleeFermeture>,
+    ),
+    StatusCode,
+> {
     let seances = sqlx::query_scalar::<_, i32>(
         "SELECT seance_id
          FROM seances
@@ -469,11 +523,14 @@ async fn annuler_seances_periode(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     if seances.is_empty() {
-        return Ok(ResultatFermetureGestionnaire {
-            seances_annulees: 0,
-            inscriptions_annulees: 0,
-            credits_restitues: 0,
-        });
+        return Ok((
+            ResultatFermetureGestionnaire {
+                seances_annulees: 0,
+                inscriptions_annulees: 0,
+                credits_restitues: 0,
+            },
+            Vec::new(),
+        ));
     }
 
     sqlx::query(
@@ -487,11 +544,23 @@ async fn annuler_seances_periode(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let inscriptions = sqlx::query_as::<_, (Option<i32>, Option<i32>)>(
-        "UPDATE inscriptions_seances
-         SET date_annulation = statement_timestamp()
-         WHERE seance_id = ANY($1) AND date_annulation IS NULL
-         RETURNING ligne_abonnement_id, abonnement_id",
+    let inscriptions = sqlx::query_as::<_, InscriptionAnnuleeFermeture>(
+        "WITH inscriptions_annulees AS (
+             UPDATE inscriptions_seances
+             SET date_annulation = statement_timestamp()
+             WHERE seance_id = ANY($1) AND date_annulation IS NULL
+             RETURNING seance_id, client_id, email_invite, ligne_abonnement_id, abonnement_id
+         )
+         SELECT i.seance_id, i.ligne_abonnement_id, i.abonnement_id,
+                COALESCE(c.email, i.email_invite) AS email,
+                ts.nom AS activite,
+                to_char(s.date, 'DD/MM/YYYY') AS date_seance,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut
+         FROM inscriptions_annulees AS i
+         LEFT JOIN clients AS c ON c.client_id = i.client_id
+         JOIN seances AS s ON s.seance_id = i.seance_id
+         JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id",
     )
     .bind(&seances)
     .fetch_all(&mut **transaction)
@@ -501,13 +570,13 @@ async fn annuler_seances_periode(
     let mut credits_abonnement = HashMap::<i32, i32>::new();
     let mut credits_abonnement_legacy = HashMap::<i32, i32>::new();
     let mut nombre_credits_restitues = 0;
-    for (id_ligne_abonnement, id_abonnement_legacy) in &inscriptions {
-        if let Some(id_ligne_abonnement) = id_ligne_abonnement {
-            *credits_abonnement.entry(*id_ligne_abonnement).or_default() += 1;
+    for inscription in &inscriptions {
+        if let Some(id_ligne_abonnement) = inscription.ligne_abonnement_id {
+            *credits_abonnement.entry(id_ligne_abonnement).or_default() += 1;
             nombre_credits_restitues += 1;
-        } else if let Some(id_abonnement_legacy) = id_abonnement_legacy {
+        } else if let Some(id_abonnement_legacy) = inscription.abonnement_id {
             *credits_abonnement_legacy
-                .entry(*id_abonnement_legacy)
+                .entry(id_abonnement_legacy)
                 .or_default() += 1;
             nombre_credits_restitues += 1;
         }
@@ -547,11 +616,14 @@ async fn annuler_seances_periode(
         }
     }
 
-    Ok(ResultatFermetureGestionnaire {
-        seances_annulees: seances.len(),
-        inscriptions_annulees: inscriptions.len(),
-        credits_restitues: nombre_credits_restitues,
-    })
+    Ok((
+        ResultatFermetureGestionnaire {
+            seances_annulees: seances.len(),
+            inscriptions_annulees: inscriptions.len(),
+            credits_restitues: nombre_credits_restitues,
+        },
+        inscriptions,
+    ))
 }
 
 #[derive(sqlx::FromRow)]

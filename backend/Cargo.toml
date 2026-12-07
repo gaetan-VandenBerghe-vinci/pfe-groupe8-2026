@@ -16,5 +16,5 @@ tower-http = { version = "0.6", features = ["cors"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 base64 = "0.22"
 sha2 = { version = "0.11", default-features = false }
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 

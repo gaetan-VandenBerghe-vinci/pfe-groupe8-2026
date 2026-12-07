@@ -20,13 +20,9 @@ Les migrations ne sont pas appliquées automatiquement au démarrage.
 Depuis la racine :
 
 ```bash
-docker compose -f backend/compose.yaml up -d db
+docker compose -f backend/compose.yaml up -d db mailpit
 docker compose -f backend/compose.yaml ps
 docker compose -f backend/compose.yaml exec -T db pg_isready -U user -d simple_api
-### Terminal 1 — PostgreSQL et Mailpit
-
-```bash
-docker compose -f backend/compose.yaml up -d db mailpit
 ```
 
 Le dernier message doit indiquer que PostgreSQL accepte les connexions. Le port publié
@@ -47,102 +43,49 @@ DATABASE_URL=postgres://user:password@localhost:5434/simple_api
 openssl rand -hex 32
 ```
 
-Copie la valeur générée dans `backend/.env` sous la forme
-`AUTH_JWT_SECRET=<valeur>`. Ne remplace pas une clé déjà configurée sans raison et ne
-partage pas ce fichier.
-Ouvre ensuite <http://localhost:4200>, connecte-toi et clique sur **Mes réservations**. La liste est vide si le compte n’a aucune inscription.
+Définis `AUTH_JWT_SECRET` dans l’environnement du backend. Le fichier `backend/.env`
+est suivi par Git. Fournis les clés personnelles et les clés SMTP au processus qui
+lance le backend.
 
 ### 3. Appliquer les migrations
 
-Applique les migrations une seule fois, depuis la racine, dans l'ordre ci-dessous :
-```bash
-curl -i -H "Authorization: Bearer <jeton>" http://localhost:3000/reservations
-```
-
-La réponse attendue est `200 OK` avec une liste JSON de réservations.
-
-## Tester le mail d’annulation
-
-1. Crée un compte avec l’adresse `client.demo@kineline.test` depuis **Connexion**.
-2. Attribue-lui des crédits de test dans la base de développement avec la commande ci-dessous.
-3. Réserve une séance prévue dans au moins deux jours pour avoir le temps de l’annuler.
-4. Dans **Mes réservations**, clique sur **Annuler la réservation**, puis confirme.
-5. Ouvre <http://localhost:8025>. Le mail doit apparaître dans Mailpit avec le nom du client et les détails de la séance.
-
-Exécute cette commande depuis la racine du dépôt, après avoir généré les séances futures.
+Sur une base vide, exécute ce bloc PowerShell depuis la racine du dépôt.
+Les fichiers sont exécutés par nom, à l’exception de `11_reservations_credits.sql`,
+qui est une copie de `08_reservations_credits.sql`.
 
 ```powershell
-Get-Content -Raw -Encoding utf8 backend/scripts/seed_reservations_test.sql |
-  docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -v client_email=client.demo@kineline.test -U user -d simple_api
+$migrationsKineline = Get-ChildItem backend/migration/*.sql |
+  Where-Object Name -ne '11_reservations_credits.sql' |
+  Sort-Object Name
+foreach ($migration in $migrationsKineline) {
+  Get-Content -Raw -Encoding utf8 -LiteralPath $migration.FullName |
+    docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api
+  if ($LASTEXITCODE -ne 0) { throw "Échec de $($migration.Name)" }
+}
 ```
 
-Mailpit fonctionne sans compte. L’adresse de démonstration du gestionnaire est `gestionnaire@kineline.test`. Pour la modifier, ajoute `NOTIFICATION_GESTIONNAIRE_EMAIL` à `backend/.env` et relance le backend. Les messages sont consultables dans la boîte locale de Mailpit.
-
-Si Mailpit est indisponible au moment de l’annulation, le backend conserve l’annulation et journalise l’échec de l’envoi. L’envoi n’est pas retenté automatiquement.
-
-## Tester une réservation sans abonnement
-
-Avec un compte sans crédit utilisable pour la séance choisie, clique sur **Réserver**, puis sur **Réserver sans abonnement**. La séance apparaît dans **Mes réservations**.
-
-Hors connexion, choisis **Réserver sans abonnement** et remplis le nom et l’adresse e-mail. Pour essayer l’annulation, choisis une séance dans au moins deux jours et ouvre le lien de confirmation reçu dans Mailpit. Le lien affiche la séance avant de demander une confirmation. Il utilise `http://localhost:4200` par défaut. Si le frontend tourne à une autre adresse, définis `FRONTEND_BASE_URL` dans `backend/.env`.
-
-## Initialisation d’une base vide uniquement
-
-N’exécute cette section que si les tables d’application n’existent pas encore. Depuis la racine du dépôt, applique les migrations dans l’ordre :
-
-```bash
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/01_user_table.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/02_session_schema.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/03_seed_schedule.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/04_belgian_public_holidays.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/05_renommer_tables.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/06_auth_password.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/06_reservations_credits.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/07_legacy_password_nullable.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/09_reservations_credits.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/08_uml_subscription_catalog.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/10_compte_gestionnaire.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/08_uml_subscription_catalog.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/09_supprimer_client_demo.sql
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/migration/10_reservations_sans_abonnement.sql
-```
-
-L'ordre `09` puis `08` est intentionnel : `09_reservations_credits.sql` crée le schéma
-de crédits historique que `08_uml_subscription_catalog.sql` transforme en catalogue
-d'abonnements et abonnements clients. Dans l'état actuel du dépôt, `11_reservations_credits.sql`
-recrée ce schéma historique et ne doit pas être exécutée après `08` : elle ferait doublon
-et échouerait sur les tables déjà créées.
-
-Ne relance pas `02_session_schema.sql` ni les autres migrations sur une base déjà
-initialisée. Les migrations ne disposent pas encore d'un suivi automatique ; pour une
-base existante, vérifie d'abord celles qui ont déjà été appliquées au lieu de rejouer
-toute la liste.
+Sur une base existante, vérifie les migrations déjà appliquées et exécute les fichiers
+manquants. Les migrations des crédits et du catalogue ont changé de nom sur cette
+branche. Si ton schéma contient déjà `abonnements_legacy` et `abonnement_clients`,
+le catalogue a déjà été installé.
 
 ### 4. Générer les séances à venir
 
 Après les migrations, crée les séances planifiées jusqu'à fin février 2027 :
 
-```bash
-docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/scripts/generate_sessions_through_february_2027.sql
+```powershell
+Get-Content -Raw -Encoding utf8 backend/scripts/generate_sessions_through_february_2027.sql |
+  docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api
 ```
 
 ## Démarrer le site
-Sur une base déjà initialisée, applique uniquement les migrations manquantes dans l’ordre.
-
-## Retirer le compte de démonstration d’une base existante
-
-Une fois les migrations précédentes appliquées, exécute la migration 09 depuis la racine du dépôt. Elle supprime l’ancien « Client temporaire » et les inscriptions rattachées à ce compte.
-
-```powershell
-Get-Content -Raw -Encoding utf8 backend/migration/09_supprimer_client_demo.sql | docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api
-```
 
 Ouvre trois terminaux. Démarre PostgreSQL à chaque session de développement :
 
 **Terminal 1 — depuis la racine du dépôt :**
 
 ```bash
-docker compose -f backend/compose.yaml up -d db
+docker compose -f backend/compose.yaml up -d db mailpit
 docker compose -f backend/compose.yaml exec -T db pg_isready -U user -d simple_api
 ```
 
@@ -208,6 +151,55 @@ est remplacé. L'inscription normale exige un mot de passe d'au moins 8 caractè
 
 Le script ajoute les crédits de test ; il ne crée pas de compte client et ne réserve
 pas de séance automatiquement.
+
+## Configurer et tester les notifications
+
+Sans `SMTP_HOST`, le backend envoie les messages à Mailpit. Ouvre <http://localhost:8025>
+pour les lire. L’adresse du gestionnaire vaut `gestionnaire@kineline.test` par défaut.
+
+### Activer l’envoi réel
+
+1. Configure une adresse expéditrice autorisée chez ton fournisseur SMTP. Pour Brevo,
+   configure l’expéditeur et son domaine, puis génère une clé dans les réglages SMTP.
+2. Dans le terminal PowerShell où tu lances le backend, définis la configuration.
+   Adapte l’hôte et le port si tu utilises un autre fournisseur.
+
+```powershell
+$env:SMTP_HOST = 'smtp-relay.brevo.com'
+$env:SMTP_PORT = '587'
+$env:SMTP_USERNAME = 'identifiant-smtp-du-fournisseur'
+$env:SMTP_FROM = 'Kineline <notifications@ton-domaine.be>'
+$env:NOTIFICATION_GESTIONNAIRE_EMAIL = 'ton-adresse-de-test@ton-domaine.be'
+$env:SMTP_PASSWORD = [System.Net.NetworkCredential]::new(
+    '', (Read-Host 'Clé SMTP' -AsSecureString)
+).Password
+cd backend
+cargo run
+```
+
+Le backend utilise STARTTLS sur le port 587 ou TLS implicite sur le port 465.
+La saisie de la clé est masquée et la variable reste limitée à ce terminal et à
+ses processus enfants. Pour revenir à Mailpit, ouvre un nouveau terminal.
+
+### Vérifier les envois
+
+1. Hors connexion, choisis une séance prévue dans au moins deux jours et clique sur
+   **Réserver sans abonnement**. Saisis ton adresse pour recevoir la confirmation.
+2. Ouvre le lien reçu et confirme l’annulation. Le gestionnaire reçoit la notification.
+   L’annulation d’une réservation depuis **Mes réservations** utilise le même envoi.
+3. Pour tester l’annulation d’une séance par le gestionnaire, réserve une autre séance
+   avec une adresse de test. Depuis l’espace gestionnaire, crée ou étends une période de
+   fermeture pour couvrir cette séance. L’adresse de l’inscrit reçoit **Annulation de
+   votre séance**, avec le créneau et le motif. En mode local, le message apparaît dans
+   Mailpit. Le backend envoie les avis en arrière-plan après avoir enregistré la fermeture.
+
+Avec l’adresse par défaut, le lien d’annulation s’ouvre sur le PC qui fait tourner le
+frontend. Pour un lien utilisable depuis un autre appareil, définis `FRONTEND_BASE_URL`
+sur l’adresse publique du site et configure aussi l’adresse de l’API utilisée par Angular
+et l’origine autorisée par le backend.
+
+En cas d’échec SMTP, la réservation ou l’annulation reste enregistrée et le backend
+journalise l’échec. La confirmation invitée indique à l’écran si le mail a pu être envoyé.
 
 ## Tester l'espace gestionnaire (facultatif)
 
