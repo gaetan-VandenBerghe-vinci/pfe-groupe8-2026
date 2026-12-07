@@ -6,6 +6,7 @@ import { forkJoin } from 'rxjs';
 import {
   ClientGestionnaire,
   ClientRetireGestionnaire,
+  AbonnementGestionnaire,
   GestionnaireService,
   InscriptionGestionnaire,
   PeriodeFermetureGestionnaire,
@@ -13,11 +14,13 @@ import {
   ResultatFermetureGestionnaire,
   SeanceAnnuleeGestionnaire,
   SeanceGestionnaire,
+  StatutAbonnementGestionnaire,
 } from '../../services/gestionnaire.service';
 
 type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
-type SectionGestionnaire = 'apercu' | 'seances' | 'clients' | 'fermetures';
+type SectionGestionnaire = 'apercu' | 'seances' | 'clients' | 'abonnements' | 'fermetures';
 type ModeInscriptionClient = 'credit' | 'gratuite';
+type FiltreStatutAbonnement = 'tous' | StatutAbonnementGestionnaire;
 
 function dateLocaleVersIso(dateLocale: string): string | null {
   const correspondance = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dateLocale.trim());
@@ -71,6 +74,14 @@ export class Gestionnaire {
   protected readonly seances = signal<SeanceGestionnaire[]>([]);
   protected readonly seancesAnnulees = signal<SeanceAnnuleeGestionnaire[]>([]);
   protected readonly clients = signal<ClientGestionnaire[]>([]);
+  protected readonly abonnements = signal<AbonnementGestionnaire[]>([]);
+  protected readonly chargementAbonnements = signal(false);
+  protected readonly erreurAbonnements = signal('');
+  protected readonly rechercheAbonnement = signal('');
+  protected readonly clientAbonnementChoisiId = signal<number | null>(null);
+  protected readonly suggestionsAbonnementsOuvertes = signal(false);
+  protected readonly filtreStatutAbonnement = signal<FiltreStatutAbonnement>('tous');
+  protected readonly filtreActiviteAbonnement = signal('toutes');
   protected readonly inscriptions = signal<InscriptionGestionnaire[]>([]);
   protected readonly clientsRetires = signal<ClientRetireGestionnaire[]>([]);
   protected readonly seanceSelectionneeId = signal<number | null>(null);
@@ -93,6 +104,64 @@ export class Gestionnaire {
   protected readonly seanceSelectionnee = computed(
     () => this.seances().find((seance) => seance.seance_id === this.seanceSelectionneeId()) ?? null,
   );
+  protected readonly abonnementsActifs = computed(() =>
+    this.abonnements().filter((abonnement) => abonnement.statut === 'actif'),
+  );
+  protected readonly creditsDisponiblesAbonnements = computed(() =>
+    this.abonnementsActifs().reduce(
+      (total, abonnement) => total + abonnement.seances_restantes,
+      0,
+    ),
+  );
+  protected readonly abonnementsAEcheanceProche = computed(() =>
+    this.abonnementsActifs().filter(
+      (abonnement) => abonnement.jours_restants >= 0 && abonnement.jours_restants <= 7,
+    ),
+  );
+  protected readonly activitesAbonnements = computed(() =>
+    [...new Set(this.abonnements().map((abonnement) => abonnement.activite))].sort((a, b) =>
+      a.localeCompare(b, 'fr'),
+    ),
+  );
+  protected readonly abonnementsFiltres = computed(() => {
+    const clientId = this.clientAbonnementChoisiId();
+    const statut = this.filtreStatutAbonnement();
+    const activite = this.filtreActiviteAbonnement();
+    return this.abonnements().filter(
+      (abonnement) =>
+        (clientId === null || abonnement.client_id === clientId) &&
+        (statut === 'tous' || abonnement.statut === statut) &&
+        (activite === 'toutes' || abonnement.activite === activite),
+    );
+  });
+  protected readonly clientsFiltresAbonnements = computed(() => {
+    const recherche = this.rechercheAbonnement().trim().toLocaleLowerCase();
+    return this.clients().filter(
+      (client) =>
+        !recherche ||
+        client.nom.toLocaleLowerCase().includes(recherche) ||
+        client.email.toLocaleLowerCase().includes(recherche),
+    );
+  });
+  protected readonly aideRechercheAbonnement = computed(() => {
+    const recherche = this.rechercheAbonnement().trim().toLocaleLowerCase();
+    if (!recherche) {
+      return 'Tous les clients sont proposés. Saisissez un nom ou un e-mail pour filtrer.';
+    }
+
+    const clientsParNom = this.clients().filter(
+      (client) => client.nom.trim().toLocaleLowerCase() === recherche,
+    );
+    if (clientsParNom.length > 1) {
+      return 'Plusieurs clients portent ce nom. Sélectionnez le bon compte dans la liste.';
+    }
+    if (this.clientAbonnementChoisiId() !== null) {
+      return 'Client sélectionné.';
+    }
+    return this.clientsFiltresAbonnements().length > 0
+      ? 'Sélectionnez un compte dans la liste.'
+      : 'Aucun client correspondant.';
+  });
   protected readonly clientsDisponibles = computed(() => {
     const idsInscrits = new Set(this.inscriptions().map((inscription) => inscription.client_id));
     return this.clients().filter((client) => !idsInscrits.has(client.client_id));
@@ -521,12 +590,87 @@ export class Gestionnaire {
     return this.formulaire;
   }
 
+  protected changerRechercheAbonnement(recherche: string): void {
+    this.rechercheAbonnement.set(recherche);
+    this.clientAbonnementChoisiId.set(null);
+    this.suggestionsAbonnementsOuvertes.set(true);
+  }
+
+  protected ouvrirSuggestionsAbonnements(): void {
+    this.suggestionsAbonnementsOuvertes.set(true);
+  }
+
+  protected fermerSuggestionsAbonnements(event: FocusEvent): void {
+    if (
+      event.currentTarget instanceof HTMLElement &&
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    ) {
+      return;
+    }
+
+    this.suggestionsAbonnementsOuvertes.set(false);
+  }
+
+  protected selectionnerClientAbonnement(client: ClientGestionnaire): void {
+    this.clientAbonnementChoisiId.set(client.client_id);
+    this.rechercheAbonnement.set(client.nom);
+    this.suggestionsAbonnementsOuvertes.set(false);
+  }
+
+  protected filtrerAbonnementsParActivite(activite: string): void {
+    this.filtreActiviteAbonnement.set(activite);
+  }
+
+  protected reessayerAbonnements(): void {
+    this.chargerAbonnements();
+  }
+
+  protected filtrerAbonnementsParStatut(statut: string): void {
+    switch (statut) {
+      case 'tous':
+      case 'actif':
+      case 'a_venir':
+      case 'epuise':
+      case 'expire':
+      case 'suspendu':
+      case 'en_attente':
+      case 'annule':
+        this.filtreStatutAbonnement.set(statut);
+        break;
+      default:
+        this.filtreStatutAbonnement.set('tous');
+    }
+  }
+
+  protected libelleStatutAbonnement(statut: StatutAbonnementGestionnaire): string {
+    switch (statut) {
+      case 'actif':
+        return 'Actif';
+      case 'a_venir':
+        return 'À venir';
+      case 'epuise':
+        return 'Épuisé';
+      case 'expire':
+        return 'Expiré';
+      case 'suspendu':
+        return 'Suspendu';
+      case 'en_attente':
+        return 'En attente';
+      case 'annule':
+        return 'Annulé';
+    }
+  }
+
   private chargerDonneesGestionnaire(): void {
     this.chargementGestionnaire.set(true);
     this.erreur.set('');
     this.chargerPeriodesFermeture();
     if (this.sectionActive() === 'seances') {
       this.chargerHistoriqueSeances();
+    }
+    if (this.sectionActive() === 'apercu' || this.sectionActive() === 'abonnements') {
+      this.chargerAbonnements();
     }
     forkJoin({
       seances: this.api.listerSeances(),
@@ -572,10 +716,34 @@ export class Gestionnaire {
 
   private lireSectionRoute(): SectionGestionnaire {
     const chemin = this.route.snapshot.url[0]?.path;
-    if (chemin === 'seances' || chemin === 'clients' || chemin === 'fermetures') {
+    if (
+      chemin === 'seances' ||
+      chemin === 'clients' ||
+      chemin === 'abonnements' ||
+      chemin === 'fermetures'
+    ) {
       return chemin;
     }
     return 'apercu';
+  }
+
+  private chargerAbonnements(): void {
+    this.chargementAbonnements.set(true);
+    this.erreurAbonnements.set('');
+    this.api.listerAbonnements().subscribe({
+      next: (abonnements) => {
+        this.abonnements.set(abonnements);
+        this.chargementAbonnements.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.chargementAbonnements.set(false);
+        this.erreurAbonnements.set(
+          error.status === 401
+            ? 'Votre session gestionnaire a expiré. Reconnectez-vous.'
+            : 'Impossible de charger les abonnements. Réessayez.',
+        );
+      },
+    });
   }
 
   private chargerInscriptions(idSeance: number): void {

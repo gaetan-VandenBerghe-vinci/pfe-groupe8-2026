@@ -10,6 +10,30 @@ export interface ProfilGestionnaire {
   email: string;
 }
 
+export type StatutAbonnementGestionnaire =
+  | 'actif'
+  | 'a_venir'
+  | 'epuise'
+  | 'expire'
+  | 'suspendu'
+  | 'en_attente'
+  | 'annule';
+
+export interface AbonnementGestionnaire {
+  source: 'catalogue' | 'legacy';
+  abonnement_id: number;
+  client_id: number;
+  nom: string;
+  email: string;
+  activite: string;
+  seances_total: number;
+  seances_restantes: number;
+  date_debut: string;
+  date_fin: string;
+  statut: StatutAbonnementGestionnaire;
+  jours_restants: number;
+}
+
 export interface SeanceGestionnaire {
   seance_id: number;
   activite: string;
@@ -124,6 +148,13 @@ export class GestionnaireService {
 
   listerClients(): Observable<ClientGestionnaire[]> {
     return this.http.get<ClientGestionnaire[]>(`${this.apiGestionnaireUrl}/clients`, this.options);
+  }
+
+  listerAbonnements(): Observable<AbonnementGestionnaire[]> {
+    return this.http.get<AbonnementGestionnaire[]>(
+      `${this.apiGestionnaireUrl}/abonnements`,
+      this.options,
+    );
   }
 
   listerInscriptions(idSeance: number): Observable<InscriptionGestionnaire[]> {

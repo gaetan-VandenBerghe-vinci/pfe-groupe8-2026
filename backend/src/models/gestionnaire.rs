@@ -3,6 +3,22 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 #[derive(Serialize, FromRow)]
+pub struct AbonnementGestionnaire {
+    pub source: String,
+    pub abonnement_id: i64,
+    pub client_id: i32,
+    pub nom: String,
+    pub email: String,
+    pub activite: String,
+    pub seances_total: i32,
+    pub seances_restantes: i32,
+    pub date_debut: NaiveDate,
+    pub date_fin: NaiveDate,
+    pub statut: String,
+    pub jours_restants: i32,
+}
+
+#[derive(Serialize, FromRow)]
 pub struct SeanceGestionnaire {
     pub seance_id: i32,
     pub activite: String,

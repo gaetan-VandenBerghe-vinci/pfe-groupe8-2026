@@ -16,10 +16,10 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
     models::gestionnaire::{
-        ClientGestionnaire, ClientRetireGestionnaire, InscriptionClientGestionnaire,
-        InscriptionCreeeGestionnaire, InscriptionGestionnaire, InscriptionRetireeGestionnaire,
-        PeriodeFermetureGestionnaire, PeriodeFermetureRequete, ResultatFermetureGestionnaire,
-        SeanceAnnuleeGestionnaire, SeanceGestionnaire,
+        AbonnementGestionnaire, ClientGestionnaire, ClientRetireGestionnaire,
+        InscriptionClientGestionnaire, InscriptionCreeeGestionnaire, InscriptionGestionnaire,
+        InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire, PeriodeFermetureRequete,
+        ResultatFermetureGestionnaire, SeanceAnnuleeGestionnaire, SeanceGestionnaire,
     },
     services::notifications::ServiceNotifications,
     state::AppState,
@@ -86,6 +86,7 @@ pub fn routes_gestionnaire() -> Router<AppState> {
             "/seances/{seance_id}/reactiver",
             put(reactiver_seance_gestionnaire),
         )
+        .route("/abonnements", get(lister_abonnements_gestionnaire))
         .route("/clients", get(lister_clients_gestionnaire))
         .route(
             "/seances/{seance_id}/inscriptions",
@@ -280,6 +281,84 @@ async fn lister_clients_gestionnaire(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(clients))
+}
+
+async fn lister_abonnements_gestionnaire(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<AbonnementGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let abonnements = sqlx::query_as::<_, AbonnementGestionnaire>(
+        "SELECT source,
+                abonnement_id,
+                client_id,
+                nom,
+                email,
+                activite,
+                seances_total,
+                seances_restantes,
+                date_debut,
+                date_fin,
+                statut,
+                jours_restants
+         FROM (
+             SELECT 'catalogue'::text AS source,
+                    ac.ligne_abonnement_id::bigint AS abonnement_id,
+                    c.client_id,
+                    c.nom,
+                    c.email,
+                    ts.nom AS activite,
+                    a.nombre_seance AS seances_total,
+                    ac.nb_seance_restante AS seances_restantes,
+                    ac.date_debut,
+                    ac.date_fin,
+                    CASE
+                        WHEN ac.statut = 'ANNULE' THEN 'annule'
+                        WHEN ac.statut = 'SUSPENDU' THEN 'suspendu'
+                        WHEN ac.statut = 'EN_ATTENTE' THEN 'en_attente'
+                        WHEN ac.date_fin < CURRENT_DATE THEN 'expire'
+                        WHEN ac.nb_seance_restante = 0 OR ac.statut = 'TERMINE' THEN 'epuise'
+                        WHEN ac.date_debut > CURRENT_DATE THEN 'a_venir'
+                        ELSE 'actif'
+                    END AS statut,
+                    (ac.date_fin - CURRENT_DATE)::integer AS jours_restants
+             FROM abonnement_clients AS ac
+             JOIN clients AS c ON c.client_id = ac.client_id
+             JOIN abonnements AS a ON a.abonnement_id = ac.abo_id
+             JOIN type_sports AS ts ON ts.type_sport_id = a.type_sport_id
+
+             UNION ALL
+
+             SELECT 'legacy'::text AS source,
+                    al.abonnement_id::bigint AS abonnement_id,
+                    c.client_id,
+                    c.nom,
+                    c.email,
+                    ts.nom AS activite,
+                    al.seances_total,
+                    al.seances_restantes,
+                    al.date_debut,
+                    al.date_fin,
+                    CASE
+                        WHEN al.etat = 'en_attente' THEN 'en_attente'
+                        WHEN al.date_fin < CURRENT_DATE OR al.etat = 'expire' THEN 'expire'
+                        WHEN al.seances_restantes = 0 OR al.etat = 'epuise' THEN 'epuise'
+                        WHEN al.date_debut > CURRENT_DATE THEN 'a_venir'
+                        ELSE 'actif'
+                    END AS statut,
+                    (al.date_fin - CURRENT_DATE)::integer AS jours_restants
+             FROM abonnements_legacy AS al
+             JOIN clients AS c ON c.client_id = al.client_id
+             JOIN type_sports AS ts ON ts.type_sport_id = al.type_sport_id
+         ) AS abonnements
+         ORDER BY date_fin ASC, nom ASC, source ASC, abonnement_id DESC",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(abonnements))
 }
 
 async fn lister_inscriptions_seance(

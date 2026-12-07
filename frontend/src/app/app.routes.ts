@@ -56,6 +56,11 @@ export const routes: Routes = [
         loadComponent: chargerGestionnaire,
       },
       {
+        path: 'abonnements',
+        title: 'Abonnements | Gestionnaire',
+        loadComponent: chargerGestionnaire,
+      },
+      {
         path: 'fermetures',
         title: 'Fermetures | Gestionnaire',
         loadComponent: chargerGestionnaire,

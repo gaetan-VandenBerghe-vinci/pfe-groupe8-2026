@@ -390,8 +390,7 @@
     display: grid;
     gap: 0.3rem;
 
-    a,
-    .nav-disabled {
+    a {
       display: flex;
       min-height: 2.8rem;
       align-items: center;
@@ -404,8 +403,7 @@
       text-decoration: none;
     }
 
-    a > span:first-child,
-    .nav-disabled > span:first-child {
+    a > span:first-child {
       width: 1.2rem;
       flex: 0 0 auto;
       color: #7d999c;
@@ -433,24 +431,6 @@
       }
     }
 
-    .nav-disabled {
-      color: #91a1a1;
-      cursor: not-allowed;
-    }
-
-    .nav-disabled-text {
-      display: flex;
-      flex: 1;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-
-      small {
-        color: #91a1a1;
-        font-size: 0.65rem;
-        font-weight: 600;
-      }
-    }
   }
 
   .sidebar-note {
@@ -1304,6 +1284,156 @@
     }
   }
 
+  .subscriptions-intro {
+    margin: 0.75rem 0 1.1rem;
+    color: #6f8588;
+    font-size: 0.82rem;
+    line-height: 1.55;
+  }
+
+  .subscription-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 1rem 0 1.2rem;
+
+    article {
+      display: grid;
+      gap: 0.4rem;
+      padding: 0.85rem 1rem;
+      border: 1px solid #e1ece9;
+      border-radius: 0.7rem;
+      background: #f7fbfa;
+    }
+
+    span {
+      color: #60797d;
+      font-size: 0.72rem;
+      font-weight: 650;
+    }
+
+    strong {
+      color: #20434a;
+      font-size: 1.35rem;
+      line-height: 1;
+    }
+  }
+
+  .subscription-filters {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1.5fr) repeat(2, minmax(9rem, 0.8fr));
+    gap: 0.75rem;
+    align-items: end;
+    margin-bottom: 1rem;
+  }
+
+  .subscription-table-wrap {
+    max-width: 100%;
+    overflow: auto;
+    border: 1px solid #e2ebea;
+    border-radius: 0.75rem;
+
+    table {
+      width: 100%;
+      min-width: 720px;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th,
+    td {
+      padding: 0.8rem 0.9rem;
+      border-bottom: 1px solid #e8efed;
+      vertical-align: middle;
+    }
+
+    th {
+      background: #f5faf8;
+      color: #526e72;
+      font-size: 0.7rem;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+
+    td {
+      color: #284950;
+      font-size: 0.78rem;
+
+      strong,
+      span:not(.subscription-status) {
+        display: block;
+      }
+
+      span:not(.subscription-status) {
+        margin-top: 0.2rem;
+        color: #71878b;
+        font-size: 0.7rem;
+        overflow-wrap: anywhere;
+      }
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+  }
+
+  .subscription-status {
+    display: inline-flex;
+    min-height: 1.7rem;
+    align-items: center;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 750;
+    white-space: nowrap;
+  }
+
+  .status-actif {
+    background: #e2f5ee;
+    color: #236d56;
+  }
+
+  .status-a_venir {
+    background: #e7f1f9;
+    color: #3e6688;
+  }
+
+  .status-epuise,
+  .status-en_attente {
+    background: #fff0e6;
+    color: #8a522b;
+  }
+
+  .status-expire,
+  .status-annule {
+    background: #f7e9e8;
+    color: #853d39;
+  }
+
+  .status-suspendu {
+    background: #f0edfb;
+    color: #66578c;
+  }
+
+  .subscription-empty {
+    padding: 1.5rem 1rem;
+    border: 1px dashed #d5e4e0;
+    border-radius: 0.75rem;
+    background: #fbfdfc;
+    text-align: center;
+
+    strong {
+      color: #36575c;
+      font-size: 0.85rem;
+    }
+
+    p {
+      margin: 0.4rem 0 0;
+      color: #71878b;
+      font-size: 0.75rem;
+    }
+  }
+
   .dashboard-footer {
     display: flex;
     justify-content: space-between;
@@ -1399,8 +1529,7 @@
       margin-top: 0.75rem;
       overflow-x: auto;
 
-      a,
-      .nav-disabled {
+      a {
         min-height: 2.5rem;
         flex: 0 0 auto;
         gap: 0.4rem;
@@ -1408,9 +1537,6 @@
         font-size: 0.72rem;
       }
 
-      .nav-disabled-text small {
-        display: none;
-      }
     }
 
     .dashboard-topbar {
@@ -1431,6 +1557,10 @@
       grid-template-columns: 1fr;
     }
 
+    .subscription-filters {
+      grid-template-columns: 1fr;
+    }
+
     .welcome-row {
       min-height: 145px;
       padding: 1.25rem;
@@ -1447,6 +1577,10 @@
   @media (max-width: 480px) {
     .live-status {
       display: none;
+    }
+
+    .subscription-summary {
+      grid-template-columns: 1fr;
     }
 
     .stats-grid {

@@ -131,10 +131,13 @@
           >
             <span aria-hidden="true">▦</span> Séances
           </a>
-          <span class="nav-disabled" aria-disabled="true" title="Gestion des abonnements à venir">
-            <span aria-hidden="true">◷</span>
-            <span class="nav-disabled-text">Abonnements <small>À venir</small></span>
-          </span>
+          <a
+            routerLink="/gestionnaire/abonnements"
+            [class.active]="sectionActive() === 'abonnements'"
+            [attr.aria-current]="sectionActive() === 'abonnements' ? 'location' : null"
+          >
+            <span aria-hidden="true">◷</span> Abonnements
+          </a>
           <a
             routerLink="/gestionnaire/clients"
             [class.active]="sectionActive() === 'clients'"
@@ -226,8 +229,16 @@
               <article class="stat-card">
                 <span class="stat-icon peach" aria-hidden="true">◷</span>
                 <span class="stat-label">Abonnements actifs</span>
-                <strong>—</strong>
-                <small>Abonnements à connecter</small>
+                <strong>
+                  {{
+                    chargementAbonnements()
+                      ? '…'
+                      : erreurAbonnements()
+                        ? '—'
+                        : abonnementsActifs().length
+                  }}
+                </strong>
+                <small>Avec des crédits et une validité en cours</small>
               </article>
               <article class="stat-card">
                 <span class="stat-icon lavender" aria-hidden="true">✦</span>
@@ -594,18 +605,22 @@
                     <span class="eyebrow">SUIVI CLIENT</span>
                     <h2>Abonnements</h2>
                   </div>
-                  <button
-                    class="button button-outline"
-                    type="button"
-                    disabled
-                    title="Disponible dans une prochaine étape"
-                  >
+                  <a class="button button-outline" routerLink="/gestionnaire/abonnements">
                     Consulter
-                  </button>
+                  </a>
                 </div>
                 <div class="compact-empty">
                   <span aria-hidden="true">◷</span>
-                  <p>L’historique des abonnements apparaîtra dans cet espace.</p>
+                  @if (chargementAbonnements()) {
+                    <p role="status">Chargement des abonnements…</p>
+                  } @else if (erreurAbonnements()) {
+                    <p role="alert">{{ erreurAbonnements() }}</p>
+                  } @else {
+                    <p>
+                      {{ abonnementsActifs().length }} abonnement(s) actif(s) ·
+                      {{ abonnementsAEcheanceProche().length }} à renouveler sous 7 jours.
+                    </p>
+                  }
                 </div>
               </article>
 
@@ -624,6 +639,222 @@
                   <p>Les fiches clients seront accessibles ici.</p>
                 </div>
               </article>
+            </section>
+          }
+
+          @if (sectionActive() === 'abonnements') {
+            <section class="content-card subscriptions-card" aria-labelledby="titre-abonnements">
+              <div class="card-heading">
+                <div>
+                  <span class="eyebrow">SUIVI CLIENT</span>
+                  <h1 id="titre-abonnements">Abonnements des clients</h1>
+                </div>
+                <span class="coming-badge">
+                  {{ abonnementsFiltres().length }} / {{ abonnements().length }} abonnement(s)
+                </span>
+              </div>
+              <p class="subscriptions-intro">
+                Consultez les forfaits, les crédits restants et les dates de validité. Les
+                abonnements actifs arrivent en premier à leur date d’échéance.
+              </p>
+
+              @if (erreurAbonnements()) {
+                <p class="form-error" role="alert">{{ erreurAbonnements() }}</p>
+                <button class="button button-outline" type="button" (click)="reessayerAbonnements()">
+                  Réessayer
+                </button>
+              }
+
+              @if (chargementAbonnements()) {
+                <p class="manager-feedback" role="status">Chargement des abonnements…</p>
+              } @else if (!erreurAbonnements()) {
+                <div
+                  class="subscription-summary"
+                  role="group"
+                  aria-label="Résumé des abonnements"
+                >
+                  <article>
+                    <span>Abonnements actifs</span>
+                    <strong>{{ abonnementsActifs().length }}</strong>
+                  </article>
+                  <article>
+                    <span>Crédits disponibles</span>
+                    <strong>{{ creditsDisponiblesAbonnements() }}</strong>
+                  </article>
+                  <article>
+                    <span>Échéance sous 7 jours</span>
+                    <strong>{{ abonnementsAEcheanceProche().length }}</strong>
+                  </article>
+                </div>
+
+                <div
+                  class="subscription-filters"
+                  role="group"
+                  aria-label="Filtres des abonnements"
+                >
+                  <div class="manager-field">
+                    <label for="recherche-abonnements">Rechercher un client</label>
+                    <div
+                      class="client-search subscription-client-search"
+                      (focusout)="fermerSuggestionsAbonnements($event)"
+                    >
+                      <input
+                        id="recherche-abonnements"
+                        #champRechercheAbonnement
+                        type="search"
+                        role="combobox"
+                        aria-autocomplete="list"
+                        aria-controls="clients-abonnements-disponibles"
+                        [attr.aria-expanded]="suggestionsAbonnementsOuvertes()"
+                        autocomplete="off"
+                        placeholder="Nom ou adresse e-mail"
+                        [value]="rechercheAbonnement()"
+                        (focus)="ouvrirSuggestionsAbonnements()"
+                        (input)="changerRechercheAbonnement(champRechercheAbonnement.value)"
+                        [disabled]="
+                          clients().length === 0 ||
+                          chargementGestionnaire() ||
+                          chargementAbonnements()
+                        "
+                        aria-describedby="aide-recherche-abonnements"
+                      />
+                      @if (suggestionsAbonnementsOuvertes()) {
+                        <div
+                          class="client-suggestions"
+                          id="clients-abonnements-disponibles"
+                          role="listbox"
+                          aria-label="Comptes clients"
+                        >
+                          @if (clientsFiltresAbonnements().length === 0) {
+                            <p class="client-no-results">Aucun client correspondant.</p>
+                          } @else {
+                            @for (
+                              client of clientsFiltresAbonnements();
+                              track client.client_id
+                            ) {
+                              <button
+                                class="client-suggestion subscription-client-suggestion"
+                                type="button"
+                                role="option"
+                                [attr.aria-selected]="
+                                  clientAbonnementChoisiId() === client.client_id
+                                "
+                                (mousedown)="$event.preventDefault()"
+                                (click)="selectionnerClientAbonnement(client)"
+                              >
+                                <strong>{{ client.nom }}</strong>
+                                <span>{{ client.email }}</span>
+                              </button>
+                            }
+                          }
+                        </div>
+                      }
+                    </div>
+                    <small
+                      class="search-help"
+                      id="aide-recherche-abonnements"
+                      aria-live="polite"
+                    >
+                      {{ aideRechercheAbonnement() }}
+                    </small>
+                  </div>
+                  <div class="manager-field">
+                    <label for="filtre-statut-abonnements">Statut</label>
+                    <select
+                      id="filtre-statut-abonnements"
+                      #filtreStatut
+                      [value]="filtreStatutAbonnement()"
+                      (change)="filtrerAbonnementsParStatut(filtreStatut.value)"
+                    >
+                      <option value="tous">Tous les statuts</option>
+                      <option value="actif">Actif</option>
+                      <option value="a_venir">À venir</option>
+                      <option value="epuise">Épuisé</option>
+                      <option value="expire">Expiré</option>
+                      <option value="suspendu">Suspendu</option>
+                      <option value="en_attente">En attente</option>
+                      <option value="annule">Annulé</option>
+                    </select>
+                  </div>
+                  <div class="manager-field">
+                    <label for="filtre-activite-abonnements">Activité</label>
+                    <select
+                      id="filtre-activite-abonnements"
+                      #filtreActivite
+                      [value]="filtreActiviteAbonnement()"
+                      (change)="filtrerAbonnementsParActivite(filtreActivite.value)"
+                    >
+                      <option value="toutes">Toutes les activités</option>
+                      @for (activite of activitesAbonnements(); track activite) {
+                        <option [value]="activite">{{ activite }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+
+                @if (abonnements().length === 0) {
+                  <div class="subscription-empty">
+                    <strong>Aucun abonnement client pour le moment</strong>
+                    <p>Les forfaits apparaîtront ici après leur activation sur un compte client.</p>
+                  </div>
+                } @else if (abonnementsFiltres().length === 0) {
+                  <div class="subscription-empty">
+                    <strong>Aucun résultat</strong>
+                    <p>Modifiez la recherche ou les filtres pour afficher des abonnements.</p>
+                  </div>
+                } @else {
+                  <div
+                    class="subscription-table-wrap"
+                    role="region"
+                    aria-label="Liste des abonnements clients"
+                    tabindex="0"
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Client</th>
+                          <th scope="col">Activité et forfait</th>
+                          <th scope="col">Crédits restants</th>
+                          <th scope="col">Validité</th>
+                          <th scope="col">Statut</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (
+                          abonnement of abonnementsFiltres();
+                          track abonnement.source + '-' + abonnement.abonnement_id
+                        ) {
+                          <tr>
+                            <td>
+                              <strong>{{ abonnement.nom }}</strong>
+                              <span>{{ abonnement.email }}</span>
+                            </td>
+                            <td>
+                              <strong>{{ abonnement.activite }}</strong>
+                              <span>{{ abonnement.seances_total }} séances</span>
+                            </td>
+                            <td>
+                              <strong>{{ abonnement.seances_restantes }}</strong>
+                              <span>sur {{ abonnement.seances_total }}</span>
+                            </td>
+                            <td>
+                              <strong>Du {{ formaterDatePeriode(abonnement.date_debut) }}</strong>
+                              <span>au {{ formaterDatePeriode(abonnement.date_fin) }}</span>
+                            </td>
+                            <td>
+                              <span
+                                [class]="'subscription-status status-' + abonnement.statut"
+                              >
+                                {{ libelleStatutAbonnement(abonnement.statut) }}
+                              </span>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              }
             </section>
           }
 
