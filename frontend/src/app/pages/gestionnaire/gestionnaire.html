@@ -275,8 +275,8 @@
                         >
                           @for (seance of seances(); track seance.seance_id) {
                             <option [value]="seance.seance_id">
-                              {{ seance.date }} · {{ seance.heure_debut }} — {{ seance.heure_fin }}
-                              · {{ seance.activite }}
+                              {{ formaterDatePeriode(seance.date) }} · {{ seance.heure_debut }} —
+                              {{ seance.heure_fin }} · {{ seance.activite }}
                             </option>
                           }
                         </select>
@@ -295,24 +295,31 @@
                       >
                         <div class="manager-field">
                           <label for="client-a-ajouter">Ajouter un client</label>
-                          <select
+                          <input
                             id="client-a-ajouter"
-                            #clientSelection
-                            [value]="clientSelectionneId() ?? ''"
-                            (change)="changerClient(clientSelection.value)"
+                            #champRechercheClient
+                            type="search"
+                            list="clients-disponibles"
+                            autocomplete="off"
+                            placeholder="Nom ou adresse e-mail"
+                            [value]="rechercheClient()"
+                            (input)="changerRechercheClient(champRechercheClient.value)"
                             [disabled]="
                               clientsDisponibles().length === 0 ||
                               chargementInscriptions() ||
                               operationEnCours()
                             "
-                          >
-                            <option value="">Choisir un client…</option>
+                            aria-describedby="aide-recherche-client"
+                          />
+                          <datalist id="clients-disponibles">
                             @for (client of clientsDisponibles(); track client.client_id) {
-                              <option [value]="client.client_id">
-                                {{ client.nom }} · {{ client.email }}
-                              </option>
+                              <option [value]="client.nom" [label]="client.email"></option>
+                              <option [value]="client.email" [label]="client.nom"></option>
                             }
-                          </select>
+                          </datalist>
+                          <small class="search-help" id="aide-recherche-client" aria-live="polite">
+                            {{ aideRechercheClient() }}
+                          </small>
                         </div>
                         <button
                           class="button button-primary"
@@ -395,6 +402,60 @@
                           </ul>
                         }
                       </div>
+
+                      @if (sectionActive() === 'seances') {
+                        <div class="enrolled-clients removed-clients">
+                          <h3>Historique des clients retirés ({{ clientsRetires().length }})</h3>
+                          @if (chargementHistoriqueClients()) {
+                            <p class="no-enrollments" role="status">
+                              Chargement de l’historique des retraits…
+                            </p>
+                          } @else if (erreurHistoriqueClients()) {
+                            <p class="manager-error" role="alert">
+                              {{ erreurHistoriqueClients() }}
+                            </p>
+                          } @else if (clientsRetires().length === 0) {
+                            <p class="no-enrollments">
+                              Aucun client retiré de cette séance.
+                            </p>
+                          } @else {
+                            <p class="history-help">
+                              Une réinscription utilise un crédit d’abonnement disponible, le cas
+                              échéant.
+                            </p>
+                            <ul>
+                              @for (client of clientsRetires(); track client.client_id) {
+                                <li>
+                                  <div class="client-details">
+                                    <strong>{{ client.nom }}</strong>
+                                    <span>{{ client.email }}</span>
+                                    <small>
+                                      Retiré le {{ client.date_retrait }} ·
+                                      {{
+                                        client.abonnement_utilise
+                                          ? 'Crédit restitué'
+                                          : 'Sans crédit'
+                                      }}
+                                    </small>
+                                  </div>
+                                  <button
+                                    class="button button-outline readd-button"
+                                    type="button"
+                                    [disabled]="
+                                      operationEnCours() ||
+                                      chargementInscriptions() ||
+                                      seanceSelectionnee()?.places_restantes === 0
+                                    "
+                                    (click)="reinscrireClient(client)"
+                                  >
+                                    Réinscrire
+                                  </button>
+                                </li>
+                              }
+                            </ul>
+                          }
+                        </div>
+                      }
                     </div>
                   </div>
                 }
@@ -432,7 +493,9 @@
                   @for (seance of seancesAnnulees(); track seance.seance_id) {
                     <li>
                       <div class="annulled-session-details">
-                        <strong>{{ seance.activite }} · {{ seance.date }}</strong>
+                        <strong>
+                          {{ seance.activite }} · {{ formaterDatePeriode(seance.date) }}
+                        </strong>
                         <span>{{ seance.heure_debut }} — {{ seance.heure_fin }}</span>
                         <small>Motif : {{ seance.motif_annulation ?? 'Non renseigné' }}</small>
                         @if (seance.motif_blocage_reactivation) {
@@ -580,13 +643,90 @@
                   <div class="closure-date-fields">
                     <div class="manager-field">
                       <label for="fermeture-date-debut">Date de début</label>
-                      <input id="fermeture-date-debut" type="date" formControlName="date_debut" />
+                      <div class="date-picker-field">
+                        <input
+                          id="fermeture-date-debut"
+                          type="text"
+                          inputmode="numeric"
+                          placeholder="JJ/MM/AAAA"
+                          maxlength="10"
+                          formControlName="date_debut"
+                          aria-describedby="format-date-fermeture"
+                        />
+                        <button
+                          class="button button-outline calendar-button"
+                          type="button"
+                          aria-label="Choisir la date de début dans le calendrier"
+                          (click)="ouvrirCalendrier(calendrierDateDebut)"
+                        >
+                          <svg
+                            class="calendar-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            aria-hidden="true"
+                          >
+                            <rect x="4" y="5" width="16" height="16" rx="2" />
+                            <path d="M8 3v4M16 3v4M4 10h16M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" />
+                          </svg>
+                        </button>
+                        <input
+                          #calendrierDateDebut
+                          class="native-date-picker"
+                          type="date"
+                          lang="fr-BE"
+                          tabindex="-1"
+                          aria-hidden="true"
+                          [value]="dateVersIso(formulairePeriodeFermeture.controls.date_debut.value)"
+                          (change)="
+                            changerDateDepuisCalendrier('date_debut', calendrierDateDebut.value)
+                          "
+                        />
+                      </div>
                     </div>
                     <div class="manager-field">
                       <label for="fermeture-date-fin">Date de fin</label>
-                      <input id="fermeture-date-fin" type="date" formControlName="date_fin" />
+                      <div class="date-picker-field">
+                        <input
+                          id="fermeture-date-fin"
+                          type="text"
+                          inputmode="numeric"
+                          placeholder="JJ/MM/AAAA"
+                          maxlength="10"
+                          formControlName="date_fin"
+                          aria-describedby="format-date-fermeture"
+                        />
+                        <button
+                          class="button button-outline calendar-button"
+                          type="button"
+                          aria-label="Choisir la date de fin dans le calendrier"
+                          (click)="ouvrirCalendrier(calendrierDateFin)"
+                        >
+                          <svg
+                            class="calendar-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            aria-hidden="true"
+                          >
+                            <rect x="4" y="5" width="16" height="16" rx="2" />
+                            <path d="M8 3v4M16 3v4M4 10h16M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" />
+                          </svg>
+                        </button>
+                        <input
+                          #calendrierDateFin
+                          class="native-date-picker"
+                          type="date"
+                          lang="fr-BE"
+                          tabindex="-1"
+                          aria-hidden="true"
+                          [value]="dateVersIso(formulairePeriodeFermeture.controls.date_fin.value)"
+                          (change)="changerDateDepuisCalendrier('date_fin', calendrierDateFin.value)"
+                        />
+                      </div>
                     </div>
                   </div>
+                  <small class="search-help" id="format-date-fermeture">
+                    Format attendu : JJ/MM/AAAA (ex. 14/07/2026).
+                  </small>
                   <div class="manager-field">
                     <label for="fermeture-motif">Motif de la fermeture</label>
                     <input

@@ -119,7 +119,7 @@ describe('Gestionnaire', () => {
       {
         seance_id: 42,
         activite: 'Aquagym',
-        date: '14/07/2026',
+        date: '2026-07-14',
         heure_debut: '10:00',
         heure_fin: '11:00',
         places_max: 10,
@@ -130,6 +130,9 @@ describe('Gestionnaire', () => {
     await fixture.whenStable();
 
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
+    http
+      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
+      .flush([]);
     await fixture.whenStable();
 
     let page = harness.routeNativeElement!;
@@ -137,7 +140,13 @@ describe('Gestionnaire', () => {
     expect(page.querySelector('h1')?.textContent).toContain('Les prochaines séances');
     expect(page.querySelector('.quick-card')).toBeNull();
     expect(page.textContent).not.toContain('Actions rapides');
-    expect(page.textContent).toContain('Client de test');
+    expect(page.querySelector('#seance-a-gerer')?.textContent).toContain('14/07/2026');
+    expect(
+      Array.from(
+        page.querySelectorAll<HTMLOptionElement>('#clients-disponibles option'),
+        (option) => option.value,
+      ),
+    ).toContain('Client de test');
     expect(page.textContent).toContain('3 place(s) restante(s)');
     expect(page.querySelectorAll('button:disabled').length).toBeGreaterThan(0);
 
@@ -148,11 +157,17 @@ describe('Gestionnaire', () => {
     expect(lienSeances.getAttribute('aria-current')).toBe('location');
     expect(page.querySelector('.side-nav .nav-disabled[aria-disabled="true"]')).not.toBeNull();
 
-    const clientSelection = page.querySelector<HTMLSelectElement>('#client-a-ajouter')!;
-    clientSelection.value = '7';
-    clientSelection.dispatchEvent(new Event('change', { bubbles: true }));
+    const rechercheClient = page.querySelector<HTMLInputElement>('#client-a-ajouter')!;
+    rechercheClient.value = 'client@test.be';
+    rechercheClient.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(page.querySelector<HTMLButtonElement>('.add-client-form button')!.disabled).toBe(false);
+    rechercheClient.value = 'Client de test';
+    rechercheClient.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(page.querySelector<HTMLButtonElement>('.add-client-form button')!.disabled).toBe(false);
     page
-      .querySelector('form')!
+      .querySelector('.add-client-form')!
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await fixture.whenStable();
 
@@ -172,6 +187,9 @@ describe('Gestionnaire', () => {
         abonnement_utilise: false,
       },
     ]);
+    http
+      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
+      .flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
       {
         seance_id: 42,
@@ -197,6 +215,17 @@ describe('Gestionnaire', () => {
     expect(retrait.request.withCredentials).toBe(true);
     retrait.flush({ seances_restantes: null });
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
+    http
+      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
+      .flush([
+        {
+          client_id: 7,
+          nom: 'Client de test',
+          email: 'client@test.be',
+          date_retrait: '14/07/2026 09:30',
+          abonnement_utilise: false,
+        },
+      ]);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
       {
         seance_id: 42,
@@ -210,6 +239,44 @@ describe('Gestionnaire', () => {
     ]);
     await fixture.whenStable();
     expect(page.textContent).toContain('Client retiré de la séance.');
+    expect(page.textContent).toContain('Historique des clients retirés (1)');
+    expect(page.textContent).toContain('Retiré le 14/07/2026 09:30');
+
+    page.querySelector<HTMLButtonElement>('.readd-button')!.click();
+    await fixture.whenStable();
+    const reinscription = http.expectOne({
+      method: 'POST',
+      url: 'http://localhost:3000/gestionnaire/seances/42/inscriptions',
+    });
+    expect(reinscription.request.body).toEqual({ client_id: 7 });
+    reinscription.flush({ inscription_seance_id: 106, seances_restantes: null });
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([
+      {
+        inscription_seance_id: 106,
+        client_id: 7,
+        nom: 'Client de test',
+        email: 'client@test.be',
+        abonnement_utilise: false,
+      },
+    ]);
+    http
+      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
+      .flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
+      {
+        seance_id: 42,
+        activite: 'Aquagym',
+        date: '14/07/2026',
+        heure_debut: '10:00',
+        heure_fin: '11:00',
+        places_max: 10,
+        places_restantes: 2,
+      },
+    ]);
+    await fixture.whenStable();
+    expect(page.textContent).toContain('Client réinscrit à la séance sans utiliser de crédit.');
+    expect(page.textContent).toContain('Clients inscrits (1)');
+    expect(page.textContent).toContain('Historique des clients retirés (0)');
 
     page
       .querySelector<HTMLAnchorElement>('.side-nav a[routerLink="/gestionnaire/fermetures"]')!
@@ -233,12 +300,27 @@ describe('Gestionnaire', () => {
     const dateDebut = page.querySelector<HTMLInputElement>('#fermeture-date-debut')!;
     const dateFin = page.querySelector<HTMLInputElement>('#fermeture-date-fin')!;
     const motif = page.querySelector<HTMLInputElement>('#fermeture-motif')!;
-    dateDebut.value = '2026-07-14';
+    expect(dateDebut.type).toBe('text');
+    expect(dateDebut.placeholder).toBe('JJ/MM/AAAA');
+    dateDebut.value = '31/02/2026';
     dateDebut.dispatchEvent(new Event('input', { bubbles: true }));
-    dateFin.value = '2026-07-14';
+    dateFin.value = '14/07/2026';
     dateFin.dispatchEvent(new Event('input', { bubbles: true }));
     motif.value = 'Congés annuels';
     motif.dispatchEvent(new Event('input', { bubbles: true }));
+    page
+      .querySelector<HTMLFormElement>('.closure-form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(page.textContent).toContain('Saisissez les dates au format JJ/MM/AAAA.');
+
+    const calendrierDebut = page.querySelector<HTMLInputElement>('.native-date-picker')!;
+    expect(calendrierDebut.type).toBe('date');
+    calendrierDebut.value = '2026-07-14';
+    calendrierDebut.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+    expect(dateDebut.value).toBe('14/07/2026');
+
     page
       .querySelector<HTMLFormElement>('.closure-form')!
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -277,6 +359,7 @@ describe('Gestionnaire', () => {
     Array.from(page.querySelectorAll('button'))
       .find((button) => button.textContent?.trim() === 'Modifier')!
       .click();
+    expect(dateDebut.value).toBe('14/07/2026');
     motif.value = 'Vacances annuelles';
     motif.dispatchEvent(new Event('input', { bubbles: true }));
     page

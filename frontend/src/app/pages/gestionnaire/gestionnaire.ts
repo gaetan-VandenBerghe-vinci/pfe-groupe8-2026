@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import {
   ClientGestionnaire,
+  ClientRetireGestionnaire,
   GestionnaireService,
   InscriptionGestionnaire,
   PeriodeFermetureGestionnaire,
@@ -16,6 +17,25 @@ import {
 
 type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
 type SectionGestionnaire = 'apercu' | 'seances' | 'clients' | 'fermetures';
+
+function dateLocaleVersIso(dateLocale: string): string | null {
+  const correspondance = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dateLocale.trim());
+  if (!correspondance) {
+    return null;
+  }
+
+  const [, jour, mois, annee] = correspondance;
+  const date = new Date(Date.UTC(Number(annee), Number(mois) - 1, Number(jour)));
+  if (
+    date.getUTCFullYear() !== Number(annee) ||
+    date.getUTCMonth() !== Number(mois) - 1 ||
+    date.getUTCDate() !== Number(jour)
+  ) {
+    return null;
+  }
+
+  return `${annee}-${mois}-${jour}`;
+}
 
 @Component({
   selector: 'app-gestionnaire',
@@ -43,14 +63,17 @@ export class Gestionnaire {
   protected readonly connexionEnCours = signal(false);
   protected readonly chargementGestionnaire = signal(false);
   protected readonly chargementInscriptions = signal(false);
+  protected readonly chargementHistoriqueClients = signal(false);
+  protected readonly erreurHistoriqueClients = signal('');
   protected readonly operationEnCours = signal(false);
   protected readonly messageSucces = signal('');
   protected readonly seances = signal<SeanceGestionnaire[]>([]);
   protected readonly seancesAnnulees = signal<SeanceAnnuleeGestionnaire[]>([]);
   protected readonly clients = signal<ClientGestionnaire[]>([]);
   protected readonly inscriptions = signal<InscriptionGestionnaire[]>([]);
+  protected readonly clientsRetires = signal<ClientRetireGestionnaire[]>([]);
   protected readonly seanceSelectionneeId = signal<number | null>(null);
-  protected readonly clientSelectionneId = signal<number | null>(null);
+  protected readonly rechercheClient = signal('');
   protected readonly inscriptionEnConfirmation = signal<number | null>(null);
   protected readonly chargementHistorique = signal(false);
   protected readonly operationReactivationId = signal<number | null>(null);
@@ -69,6 +92,44 @@ export class Gestionnaire {
   protected readonly clientsDisponibles = computed(() => {
     const idsInscrits = new Set(this.inscriptions().map((inscription) => inscription.client_id));
     return this.clients().filter((client) => !idsInscrits.has(client.client_id));
+  });
+  protected readonly clientSelectionneId = computed(() => {
+    const recherche = this.rechercheClient().trim().toLocaleLowerCase();
+    if (!recherche) {
+      return null;
+    }
+
+    const clients = this.clientsDisponibles();
+    const parEmail = clients.filter((client) => client.email.toLocaleLowerCase() === recherche);
+    if (parEmail.length === 1) {
+      return parEmail[0].client_id;
+    }
+
+    const parNom = clients.filter((client) => client.nom.trim().toLocaleLowerCase() === recherche);
+    return parNom.length === 1 ? parNom[0].client_id : null;
+  });
+  protected readonly aideRechercheClient = computed(() => {
+    const recherche = this.rechercheClient().trim().toLocaleLowerCase();
+    if (!recherche) {
+      return 'Saisissez le nom ou l’adresse e-mail du client.';
+    }
+
+    const clientsParNom = this.clientsDisponibles().filter(
+      (client) => client.nom.trim().toLocaleLowerCase() === recherche,
+    );
+    if (clientsParNom.length > 1) {
+      return 'Plusieurs clients portent ce nom. Saisissez leur adresse e-mail.';
+    }
+    if (this.clientSelectionneId() !== null) {
+      return 'Client sélectionné.';
+    }
+    return this.clientsDisponibles().some(
+      (client) =>
+        client.nom.toLocaleLowerCase().includes(recherche) ||
+        client.email.toLocaleLowerCase().includes(recherche),
+    )
+      ? 'Choisissez une suggestion et utilisez son nom complet ou son adresse e-mail.'
+      : 'Aucun client correspondant.';
   });
 
   constructor() {
@@ -123,21 +184,26 @@ export class Gestionnaire {
     const id = Number(idSeance);
     const idValide = Number.isInteger(id) && id > 0 ? id : null;
     this.seanceSelectionneeId.set(idValide);
-    this.clientSelectionneId.set(null);
+    this.rechercheClient.set('');
     this.inscriptionEnConfirmation.set(null);
     this.messageSucces.set('');
     this.inscriptions.set([]);
+    this.clientsRetires.set([]);
+    this.erreurHistoriqueClients.set('');
 
     if (idValide !== null) {
       this.chargerInscriptions(idValide);
+      if (this.sectionActive() === 'seances') {
+        this.chargerClientsRetires(idValide);
+      }
     } else {
       this.chargementInscriptions.set(false);
+      this.chargementHistoriqueClients.set(false);
     }
   }
 
-  protected changerClient(idClient: string): void {
-    const id = Number(idClient);
-    this.clientSelectionneId.set(Number.isInteger(id) && id > 0 ? id : null);
+  protected changerRechercheClient(recherche: string): void {
+    this.rechercheClient.set(recherche);
   }
 
   protected ajouterClient(): void {
@@ -147,19 +213,45 @@ export class Gestionnaire {
       return;
     }
 
+    this.enregistrerAjoutClient(idSeance, idClient, false);
+  }
+
+  protected reinscrireClient(client: ClientRetireGestionnaire): void {
+    const idSeance = this.seanceSelectionneeId();
+    if (idSeance === null || this.operationEnCours()) {
+      return;
+    }
+
+    this.enregistrerAjoutClient(idSeance, client.client_id, true);
+  }
+
+  private enregistrerAjoutClient(
+    idSeance: number,
+    idClient: number,
+    depuisHistorique: boolean,
+  ): void {
     this.operationEnCours.set(true);
     this.erreur.set('');
     this.messageSucces.set('');
     this.api.ajouterClient(idSeance, idClient).subscribe({
       next: (resultat) => {
         this.operationEnCours.set(false);
-        this.clientSelectionneId.set(null);
+        if (!depuisHistorique) {
+          this.rechercheClient.set('');
+        }
         this.messageSucces.set(
           resultat.seances_restantes === null
-            ? 'Client ajouté à la séance sans utiliser de crédit.'
-            : `Client ajouté. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`,
+            ? depuisHistorique
+              ? 'Client réinscrit à la séance sans utiliser de crédit.'
+              : 'Client ajouté à la séance sans utiliser de crédit.'
+            : depuisHistorique
+              ? `Client réinscrit. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`
+              : `Client ajouté. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`,
         );
         this.chargerInscriptions(idSeance);
+        if (this.sectionActive() === 'seances') {
+          this.chargerClientsRetires(idSeance);
+        }
         this.rafraichirPlacesSeance();
       },
       error: (error: HttpErrorResponse) => {
@@ -196,6 +288,9 @@ export class Gestionnaire {
             : `Client retiré. Un crédit a été restitué (solde : ${resultat.seances_restantes}).`,
         );
         this.chargerInscriptions(idSeance);
+        if (this.sectionActive() === 'seances') {
+          this.chargerClientsRetires(idSeance);
+        }
         this.rafraichirPlacesSeance();
       },
       error: (error: HttpErrorResponse) => {
@@ -231,6 +326,31 @@ export class Gestionnaire {
     });
   }
 
+  protected dateVersIso(dateLocale: string): string {
+    return dateLocaleVersIso(dateLocale) ?? '';
+  }
+
+  protected changerDateDepuisCalendrier(
+    champ: 'date_debut' | 'date_fin',
+    dateIso: string,
+  ): void {
+    if (dateIso) {
+      this.formulairePeriodeFermeture.controls[champ].setValue(
+        this.formaterDatePeriode(dateIso),
+      );
+    }
+  }
+
+  protected ouvrirCalendrier(calendrier: HTMLInputElement): void {
+    if (typeof calendrier.showPicker === 'function') {
+      calendrier.showPicker();
+      return;
+    }
+
+    calendrier.focus();
+    calendrier.click();
+  }
+
   protected enregistrerPeriodeFermeture(): void {
     const formulaire = this.formulairePeriodeFermeture;
     if (formulaire.invalid) {
@@ -240,7 +360,13 @@ export class Gestionnaire {
     }
 
     const periode = formulaire.getRawValue();
-    if (periode.date_debut > periode.date_fin || !periode.motif.trim()) {
+    const dateDebut = dateLocaleVersIso(periode.date_debut);
+    const dateFin = dateLocaleVersIso(periode.date_fin);
+    if (dateDebut === null || dateFin === null) {
+      this.erreurFermeture.set('Saisissez les dates au format JJ/MM/AAAA.');
+      return;
+    }
+    if (dateDebut > dateFin || !periode.motif.trim()) {
       this.erreurFermeture.set(
         'La date de début doit précéder la date de fin et le motif ne peut pas être vide.',
       );
@@ -251,10 +377,15 @@ export class Gestionnaire {
     this.erreurFermeture.set('');
     this.messageFermeture.set('');
     const idPeriode = this.periodeEnModification();
+    const requetePeriode = {
+      ...periode,
+      date_debut: dateDebut,
+      date_fin: dateFin,
+    };
     const requete =
       idPeriode === null
-        ? this.api.creerPeriodeFermeture(periode)
-        : this.api.modifierPeriodeFermeture(idPeriode, periode);
+        ? this.api.creerPeriodeFermeture(requetePeriode)
+        : this.api.modifierPeriodeFermeture(idPeriode, requetePeriode);
 
     requete.subscribe({
       next: (resultat) => this.fermetureEnregistree(resultat),
@@ -271,8 +402,8 @@ export class Gestionnaire {
     this.erreurFermeture.set('');
     this.messageFermeture.set('');
     this.formulairePeriodeFermeture.setValue({
-      date_debut: periode.date_debut,
-      date_fin: periode.date_fin,
+      date_debut: this.formaterDatePeriode(periode.date_debut),
+      date_fin: this.formaterDatePeriode(periode.date_fin),
       motif: periode.motif,
     });
   }
@@ -316,8 +447,16 @@ export class Gestionnaire {
   }
 
   protected formaterDatePeriode(date: string): string {
-    const [annee, mois, jour] = date.split('-');
-    return annee && mois && jour ? `${jour}/${mois}/${annee}` : date;
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    if (iso) {
+      return `${iso[3]}/${iso[2]}/${iso[1]}`;
+    }
+
+    const locale = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(date);
+    if (locale) {
+      return `${locale[1].padStart(2, '0')}/${locale[2].padStart(2, '0')}/${locale[3]}`;
+    }
+    return date;
   }
 
   protected get formulaireConnexion() {
@@ -343,8 +482,12 @@ export class Gestionnaire {
         this.seanceSelectionneeId.set(premiereSeance?.seance_id ?? null);
         if (premiereSeance) {
           this.chargerInscriptions(premiereSeance.seance_id);
+          if (this.sectionActive() === 'seances') {
+            this.chargerClientsRetires(premiereSeance.seance_id);
+          }
         } else {
           this.inscriptions.set([]);
+          this.clientsRetires.set([]);
         }
       },
       error: () => {
@@ -389,6 +532,29 @@ export class Gestionnaire {
       error: () => {
         this.chargementInscriptions.set(false);
         this.erreur.set('Impossible de charger les clients inscrits à cette séance.');
+      },
+    });
+  }
+
+  private chargerClientsRetires(idSeance: number): void {
+    this.chargementHistoriqueClients.set(true);
+    this.erreurHistoriqueClients.set('');
+    this.api.listerClientsRetires(idSeance).subscribe({
+      next: (clients) => {
+        if (this.seanceSelectionneeId() === idSeance) {
+          this.clientsRetires.set(clients);
+          this.chargementHistoriqueClients.set(false);
+        }
+      },
+      error: (error: HttpErrorResponse) => {
+        if (this.seanceSelectionneeId() === idSeance) {
+          this.chargementHistoriqueClients.set(false);
+          this.erreurHistoriqueClients.set(
+            error.status === 401
+              ? 'Votre session gestionnaire a expiré. Reconnectez-vous.'
+              : 'Impossible de charger l’historique des clients retirés.',
+          );
+        }
       },
     });
   }

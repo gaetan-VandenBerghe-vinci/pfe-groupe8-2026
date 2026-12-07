@@ -44,6 +44,14 @@ export interface InscriptionGestionnaire {
   abonnement_utilise: boolean;
 }
 
+export interface ClientRetireGestionnaire {
+  client_id: number;
+  nom: string;
+  email: string;
+  date_retrait: string;
+  abonnement_utilise: boolean;
+}
+
 export interface InscriptionCreeeGestionnaire {
   inscription_seance_id: number;
   seances_restantes: number | null;
@@ -121,6 +129,13 @@ export class GestionnaireService {
   listerInscriptions(idSeance: number): Observable<InscriptionGestionnaire[]> {
     return this.http.get<InscriptionGestionnaire[]>(
       `${this.apiGestionnaireUrl}/seances/${idSeance}/inscriptions`,
+      this.options,
+    );
+  }
+
+  listerClientsRetires(idSeance: number): Observable<ClientRetireGestionnaire[]> {
+    return this.http.get<ClientRetireGestionnaire[]>(
+      `${this.apiGestionnaireUrl}/seances/${idSeance}/inscriptions/annulees`,
       this.options,
     );
   }

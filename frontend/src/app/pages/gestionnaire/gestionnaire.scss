@@ -855,11 +855,67 @@
     }
   }
 
+  .date-picker-field {
+    position: relative;
+    display: block;
+
+    > input[type='text'] {
+      padding-right: 3rem;
+    }
+
+    .calendar-button {
+      position: absolute;
+      top: 50%;
+      right: 0.2rem;
+      z-index: 1;
+      width: 2.35rem;
+      min-height: 2.35rem;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #52747a;
+      font-size: 1.05rem;
+      transform: translateY(-50%);
+
+      &:hover:not(:disabled) {
+        background: #eaf6f3;
+        color: #0d6972;
+      }
+    }
+
+    .calendar-icon {
+      display: block;
+      width: 1.15rem;
+      height: 1.15rem;
+      margin: auto;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.7;
+    }
+
+    .native-date-picker {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 2.85rem;
+      height: 2.85rem;
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
   .places-summary,
   .manager-feedback {
     margin: 0.7rem 0;
     color: #6f8588;
     font-size: 0.75rem;
+  }
+
+  .search-help {
+    color: #71878b;
+    font-size: 0.7rem;
+    line-height: 1.4;
   }
 
   .add-client-form {
@@ -911,6 +967,18 @@
       padding: 0.7rem 0;
       border-bottom: 1px solid #edf2f0;
     }
+  }
+
+  .removed-clients {
+    padding-top: 1rem;
+    border-top: 1px solid #e6eeec;
+  }
+
+  .history-help {
+    margin: 0 0 0.6rem;
+    color: #668085;
+    font-size: 0.72rem;
+    line-height: 1.5;
   }
 
   .client-details {

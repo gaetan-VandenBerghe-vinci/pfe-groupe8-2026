@@ -41,10 +41,22 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('Trois façons de bouger');
+    expect(compiled.querySelector('.activity-menu summary')?.textContent).toContain('Activités');
+    expect(compiled.querySelector('.activity-menu')?.hasAttribute('open')).toBe(false);
     const destinations = Array.from(compiled.querySelectorAll('a.schedule-link'), (lien) =>
       lien.getAttribute('href'),
     );
     expect(destinations).toEqual(['/seances/aquabike', '/seances/aquapower', '/seances/aquagym']);
+
+    const menu = compiled.querySelector<HTMLDetailsElement>('.activity-menu')!;
+    menu.querySelector('summary')!.dispatchEvent(new MouseEvent('click'));
+    expect(menu.open).toBe(true);
+    expect(
+      Array.from(menu.querySelectorAll<HTMLAnchorElement>('.activity-submenu a'), (lien) =>
+        lien.textContent?.trim(),
+      ),
+    ).toEqual(['Aquabike', 'Aquapower', 'Aquagym']);
+    expect(compiled.querySelector('.nav a[href="/#contact"]')).toBeNull();
   });
 
   it('affiche Mes réservations uniquement lorsque le client est connecté', async () => {
@@ -133,14 +145,19 @@ describe('App', () => {
     const page = fixture.nativeElement as HTMLElement;
 
     const navigation = page.querySelectorAll<HTMLAnchorElement>('.topbar nav a');
+    expect(
+      Array.from(page.querySelectorAll<HTMLAnchorElement>('.activity-submenu a'), (lien) =>
+        lien.getAttribute('href'),
+      ),
+    ).toEqual(['/#aquabike', '/#aquapower', '/#aquagym']);
     expect(Array.from(navigation, (lien) => lien.getAttribute('href'))).toEqual([
       '/#aquabike',
       '/#aquapower',
       '/#aquagym',
       '/gestionnaire',
       '/connexion',
-      '/seances/aquabike#contact',
     ]);
+    expect(page.querySelector('.nav a[href="/seances/aquabike#contact"]')).toBeNull();
     expect(page.querySelector('footer#contact')?.textContent).toContain('info@kineline.be');
     expect(page.querySelector('h1')?.textContent).toContain('Séances Aquabike');
     expect(page.querySelector('[role="status"]')?.textContent).toContain('Chargement');
@@ -241,7 +258,7 @@ describe('App', () => {
     await fixture.whenStable();
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('Impossible de charger');
 
-    navigation[2].click();
+    page.querySelector<HTMLAnchorElement>('.activity-submenu a[href="/#aquagym"]')!.click();
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/#aquagym');
     expect(page.querySelectorAll('footer#contact')).toHaveLength(1);

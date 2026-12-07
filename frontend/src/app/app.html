@@ -5,9 +5,14 @@
   </a>
 
   <nav class="nav" aria-label="Navigation principale">
-    <a routerLink="/" fragment="aquabike">Aquabike</a>
-    <a routerLink="/" fragment="aquapower">Aquapower</a>
-    <a routerLink="/" fragment="aquagym">Aquagym</a>
+    <details class="activity-menu">
+      <summary>Activités</summary>
+      <div class="activity-submenu">
+        <a routerLink="/" fragment="aquabike">Aquabike</a>
+        <a routerLink="/" fragment="aquapower">Aquapower</a>
+        <a routerLink="/" fragment="aquagym">Aquagym</a>
+      </div>
+    </details>
     @if (auth.isAuthenticated()) {
       <a routerLink="/reservations">Mes réservations</a>
     }
@@ -18,7 +23,6 @@
     } @else {
       <a routerLink="/connexion">Se connecter</a>
     }
-    <a [routerLink]="[]" fragment="contact">Contact</a>
   </nav>
 </header>
 

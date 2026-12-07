@@ -40,6 +40,15 @@ pub struct InscriptionGestionnaire {
     pub abonnement_utilise: bool,
 }
 
+#[derive(Serialize, FromRow)]
+pub struct ClientRetireGestionnaire {
+    pub client_id: i32,
+    pub nom: String,
+    pub email: String,
+    pub date_retrait: String,
+    pub abonnement_utilise: bool,
+}
+
 #[derive(Deserialize)]
 pub struct InscriptionClientGestionnaire {
     pub client_id: i32,
