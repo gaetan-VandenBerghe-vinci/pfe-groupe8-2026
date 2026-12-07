@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
+    auth::authenticated_client_id,
     models::gestionnaire::{
         AbonnementGestionnaire, AbonnementProlongeGestionnaire, ClientGestionnaire,
         ClientRetireGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
@@ -56,16 +57,39 @@ fn jeton_cookie(headers: &HeaderMap) -> Option<String> {
         .find_map(|(nom, valeur)| (nom == COOKIE_NAME).then(|| valeur.to_owned()))
 }
 
-async fn verifier_acces_gestionnaire(
+pub(crate) async fn verifier_acces_gestionnaire(
     entetes: &HeaderMap,
     base_donnees: &PgPool,
+    jwt_secret: &str,
 ) -> Result<(), StatusCode> {
-    let jeton = jeton_cookie(entetes).ok_or(StatusCode::UNAUTHORIZED)?;
+    if let Ok(client_id) = authenticated_client_id(entetes, jwt_secret) {
+        let est_gestionnaire: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1
+                 FROM clients
+                 WHERE client_id = $1 AND role = 'gestionnaire'
+             )",
+        )
+        .bind(client_id)
+        .fetch_one(base_donnees)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if est_gestionnaire {
+            return Ok(());
+        }
+    }
+
+    let Some(jeton) = jeton_cookie(entetes) else {
+        return Err(StatusCode::UNAUTHORIZED);
+    };
     let session_valide: bool = sqlx::query_scalar(
         "SELECT EXISTS (
              SELECT 1
-             FROM sessions_gestionnaire
-             WHERE token_hash = md5($1) AND expire_le > CURRENT_TIMESTAMP
+             FROM sessions_gestionnaire AS sg
+             JOIN administrateurs AS a ON a.admin_id = sg.admin_id
+             WHERE sg.token_hash = md5($1)
+               AND sg.expire_le > CURRENT_TIMESTAMP
+               AND a.role = 'gestionnaire'
          )",
     )
     .bind(jeton)
@@ -123,7 +147,8 @@ async fn lister_seances_gestionnaire(
     State(etat_application): State<AppState>,
     entetes: HeaderMap,
 ) -> Result<Json<Vec<SeanceGestionnaire>>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     let seances = sqlx::query_as::<_, SeanceGestionnaire>(
         "SELECT s.seance_id,
@@ -160,7 +185,8 @@ async fn lister_seances_annulees_gestionnaire(
     State(etat_application): State<AppState>,
     entetes: HeaderMap,
 ) -> Result<Json<Vec<SeanceAnnuleeGestionnaire>>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     let seances = sqlx::query_as::<_, SeanceAnnuleeGestionnaire>(
         "SELECT s.seance_id,
@@ -199,7 +225,8 @@ async fn reactiver_seance_gestionnaire(
     Path(id_seance): Path<i32>,
     entetes: HeaderMap,
 ) -> Result<StatusCode, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
     let mut transaction = etat_application
         .db
         .begin()
@@ -278,7 +305,8 @@ async fn lister_clients_gestionnaire(
     State(etat_application): State<AppState>,
     entetes: HeaderMap,
 ) -> Result<Json<Vec<ClientGestionnaire>>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     let clients = sqlx::query_as::<_, ClientGestionnaire>(
         "SELECT client_id, nom, email, role
@@ -296,7 +324,8 @@ async fn lister_statistiques_gestionnaire(
     State(etat_application): State<AppState>,
     entetes: HeaderMap,
 ) -> Result<Json<StatistiquesGestionnaire>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     let (periode_debut, periode_fin): (NaiveDate, NaiveDate) =
         sqlx::query_as("SELECT CURRENT_DATE - 89, CURRENT_DATE")
@@ -422,7 +451,8 @@ async fn lister_abonnements_gestionnaire(
     State(etat_application): State<AppState>,
     entetes: HeaderMap,
 ) -> Result<Json<Vec<AbonnementGestionnaire>>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     let abonnements = sqlx::query_as::<_, AbonnementGestionnaire>(
         "SELECT source,
@@ -502,7 +532,8 @@ async fn prolonger_abonnement_gestionnaire(
     entetes: HeaderMap,
     Json(requete): Json<ProlongerAbonnementRequete>,
 ) -> Result<Json<AbonnementProlongeGestionnaire>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     if id_abonnement <= 0
         || requete.quantite <= 0
@@ -576,7 +607,8 @@ async fn lister_inscriptions_seance(
     Path(id_seance): Path<i32>,
     entetes: HeaderMap,
 ) -> Result<Json<Vec<InscriptionGestionnaire>>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     let inscriptions = sqlx::query_as::<_, InscriptionGestionnaire>(
         "SELECT i.inscription_seance_id,
@@ -603,7 +635,8 @@ async fn lister_clients_retires_seance(
     Path(id_seance): Path<i32>,
     entetes: HeaderMap,
 ) -> Result<Json<Vec<ClientRetireGestionnaire>>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     let clients = sqlx::query_as::<_, ClientRetireGestionnaire>(
         "WITH retraits AS (
@@ -653,7 +686,8 @@ async fn lister_periodes_fermeture(
     State(etat_application): State<AppState>,
     entetes: HeaderMap,
 ) -> Result<Json<Vec<PeriodeFermetureGestionnaire>>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     let periodes = sqlx::query_as::<_, PeriodeFermetureGestionnaire>(
         "SELECT periode_fermeture_id, date_debut, date_fin, motif
@@ -672,7 +706,8 @@ async fn creer_periode_fermeture(
     entetes: HeaderMap,
     Json(requete): Json<PeriodeFermetureRequete>,
 ) -> Result<(StatusCode, Json<ResultatFermetureGestionnaire>), StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
     let requete = valider_periode_fermeture(requete)?;
     let mut transaction = etat_application
         .db
@@ -703,7 +738,8 @@ async fn modifier_periode_fermeture(
     entetes: HeaderMap,
     Json(requete): Json<PeriodeFermetureRequete>,
 ) -> Result<Json<ResultatFermetureGestionnaire>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
     let requete = valider_periode_fermeture(requete)?;
     let mut transaction = etat_application
         .db
@@ -739,7 +775,8 @@ async fn supprimer_periode_fermeture(
     Path(id_periode): Path<i32>,
     entetes: HeaderMap,
 ) -> Result<StatusCode, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
 
     let resultat = sqlx::query(
         "DELETE FROM periodes_fermeture
@@ -1001,7 +1038,8 @@ async fn ajouter_client_seance(
     entetes: HeaderMap,
     Json(requete): Json<InscriptionClientGestionnaire>,
 ) -> Result<(StatusCode, Json<InscriptionCreeeGestionnaire>), StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
     let mut transaction = etat_application
         .db
         .begin()
@@ -1161,7 +1199,8 @@ async fn retirer_client_seance(
     Path(id_inscription): Path<i64>,
     entetes: HeaderMap,
 ) -> Result<Json<InscriptionRetireeGestionnaire>, StatusCode> {
-    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
     let mut transaction = etat_application
         .db
         .begin()
@@ -1339,6 +1378,7 @@ pub async fn connexion(
         "SELECT admin_id, nom, prenom, email, role
          FROM administrateurs
          WHERE lower(email) = $1
+           AND role = 'gestionnaire'
            AND mot_de_passe_hash = crypt($2, mot_de_passe_hash)",
     )
     .bind(email)
@@ -1382,13 +1422,30 @@ pub async fn connexion(
 pub async fn profil(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<ProfilGestionnaire>, StatusCode> {
+) -> Result<Response, StatusCode> {
+    if let Ok(client_id) = authenticated_client_id(&headers, &state.jwt_secret) {
+        let utilisateur = sqlx::query_as::<_, crate::models::user::User>(
+            "SELECT client_id, nom, email, role
+             FROM clients
+             WHERE client_id = $1 AND role = 'gestionnaire'",
+        )
+        .bind(client_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if let Some(utilisateur) = utilisateur {
+            return Ok(Json(utilisateur).into_response());
+        }
+    }
+
     let jeton = jeton_cookie(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
     let profil = sqlx::query_as::<_, ProfilGestionnaire>(
         "SELECT a.admin_id, a.nom, a.prenom, a.email, a.role
          FROM sessions_gestionnaire AS sg
          JOIN administrateurs AS a ON a.admin_id = sg.admin_id
-         WHERE sg.token_hash = md5($1) AND sg.expire_le > CURRENT_TIMESTAMP",
+         WHERE sg.token_hash = md5($1)
+           AND sg.expire_le > CURRENT_TIMESTAMP
+           AND a.role = 'gestionnaire'",
     )
     .bind(jeton)
     .fetch_optional(&state.db)
@@ -1396,7 +1453,7 @@ pub async fn profil(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
     .ok_or(StatusCode::UNAUTHORIZED)?;
 
-    Ok(Json(profil))
+    Ok(Json(profil).into_response())
 }
 
 pub async fn deconnexion(

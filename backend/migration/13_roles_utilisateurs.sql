@@ -19,17 +19,6 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1
         FROM pg_constraint
-        WHERE conname = 'clients_role_allowed'
-          AND conrelid = 'clients'::regclass
-    ) THEN
-        ALTER TABLE clients
-            ADD CONSTRAINT clients_role_allowed
-            CHECK (role IN ('client', 'etudiant'));
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1
-        FROM pg_constraint
         WHERE conname = 'administrateurs_role_gestionnaire'
           AND conrelid = 'administrateurs'::regclass
     ) THEN

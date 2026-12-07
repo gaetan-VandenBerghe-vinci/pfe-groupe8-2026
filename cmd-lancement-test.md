@@ -53,6 +53,7 @@ Depuis la racine du dépôt, exécute les fichiers une seule fois, dans cet ordr
 11. `11_compte_gestionnaire.sql`
 12. `12_liste_attente.sql`
 13. `13_roles_utilisateurs.sql`
+14. `14_autoriser_gestionnaires_clients.sql`
 
 La boucle suivante applique les fichiers dans l'ordre numérique grâce à leurs préfixes :
 
@@ -72,8 +73,8 @@ enregistrés dans une table de suivi et plusieurs commandes créent des objets s
 `IF NOT EXISTS`. Le renommage et la réorganisation des fichiers ne nécessitent aucune
 action sur une base qui possède déjà le schéma final. Pour une base partiellement migrée,
 vérifie son schéma avant d'appliquer un script individuel.
-Pour une base déjà migrée jusqu'à la version 12, applique uniquement
-`13_roles_utilisateurs.sql`.
+Pour une base déjà migrée jusqu'à la version 12, applique les migrations 13 puis 14.
+Pour une base déjà migrée jusqu'à la version 13, applique uniquement la migration 14.
 
 ### 3. Générer les séances à venir
 
