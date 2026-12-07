@@ -1,0 +1,44 @@
+:host {
+  display: block;
+}
+
+.payment-page {
+  max-width: 46rem;
+  margin: clamp(2rem, 8vh, 5rem) auto;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 1px solid #b7d5dd;
+  border-radius: 1rem;
+  background: #fff;
+  color: #092b38;
+  font-size: 1.1rem;
+  line-height: 1.6;
+}
+
+h1 {
+  margin-top: 0;
+  font-size: clamp(1.6rem, 5vw, 2.2rem);
+}
+
+.success {
+  color: #145a3c;
+  font-weight: 700;
+}
+
+.failure {
+  color: #7c3029;
+  font-weight: 700;
+}
+
+a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #0c5d6b;
+  font-weight: 700;
+  text-underline-offset: 0.2em;
+}
+
+a:focus-visible {
+  outline: 2px solid #0c5d6b;
+  outline-offset: 3px;
+}

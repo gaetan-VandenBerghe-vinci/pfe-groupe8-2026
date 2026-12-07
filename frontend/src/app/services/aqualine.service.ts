@@ -3,6 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   CreditsReservation,
+  ActiviteCatalogue,
+  CheckoutAbonnement,
+  EtatPaiementAbonnement,
   JourFerie,
   Reservation,
   ReservationAnnulee,
@@ -38,6 +41,25 @@ export class AqualineService {
     return this.http.get<CreditsReservation>(`${API_BASE_URL}/reservations/credits`, {
       params: { seance_id: seanceId },
     });
+  }
+
+  getCatalogueAbonnements(): Observable<ActiviteCatalogue[]> {
+    return this.http.get<ActiviteCatalogue[]>(`${API_BASE_URL}/abonnements`);
+  }
+
+  acheterAbonnement(abonnementId: number, seanceId: number): Observable<CheckoutAbonnement> {
+    return this.http.post<CheckoutAbonnement>(`${API_BASE_URL}/abonnements`, {
+      abonnement_id: abonnementId,
+      seance_id: seanceId,
+    });
+  }
+
+  obtenirEtatPaiementAbonnement(
+    paiementAbonnementId: number,
+  ): Observable<EtatPaiementAbonnement> {
+    return this.http.get<EtatPaiementAbonnement>(
+      `${API_BASE_URL}/abonnements/paiements/${paiementAbonnementId}`,
+    );
   }
 
   creerReservation(seanceId: number): Observable<ReservationCreee> {

@@ -39,6 +39,9 @@ async fn main() {
     let state = AppState {
         db: pool,
         jwt_secret,
+        mollie_api_key: std::env::var("MOLLIE_API_KEY").ok(),
+        mollie_webhook_url: std::env::var("MOLLIE_WEBHOOK_URL").ok(),
+        mollie_return_url: std::env::var("MOLLIE_RETURN_URL").ok(),
     };
 
     // build our application with a multiple route
@@ -56,6 +59,7 @@ async fn main() {
         .nest("/users", controllers::users::routes())
         .nest("/seances", controllers::seances::routes())
         .nest("/reservations", controllers::reservations::routes())
+        .nest("/abonnements", controllers::abonnements::routes())
         .layer(cors)
         .with_state(state);
 

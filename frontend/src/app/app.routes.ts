@@ -19,5 +19,11 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/reservations/reservations').then((module) => module.Reservations),
   },
+  {
+    path: 'paiement/retour',
+    title: 'Paiement | Kineline',
+    loadComponent: () =>
+      import('./pages/paiement/paiement-retour').then((module) => module.PaiementRetour),
+  },
   { path: '**', redirectTo: '' },
 ];
