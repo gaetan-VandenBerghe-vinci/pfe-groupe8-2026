@@ -89,6 +89,10 @@ describe('App', () => {
     });
     fixture.detectChanges();
 
+    expect(page.querySelector('.user-greeting')?.textContent?.trim()).toBe('Test User');
+    expect(page.querySelector('.user-greeting')?.getAttribute('aria-label')).toBe(
+      'Compte connecté : Test User',
+    );
     expect(page.querySelector('a[href="/reservations"]')?.textContent).toContain(
       'Mes réservations',
     );
