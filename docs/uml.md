@@ -90,11 +90,16 @@ erDiagram
     INSCRIPTIONS_SEANCES {
         BIGINT inscription_seance_id PK
         INTEGER seance_id FK
-        INTEGER client_id FK
+        INTEGER client_id FK "nullable for guest"
         INTEGER ligne_abonnement_id FK "nullable"
         INTEGER abonnement_id FK "nullable legacy"
-        INTEGER client_reservant_id FK
+        INTEGER client_reservant_id FK "nullable for guest"
+        TEXT nom_invite "nullable"
+        TEXT email_invite "nullable"
+        BYTEA empreinte_annulation "nullable"
         TEXT status_paiement "nullable on legacy rows"
+        INTEGER prix_unitaire_centimes "nullable"
+        BOOLEAN est_present "nullable until marked"
         TIMESTAMPTZ date_inscription
         TIMESTAMPTZ date_annulation "nullable"
     }

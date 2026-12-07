@@ -1,5 +1,6 @@
 pub mod abonnements;
 pub mod auth;
+pub mod etudiant;
 pub mod gestionnaire;
 pub mod liste_attente;
 pub mod notifications;

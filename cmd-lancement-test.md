@@ -55,6 +55,7 @@ Depuis la racine du dépôt, exécute les fichiers une seule fois, dans cet ordr
 13. `13_roles_utilisateurs.sql`
 14. `14_autoriser_gestionnaires_clients.sql`
 15. `15_type_enum_roles.sql`
+16. `16_presences_etudiants.sql`
 
 La boucle suivante applique les fichiers dans l'ordre numérique grâce à leurs préfixes :
 
@@ -74,9 +75,10 @@ enregistrés dans une table de suivi et plusieurs commandes créent des objets s
 `IF NOT EXISTS`. Le renommage et la réorganisation des fichiers ne nécessitent aucune
 action sur une base qui possède déjà le schéma final. Pour une base partiellement migrée,
 vérifie son schéma avant d'appliquer un script individuel.
-Pour une base déjà migrée jusqu'à la version 12, applique les migrations 13, 14 et 15.
-Pour une base déjà migrée jusqu'à la version 13, applique les migrations 14 et 15.
-Pour une base déjà migrée jusqu'à la version 14, applique uniquement la migration 15.
+Pour une base déjà migrée jusqu'à la version 12, applique les migrations 13 à 16.
+Pour une base déjà migrée jusqu'à la version 13, applique les migrations 14 à 16.
+Pour une base déjà migrée jusqu'à la version 14, applique les migrations 15 et 16.
+Pour une base déjà migrée jusqu'à la version 15, applique uniquement la migration 16.
 
 ### 3. Générer les séances à venir
 
@@ -128,6 +130,19 @@ docker compose -f backend/compose.yaml exec -T db \
 ```
 
 Connecte-toi avec `gestionnaire@kineline.test` et le mot de passe choisi.
+
+## Compte étudiant de test
+
+Démarre le backend et vérifie que les migrations des rôles (13 à 15) ont été appliquées.
+Depuis la racine du dépôt, lance le script; il demande le nom, l'adresse e-mail et le mot de
+passe sans afficher ce dernier :
+
+```bash
+python3 backend/scripts/create_student.py
+```
+
+Le compte est créé via `/auth/register` avec le rôle `etudiant`. Pour utiliser une autre URL
+du backend, définis `KINELINE_API_URL` avant de lancer le script.
 
 ## Statistiques et données de démonstration (facultatif)
 
