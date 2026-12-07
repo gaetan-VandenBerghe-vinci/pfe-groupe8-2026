@@ -19,6 +19,9 @@
     @if (auth.user()?.role === 'gestionnaire') {
       <a routerLink="/gestionnaire">Gestionnaire</a>
     }
+    @if (auth.user()?.role === 'etudiant') {
+      <a routerLink="/etudiant">Espace étudiant</a>
+    }
     @if (auth.user(); as utilisateur) {
       <span class="user-greeting" [attr.aria-label]="'Compte connecté : ' + utilisateur.name">
         {{ utilisateur.name }}

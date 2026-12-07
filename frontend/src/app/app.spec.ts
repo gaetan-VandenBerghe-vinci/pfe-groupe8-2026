@@ -123,6 +123,43 @@ describe('App', () => {
     );
   });
 
+  it('protège l’espace étudiant et affiche son lien uniquement au rôle étudiant', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const auth = TestBed.inject(AuthService);
+    const page = fixture.nativeElement as HTMLElement;
+
+    auth.storeSession({
+      access_token: 'jeton-client',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      user: { id: 8, name: 'Client Test', email: 'client@test.test', role: 'client' },
+    });
+    fixture.detectChanges();
+    expect(page.querySelector('nav a[href="/etudiant"]')).toBeNull();
+    await router.navigateByUrl('/etudiant');
+    await fixture.whenStable();
+    expect(router.url).toBe('/');
+
+    auth.storeSession({
+      access_token: 'jeton-etudiant',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      user: { id: 21, name: 'Étudiante Test', email: 'etudiante@test.test', role: 'etudiant' },
+    });
+    fixture.detectChanges();
+    expect(page.querySelector('nav a[href="/etudiant"]')?.textContent).toContain('Espace étudiant');
+
+    await router.navigateByUrl('/etudiant');
+    await fixture.whenStable();
+    TestBed.inject(HttpTestingController)
+      .expectOne('http://localhost:3000/seances?du=2026-03-30&au=2026-04-05')
+      .flush([]);
+    await fixture.whenStable();
+    expect(router.url).toBe('/etudiant');
+    expect(page.querySelector('h1')?.textContent).toContain('Présences aux séances');
+  });
+
   it('revient à l’accueil en cliquant sur le logo Kineline', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);

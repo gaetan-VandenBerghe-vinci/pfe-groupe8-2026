@@ -19,6 +19,19 @@ const accesGestionnaire: CanActivateFn = (_route, state) => {
   return auth.user()?.role === 'gestionnaire' ? true : router.createUrlTree(['/']);
 };
 
+const accesEtudiant: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+
+  if (!auth.isAuthenticated()) {
+    return router.createUrlTree(['/connexion'], {
+      queryParams: { returnUrl: state.url },
+    });
+  }
+
+  return auth.user()?.role === 'etudiant' ? true : router.createUrlTree(['/']);
+};
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: Home },
   {
@@ -47,6 +60,12 @@ export const routes: Routes = [
     ],
     loadComponent: () =>
       import('./pages/reservations/reservations').then((module) => module.Reservations),
+  },
+  {
+    path: 'etudiant',
+    title: 'Espace étudiant | Kineline',
+    canActivate: [accesEtudiant],
+    loadComponent: () => import('./pages/etudiant/etudiant').then((module) => module.Etudiant),
   },
   {
     path: 'gestionnaire',
