@@ -15,6 +15,7 @@ pub struct Reservation {
     pub reservation_annulee: bool,
     pub annulation_possible: bool,
     pub inscrite_le: String,
+    pub prix_unitaire_centimes: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -60,6 +61,7 @@ pub struct CreditsReservation {
     pub abonnement_valide: bool,
     pub seances_restantes: i32,
     pub code_erreur: Option<String>,
+    pub tarif_unitaire_centimes: Option<i32>,
 }
 
 #[derive(Serialize)]

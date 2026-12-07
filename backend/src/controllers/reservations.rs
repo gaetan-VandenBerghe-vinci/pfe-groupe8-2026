@@ -21,6 +21,15 @@ pub fn routes() -> Router<AppState> {
             get(services::reservations::obtenir_credits_reservation),
         )
         .route(
+            "/liste-attente",
+            get(services::liste_attente::lister_attentes_client),
+        )
+        .route(
+            "/liste-attente/{seance_id}",
+            post(services::liste_attente::rejoindre_liste_attente)
+                .delete(services::liste_attente::quitter_liste_attente),
+        )
+        .route(
             "/sans-abonnement",
             post(services::reservations::creer_reservation_sans_abonnement),
         )

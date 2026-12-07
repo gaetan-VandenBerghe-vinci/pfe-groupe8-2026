@@ -1,9 +1,10 @@
 import { HttpClient } from '@angular/common/http';
-import { computed, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { Observable } from 'rxjs';
+import { map, Observable, switchMap } from 'rxjs';
 import { AuthResponse, AuthUser, LoginRequest, RegisterRequest } from '../models/auth.model';
 import { API_BASE_URL } from './api-url';
+import { GestionnaireService } from './gestionnaire.service';
 
 const STORAGE_KEY = 'kineline.auth-session';
 
@@ -23,6 +24,7 @@ export class SessionStorageError extends Error {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
+  private readonly gestionnaire = inject(GestionnaireService);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly sessionState = signal<StoredSession | null>(this.readStoredSession());
   private expirationTimer: number | null = null;
@@ -34,14 +36,25 @@ export class AuthService {
 
   constructor() {
     this.scheduleExpiration();
+    if (this.isBrowser) {
+      window.addEventListener('storage', this.synchroniserSession);
+      inject(DestroyRef).onDestroy(() => {
+        window.removeEventListener('storage', this.synchroniserSession);
+        if (this.expirationTimer !== null) window.clearTimeout(this.expirationTimer);
+      });
+    }
   }
 
   register(request: RegisterRequest): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${API_BASE_URL}/auth/register`, request);
+    return this.http
+      .post<AuthResponse>(`${API_BASE_URL}/auth/register`, request)
+      .pipe(switchMap((response) => this.fermerSessionGestionnaire(response)));
   }
 
   login(request: LoginRequest): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${API_BASE_URL}/auth/login`, request);
+    return this.http
+      .post<AuthResponse>(`${API_BASE_URL}/auth/login`, request)
+      .pipe(switchMap((response) => this.fermerSessionGestionnaire(response)));
   }
 
   storeSession(response: AuthResponse): void {
@@ -79,6 +92,17 @@ export class AuthService {
 
     this.sessionState.set(null);
   }
+
+  private fermerSessionGestionnaire(response: AuthResponse): Observable<AuthResponse> {
+    return this.gestionnaire.deconnexion().pipe(map(() => response));
+  }
+
+  private readonly synchroniserSession = (event: StorageEvent): void => {
+    if (event.storageArea === localStorage && (event.key === STORAGE_KEY || event.key === null)) {
+      this.sessionState.set(this.readStoredSession());
+      this.scheduleExpiration();
+    }
+  };
 
   private readStoredSession(): StoredSession | null {
     if (!this.isBrowser) {

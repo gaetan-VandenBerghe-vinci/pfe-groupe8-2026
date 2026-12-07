@@ -51,6 +51,7 @@ Depuis la racine du dépôt, exécute les fichiers une seule fois, dans cet ordr
 9. `09_tarifs_reservation.sql`
 10. `10_mollie_checkout.sql`
 11. `11_compte_gestionnaire.sql`
+12. `12_liste_attente.sql`
 
 La boucle suivante applique les fichiers dans l'ordre numérique grâce à leurs préfixes :
 
@@ -176,6 +177,24 @@ nécessite aucune migration et ne doit être utilisée que sur une base locale d
    ```
 
 3. Connecte-toi, réserve une séance future, puis vérifie **Mes réservations**.
+
+### Démonstration de la liste d’attente
+
+Sur la base locale migrée, remplis une séance Aquabike à venir avec 16 clients fictifs.
+Le script réutilise une séance de démo disponible ou crée un créneau si nécessaire.
+
+```bash
+docker compose -f backend/compose.yaml exec -T db \
+  psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend/scripts/seed_liste_attente_demo.sql
+```
+
+Le script affiche la date et l’heure de la séance. Crée un autre compte client pour
+rejoindre sa liste d’attente, puis retire un des 16 inscrits depuis **Gestionnaire → Séances**.
+Le mail de confirmation est visible dans [Mailpit](http://localhost:8025).
+Pour tester l’annulation par un client inscrit, utilise par exemple l’adresse
+`demo-attente.camille.laurent@kineline.test` et le mot de passe de démo `DemoKineline2026!`.
+
+### Paiement et annulation
 
 Pour tester un achat en ligne, configure les variables Mollie indiquées plus haut,
 connecte-toi à un compte client, puis choisis une formule d'abonnement dans le parcours

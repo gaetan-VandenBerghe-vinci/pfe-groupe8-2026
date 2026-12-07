@@ -1,8 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
+import { AuthService } from '../../services/auth.service';
+import { dateLocaleVersIso } from '../calendrier-semaines';
 import {
   ClientGestionnaire,
   ClientRetireGestionnaire,
@@ -19,6 +21,7 @@ import {
   StatutAbonnementGestionnaire,
   UniteProlongationAbonnement,
 } from '../../services/gestionnaire.service';
+import { SelectionSeance } from './selection-seance';
 
 type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
 type SectionGestionnaire =
@@ -31,32 +34,14 @@ type SectionGestionnaire =
 type ModeInscriptionClient = 'credit' | 'gratuite';
 type FiltreStatutAbonnement = 'tous' | StatutAbonnementGestionnaire;
 
-function dateLocaleVersIso(dateLocale: string): string | null {
-  const correspondance = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dateLocale.trim());
-  if (!correspondance) {
-    return null;
-  }
-
-  const [, jour, mois, annee] = correspondance;
-  const date = new Date(Date.UTC(Number(annee), Number(mois) - 1, Number(jour)));
-  if (
-    date.getUTCFullYear() !== Number(annee) ||
-    date.getUTCMonth() !== Number(mois) - 1 ||
-    date.getUTCDate() !== Number(jour)
-  ) {
-    return null;
-  }
-
-  return `${annee}-${mois}-${jour}`;
-}
-
 @Component({
   selector: 'app-gestionnaire',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, SelectionSeance],
   templateUrl: './gestionnaire.html',
 })
 export class Gestionnaire {
   private readonly api = inject(GestionnaireService);
+  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly formBuilder = inject(FormBuilder);
   private readonly formulaire = this.formBuilder.nonNullable.group({
@@ -235,6 +220,11 @@ export class Gestionnaire {
 
   constructor() {
     this.verifierSession();
+    effect(() => {
+      if (this.etat() === 'tableau' && this.auth.isAuthenticated()) {
+        this.fermerTableau();
+      }
+    });
   }
 
   protected connecter(): void {
@@ -248,10 +238,8 @@ export class Gestionnaire {
     const { email, mot_de_passe } = this.formulaire.getRawValue();
     this.api.connexion(email, mot_de_passe).subscribe({
       next: (profil) => {
-        this.profil.set(profil);
-        this.etat.set('tableau');
         this.connexionEnCours.set(false);
-        this.chargerDonneesGestionnaire();
+        this.ouvrirTableau(profil);
       },
       error: (error: HttpErrorResponse) => {
         this.erreur.set(
@@ -266,11 +254,7 @@ export class Gestionnaire {
 
   protected deconnecter(): void {
     this.api.deconnexion().subscribe({
-      next: () => {
-        this.profil.set(null);
-        this.formulaire.controls.mot_de_passe.reset('');
-        this.etat.set('connexion');
-      },
+      next: () => this.fermerTableau(),
       error: () => this.erreur.set('La déconnexion n’a pas pu être confirmée.'),
     });
   }
@@ -281,10 +265,10 @@ export class Gestionnaire {
     this.verifierSession();
   }
 
-  protected changerSeance(idSeance: string): void {
-    const id = Number(idSeance);
-    const idValide = Number.isInteger(id) && id > 0 ? id : null;
-    this.seanceSelectionneeId.set(idValide);
+  protected changerSeance(idSeance: number): void {
+    if (this.operationEnCours() || this.seanceSelectionneeId() === idSeance) return;
+
+    this.seanceSelectionneeId.set(idSeance);
     this.rechercheClient.set('');
     this.modeInscription.set('credit');
     this.clientChoisiId.set(null);
@@ -295,14 +279,9 @@ export class Gestionnaire {
     this.clientsRetires.set([]);
     this.erreurHistoriqueClients.set('');
 
-    if (idValide !== null) {
-      this.chargerInscriptions(idValide);
-      if (this.sectionActive() === 'seances') {
-        this.chargerClientsRetires(idValide);
-      }
-    } else {
-      this.chargementInscriptions.set(false);
-      this.chargementHistoriqueClients.set(false);
+    this.chargerInscriptions(idSeance);
+    if (this.sectionActive() === 'seances') {
+      this.chargerClientsRetires(idSeance);
     }
   }
 
@@ -945,8 +924,10 @@ export class Gestionnaire {
         }
       },
       error: () => {
-        this.chargementInscriptions.set(false);
-        this.erreur.set('Impossible de charger les clients inscrits à cette séance.');
+        if (this.seanceSelectionneeId() === idSeance) {
+          this.chargementInscriptions.set(false);
+          this.erreur.set('Impossible de charger les clients inscrits à cette séance.');
+        }
       },
     });
   }
@@ -1069,11 +1050,7 @@ export class Gestionnaire {
 
   private verifierSession(): void {
     this.api.profil().subscribe({
-      next: (profil) => {
-        this.profil.set(profil);
-        this.etat.set('tableau');
-        this.chargerDonneesGestionnaire();
-      },
+      next: (profil) => this.ouvrirTableau(profil),
       error: (error: HttpErrorResponse) => {
         if (error.status === 401) {
           this.etat.set('connexion');
@@ -1083,5 +1060,18 @@ export class Gestionnaire {
         this.etat.set('erreur');
       },
     });
+  }
+
+  private ouvrirTableau(profil: ProfilGestionnaire): void {
+    this.auth.logout();
+    this.profil.set(profil);
+    this.etat.set('tableau');
+    this.chargerDonneesGestionnaire();
+  }
+
+  private fermerTableau(): void {
+    this.profil.set(null);
+    this.formulaire.controls.mot_de_passe.reset('');
+    this.etat.set('connexion');
   }
 }

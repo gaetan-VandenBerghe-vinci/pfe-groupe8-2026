@@ -5,12 +5,12 @@
   </a>
 
   <nav class="nav" aria-label="Navigation principale">
-    <details class="activity-menu">
+    <details #menuActivites class="activity-menu">
       <summary>Activités</summary>
       <div class="activity-submenu">
-        <a routerLink="/" fragment="aquabike">Aquabike</a>
-        <a routerLink="/" fragment="aquapower">Aquapower</a>
-        <a routerLink="/" fragment="aquagym">Aquagym</a>
+        <a routerLink="/" fragment="aquabike" (click)="fermerMenuActivites()">Aquabike</a>
+        <a routerLink="/" fragment="aquapower" (click)="fermerMenuActivites()">Aquapower</a>
+        <a routerLink="/" fragment="aquagym" (click)="fermerMenuActivites()">Aquagym</a>
       </div>
     </details>
     @if (auth.isAuthenticated()) {

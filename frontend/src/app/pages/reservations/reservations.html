@@ -3,7 +3,7 @@
 
   <h1 #titrePage tabindex="-1">Mes réservations</h1>
 
-  @if (messageAnnulation(); as message) {
+  @if (messageAction(); as message) {
     <p class="message" [attr.role]="message.erreur ? 'alert' : 'status'">{{ message.texte }}</p>
   }
 
@@ -39,6 +39,11 @@
               <p class="registration-date">
                 Inscription du {{ dateFormatee(reservation.inscrite_le.slice(0, 10)) }}
               </p>
+              @if (reservation.prix_unitaire_centimes != null) {
+                <p class="session-time">
+                  {{ prixFormate(reservation.prix_unitaire_centimes) }} à régler sur place
+                </p>
+              }
               @if (reservation.annulation_possible && !reservation.reservation_annulee) {
                 <button
                   type="button"
@@ -68,6 +73,37 @@
         </ul>
       } @else {
         <p class="message" role="status">Vous n’avez pas encore de réservation.</p>
+      }
+      @if (resultat.attentes.length) {
+        <section class="liste-attente" aria-labelledby="titre-liste-attente">
+          <h2 id="titre-liste-attente">Liste d’attente</h2>
+          <ul class="reservation-list">
+            @for (attente of resultat.attentes; track attente.seance_id) {
+              <li class="reservation">
+                <div class="reservation-heading">
+                  <h3>{{ nomActivite(attente.activite) }}</h3>
+                  <span class="status">{{ textes.enAttente }}</span>
+                </div>
+                <p class="session-time">
+                  <time [attr.datetime]="attente.date">{{ dateFormatee(attente.date) }}</time>
+                  · {{ attente.heure_debut }}–{{ attente.heure_fin }}
+                </p>
+                <button
+                  type="button"
+                  class="cancel-button"
+                  [disabled]="retraitAttenteEnCours()"
+                  [attr.aria-label]="
+                    textes.quitterAttente + ' · ' + nomActivite(attente.activite) +
+                    ' · ' + dateFormatee(attente.date) + ' · ' + attente.heure_debut
+                  "
+                  (click)="quitterAttente(attente.seance_id)"
+                >
+                  {{ textes.quitterAttente }}
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
       }
     }
   }

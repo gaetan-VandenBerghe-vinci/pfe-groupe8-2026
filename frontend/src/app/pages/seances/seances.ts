@@ -32,6 +32,7 @@ import {
 } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
+import { construireSemaine, decalagePourDate, maintenantABruxelles } from '../calendrier-semaines';
 import { obtenirTextesReservation, texteErreurReservation } from './reservation-textes';
 
 type EtatConfirmation =
@@ -44,6 +45,8 @@ type EtatConfirmation =
       erreurCatalogue?: boolean;
     }
   | { etat: 'pret'; credits: CreditsReservation }
+  | { etat: 'attente'; credits: CreditsReservation }
+  | { etat: 'attente-confirmee' }
   | { etat: 'invite'; erreur?: string }
   | { etat: 'envoi' }
   | { etat: 'succes'; emailEnvoye?: boolean }
@@ -61,42 +64,10 @@ const nomsActivites = new Map([
   ['aquapower', 'Aquapower'],
 ]);
 
-const horlogeBruxelles = new Intl.DateTimeFormat('fr-BE', {
-  timeZone: 'Europe/Brussels',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-
-const formatSemaine = new Intl.DateTimeFormat('fr-BE', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-
-const formatJour = new Intl.DateTimeFormat('fr-BE', {
-  timeZone: 'UTC',
-  weekday: 'long',
-});
-
 const formatDate = new Intl.DateTimeFormat('fr-BE', {
   dateStyle: 'long',
   timeZone: 'UTC',
 });
-
-function maintenantABruxelles() {
-  const parties = Object.fromEntries(
-    horlogeBruxelles.formatToParts(new Date()).map(({ type, value }) => [type, value]),
-  );
-  return {
-    date: `${parties['year']}-${parties['month']}-${parties['day']}`,
-    heure: `${parties['hour']}:${parties['minute']}`,
-  };
-}
 
 function grouperSeances(seances: Seance[]) {
   const maintenant = maintenantABruxelles();
@@ -161,6 +132,7 @@ export class Seances {
   protected readonly confirmation = signal<EtatConfirmation>({ etat: 'ferme' });
   protected readonly textes = obtenirTextesReservation();
   protected readonly connecte = this.auth.isAuthenticated;
+  protected readonly accordTarifUnitaire = new FormControl(false, { nonNullable: true });
   protected readonly formulaireInvite = new FormGroup({
     nom: new FormControl('', {
       nonNullable: true,
@@ -175,32 +147,9 @@ export class Seances {
   private readonly choixRetour = this.lireChoixRetour();
   private retourTraite = false;
 
-  protected readonly semaine = computed(() => {
-    // Les dates UTC servent de calendrier, après avoir déterminé le jour civil à Bruxelles.
-    const aujourdhui = maintenantABruxelles().date;
-    const lundi = new Date(aujourdhui);
-    const joursDepuisLundi = (lundi.getUTCDay() + 6) % 7;
-    lundi.setUTCDate(lundi.getUTCDate() - joursDepuisLundi + this.decalage() * 7);
-    const dimanche = new Date(lundi);
-    dimanche.setUTCDate(dimanche.getUTCDate() + 6);
-
-    return {
-      du: lundi.toISOString().slice(0, 10),
-      au: dimanche.toISOString().slice(0, 10),
-      libelle: formatSemaine.formatRange(lundi, dimanche),
-      jours: Array.from({ length: 7 }, (_, index) => {
-        const jour = new Date(lundi);
-        jour.setUTCDate(jour.getUTCDate() + index);
-        const date = jour.toISOString().slice(0, 10);
-        return {
-          date,
-          libelle: formatJour.format(jour),
-          numero: jour.getUTCDate(),
-          aujourdhui: date === aujourdhui,
-        };
-      }),
-    };
-  });
+  protected readonly semaine = computed(() =>
+    construireSemaine(maintenantABruxelles().date, this.decalage()),
+  );
 
   private readonly requete = computed(() => {
     if (!this.nomActivite()) return null;
@@ -212,6 +161,7 @@ export class Seances {
       au,
       jours: this.semaine().jours,
       actualisation: this.actualisation(),
+      connecte: this.connecte(),
     };
   });
 
@@ -220,17 +170,16 @@ export class Seances {
       switchMap((requete) => {
         if (!requete) return of({ etat: 'chargement' } as const);
 
-        const { activite, du, au, jours } = requete;
+        const { activite, du, au, jours, connecte } = requete;
         return forkJoin({
           seances: this.aqualine.getSeancesReservables(activite, du, au),
           joursFeries: this.aqualine.getJoursFeries(du, au),
           fermetures: this.aqualine.getPeriodesFermeture(du, au),
-          reservations: this.auth.isAuthenticated()
-            ? this.aqualine.obtenirMesReservations()
-            : of([]),
+          reservations: connecte ? this.aqualine.obtenirMesReservations() : of([]),
+          attentes: connecte ? this.aqualine.obtenirMesAttentes() : of([]),
         }).pipe(
           map(
-            ({ seances, joursFeries, fermetures, reservations }) =>
+            ({ seances, joursFeries, fermetures, reservations, attentes }) =>
               ({
                 etat: 'charge',
                 jours: grouperSeances(seances),
@@ -241,6 +190,7 @@ export class Seances {
                     .filter((reservation) => !reservation.reservation_annulee)
                     .map((reservation) => reservation.seance_id),
                 ),
+                seancesEnAttente: new Set(attentes.map((attente) => attente.seance_id)),
               }) as const,
           ),
           startWith({ etat: 'chargement' } as const),
@@ -253,7 +203,7 @@ export class Seances {
 
   constructor() {
     if (this.choixRetour) {
-      this.decalage.set(this.decalagePourDate(this.choixRetour.date));
+      this.decalage.set(decalagePourDate(this.choixRetour.date, maintenantABruxelles().date));
       this.actualisation.update((value) => value + 1);
     }
     afterNextRender(() => this.titrePage().nativeElement.focus({ preventScroll: true }));
@@ -272,9 +222,12 @@ export class Seances {
   }
 
   protected ouvrirConfirmation(seance: Seance): void {
-    this.seanceSelectionnee.set(seance);
     const connecte = this.connecte();
+    if (seance.places_restantes === 0 && !connecte) return;
+
+    this.seanceSelectionnee.set(seance);
     this.formulaireInvite.reset();
+    this.accordTarifUnitaire.reset();
     this.confirmation.set({ etat: connecte ? 'chargement' : 'invite' });
     if (!this.dialogue().nativeElement.open) {
       this.dialogue().nativeElement.showModal();
@@ -292,7 +245,9 @@ export class Seances {
       .pipe(takeUntil(this.fermetureDialogue), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (credits) => {
-          if (credits.abonnement_valide) {
+          if (seance.places_restantes === 0) {
+            this.confirmation.set({ etat: 'attente', credits });
+          } else if (credits.abonnement_valide) {
             this.confirmation.set({ etat: 'pret', credits });
           } else {
             this.chargerChoixAbonnement(null);
@@ -300,6 +255,31 @@ export class Seances {
         },
         error: (error: unknown) =>
           this.confirmation.set({ etat: 'erreur', code: this.codeErreur(error) }),
+      });
+  }
+
+  protected rejoindreListeAttente(): void {
+    const seance = this.seanceSelectionnee();
+    const confirmation = this.confirmation();
+    if (!seance || confirmation.etat !== 'attente') return;
+
+    const tarif = this.accordTarifUnitaire.value ? confirmation.credits.tarif_unitaire_centimes : null;
+    if (!confirmation.credits.abonnement_valide && tarif === null) return;
+
+    this.confirmation.set({ etat: 'envoi' });
+    this.aqualine
+      .rejoindreListeAttente(seance.seance_id, tarif)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.confirmation.set({ etat: 'attente-confirmee' });
+          this.actualisation.update((value) => value + 1);
+        },
+        error: (error: unknown) => {
+          const code = this.codeErreur(error);
+          this.confirmation.set({ etat: 'erreur', code });
+          this.actualisation.update((value) => value + 1);
+        },
       });
   }
 
@@ -428,6 +408,7 @@ export class Seances {
       error: (error: unknown) => {
         const code = this.codeErreur(error);
         this.confirmation.set(invite ? { etat: 'invite', erreur: code } : { etat: 'erreur', code });
+        if (code === 'seance_complete') this.actualisation.update((value) => value + 1);
       },
     });
   }
@@ -461,10 +442,14 @@ export class Seances {
   }
 
   protected prixFormate(formule: FormuleAbonnement): string {
+    return this.formaterCentimes(formule.prix_centimes);
+  }
+
+  protected formaterCentimes(centimes: number): string {
     return new Intl.NumberFormat('fr-BE', {
       style: 'currency',
       currency: 'EUR',
-    }).format(formule.prix_centimes / 100);
+    }).format(centimes / 100);
   }
 
   protected connexionRequise(): boolean {
@@ -545,14 +530,6 @@ export class Seances {
       return null;
     }
     return { seanceId, date, abonnementId };
-  }
-
-  private decalagePourDate(date: string): number {
-    const lundiChoisi = new Date(`${date}T00:00:00Z`);
-    lundiChoisi.setUTCDate(lundiChoisi.getUTCDate() - ((lundiChoisi.getUTCDay() + 6) % 7));
-    const lundiActuel = new Date(`${maintenantABruxelles().date}T00:00:00Z`);
-    lundiActuel.setUTCDate(lundiActuel.getUTCDate() - ((lundiActuel.getUTCDay() + 6) % 7));
-    return Math.max(0, Math.floor((lundiChoisi.getTime() - lundiActuel.getTime()) / 604_800_000));
   }
 
   private reprendreChoixRetour(): void {

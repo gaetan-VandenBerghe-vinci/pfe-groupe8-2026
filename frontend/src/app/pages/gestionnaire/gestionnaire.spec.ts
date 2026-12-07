@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
+import { AuthService } from '../../services/auth.service';
 import { Gestionnaire } from './gestionnaire';
 
 describe('Gestionnaire', () => {
@@ -16,6 +17,8 @@ describe('Gestionnaire', () => {
 
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
+    TestBed.inject(AuthService).logout();
+    vi.useRealTimers();
   });
 
   it('affiche la connexion quand aucune session gestionnaire n’existe', async () => {
@@ -33,6 +36,13 @@ describe('Gestionnaire', () => {
   });
 
   it('charge la vue d’ensemble après une authentification réussie', async () => {
+    const auth = TestBed.inject(AuthService);
+    auth.storeSession({
+      access_token: 'jeton-client-de-test',
+      token_type: 'Bearer',
+      expires_in: 60,
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+    });
     const fixture = TestBed.createComponent(Gestionnaire);
     const http = TestBed.inject(HttpTestingController);
     await fixture.whenStable();
@@ -60,6 +70,7 @@ describe('Gestionnaire', () => {
       prenom: 'Équipe',
       email: 'gestionnaire@kineline.test',
     });
+    expect(auth.isAuthenticated()).toBe(false);
 
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
@@ -92,6 +103,82 @@ describe('Gestionnaire', () => {
     expect(harness.routeNativeElement?.textContent).toContain(
       'Redémarrez le backend puis actualisez la page.',
     );
+  });
+
+  it('filtre le calendrier par activité et charge les inscrits de la séance choisie', async () => {
+    // Il est lundi à Bruxelles alors que l’horloge UTC est encore au dimanche.
+    vi.setSystemTime(new Date('2026-12-06T23:30:00Z'));
+    const harness = await RouterTestingHarness.create('/gestionnaire/seances');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+    const api = 'http://localhost:3000/gestionnaire';
+    const seance = {
+      seance_id: 74,
+      activite: 'Aquabike',
+      date: '09/12/2026',
+      heure_debut: '19:30',
+      heure_fin: '20:15',
+      places_max: 16,
+      places_restantes: 16,
+    };
+
+    await fixture.whenStable();
+    http.expectOne(`${api}/auth/me`).flush({
+      admin_id: 1,
+      nom: 'Gestionnaires',
+      prenom: 'Équipe',
+      email: 'gestionnaire@kineline.test',
+    });
+    http.expectOne(`${api}/clients`).flush([]);
+    http.expectOne(`${api}/fermetures`).flush([]);
+    http.expectOne(`${api}/seances/annulees`).flush([]);
+    http.expectOne(`${api}/seances`).flush([
+      seance,
+      { ...seance, seance_id: 26, activite: 'Aquagym', date: '2026-12-16' },
+      { ...seance, seance_id: 73, date: '16/12/2026', places_restantes: 0 },
+    ]);
+    http.expectOne(`${api}/seances/74/inscriptions`).flush([]);
+    http.expectOne(`${api}/seances/74/inscriptions/annulees`).flush([]);
+    await fixture.whenStable();
+
+    const page = harness.routeNativeElement!;
+    const declencheur = page.querySelector<HTMLButtonElement>('app-selection-seance [aria-haspopup="dialog"]')!;
+    const calendrier = page.querySelector<HTMLDialogElement>('.calendrier-seances')!;
+    calendrier.showModal = () => calendrier.setAttribute('open', '');
+    calendrier.close = () => {
+      calendrier.removeAttribute('open');
+      calendrier.dispatchEvent(new Event('close'));
+    };
+    declencheur.click();
+    await fixture.whenStable();
+
+    const precedente = calendrier.querySelector<HTMLButtonElement>('[aria-label="Semaine précédente"]')!;
+    const suivante = calendrier.querySelector<HTMLButtonElement>('[aria-label="Semaine suivante"]')!;
+    expect(precedente.disabled).toBe(true);
+    expect(calendrier.querySelector('time[aria-current="date"]')?.getAttribute('datetime')).toBe('2026-12-07');
+    suivante.click();
+    await fixture.whenStable();
+    expect(calendrier.querySelectorAll('.calendrier-creneau')).toHaveLength(2);
+
+    const filtre = calendrier.querySelector('select')!;
+    filtre.value = 'Aquabike';
+    filtre.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(calendrier.querySelectorAll('.calendrier-creneau')).toHaveLength(1);
+    const creneau = calendrier.querySelector<HTMLButtonElement>('.calendrier-creneau')!;
+    expect(creneau.textContent).toContain('Complet');
+    creneau.click();
+
+    http.expectOne(`${api}/seances/73/inscriptions`).flush([]);
+    http.expectOne(`${api}/seances/73/inscriptions/annulees`).flush([]);
+    await fixture.whenStable();
+    expect(calendrier.open).toBe(false);
+    expect(document.activeElement).toBe(declencheur);
+    expect(page.querySelector('.seance-courante')?.textContent).toContain('16 décembre 2026');
+
+    declencheur.click();
+    await fixture.whenStable();
+    expect(calendrier.querySelector('.calendrier-creneau[aria-current="true"]')).not.toBeNull();
   });
 
   it('ouvre la page des séances et permet de gérer les inscriptions après connexion', async () => {
@@ -145,7 +232,7 @@ describe('Gestionnaire', () => {
     expect(page.querySelector('h1')?.textContent).toContain('Les prochaines séances');
     expect(page.querySelector('.quick-card')).toBeNull();
     expect(page.textContent).not.toContain('Actions rapides');
-    expect(page.querySelector('#seance-a-gerer')?.textContent).toContain('14/07/2026');
+    expect(page.querySelector('.seance-courante')?.textContent).toContain('14 juillet 2026');
     expect(page.textContent).toContain('3 place(s) restante(s)');
     expect(page.querySelectorAll('button:disabled').length).toBeGreaterThan(0);
 
