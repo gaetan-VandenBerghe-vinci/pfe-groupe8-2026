@@ -792,6 +792,13 @@
                   </div>
                 </div>
 
+                @if (messageProlongation()) {
+                  <p class="manager-success" role="status">{{ messageProlongation() }}</p>
+                }
+                @if (erreurProlongation()) {
+                  <p class="form-error" role="alert">{{ erreurProlongation() }}</p>
+                }
+
                 @if (abonnements().length === 0) {
                   <div class="subscription-empty">
                     <strong>Aucun abonnement client pour le moment</strong>
@@ -817,6 +824,7 @@
                           <th scope="col">Crédits restants</th>
                           <th scope="col">Validité</th>
                           <th scope="col">Statut</th>
+                          <th scope="col">Action</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -848,7 +856,115 @@
                                 {{ libelleStatutAbonnement(abonnement.statut) }}
                               </span>
                             </td>
+                            <td class="subscription-actions">
+                              @if (peutProlongerAbonnement(abonnement)) {
+                                @if (abonnementEnProlongation() === cleAbonnement(abonnement)) {
+                                  <button
+                                    class="button button-quiet"
+                                    type="button"
+                                    [disabled]="prolongationEnCours() !== null"
+                                    (click)="fermerProlongation()"
+                                  >
+                                    Fermer
+                                  </button>
+                                } @else {
+                                  <button
+                                    class="button button-outline"
+                                    type="button"
+                                    [disabled]="prolongationEnCours() !== null"
+                                    [attr.aria-label]="
+                                      'Prolonger l’abonnement de ' +
+                                      abonnement.nom +
+                                      ' (' +
+                                      abonnement.activite +
+                                      ')'
+                                    "
+                                    (click)="ouvrirProlongation(abonnement)"
+                                  >
+                                    Prolonger
+                                  </button>
+                                }
+                              } @else {
+                                <span>Non prolongeable</span>
+                              }
+                            </td>
                           </tr>
+                          @if (abonnementEnProlongation() === cleAbonnement(abonnement)) {
+                            <tr class="subscription-extension-row">
+                              <td colspan="6">
+                                <form
+                                  class="subscription-extension-form"
+                                  (submit)="
+                                    $event.preventDefault();
+                                    prolongerAbonnement(
+                                      abonnement,
+                                      quantiteExtension.value,
+                                      uniteExtension.value
+                                    )
+                                  "
+                                >
+                                  <div class="manager-field">
+                                    <label
+                                      [attr.for]="
+                                        'quantite-extension-' + cleAbonnement(abonnement)
+                                      "
+                                    >
+                                      Durée à ajouter
+                                    </label>
+                                    <input
+                                      [id]="'quantite-extension-' + cleAbonnement(abonnement)"
+                                      #quantiteExtension
+                                      type="number"
+                                      min="1"
+                                      max="3650"
+                                      value="1"
+                                      required
+                                    />
+                                  </div>
+                                  <div class="manager-field">
+                                    <label
+                                      [attr.for]="'unite-extension-' + cleAbonnement(abonnement)"
+                                    >
+                                      Unité
+                                    </label>
+                                    <select
+                                      [id]="'unite-extension-' + cleAbonnement(abonnement)"
+                                      #uniteExtension
+                                    >
+                                      <option value="jours">Jours</option>
+                                      <option value="mois">Mois</option>
+                                      <option value="annees">Années</option>
+                                    </select>
+                                  </div>
+                                  <p class="subscription-extension-help">
+                                    La durée s’ajoute à la date de fin actuelle. Si elle est déjà
+                                    dépassée, la prolongation part d’aujourd’hui.
+                                  </p>
+                                  <div class="subscription-extension-actions">
+                                    <button
+                                      class="button button-primary"
+                                      type="submit"
+                                      [disabled]="prolongationEnCours() !== null"
+                                    >
+                                      {{
+                                        prolongationEnCours() === cleAbonnement(abonnement)
+                                          ? 'Prolongation…'
+                                          : 'Confirmer'
+                                      }}
+                                    </button>
+                                    <button
+                                      class="button button-quiet"
+                                      type="button"
+                                      [disabled]="prolongationEnCours() !== null"
+                                      (click)="fermerProlongation()"
+                                    >
+                                      Annuler
+                                    </button>
+                                  </div>
+                                </form>
+                              </td>
+                            </tr>
+                          }
                         }
                       </tbody>
                     </table>

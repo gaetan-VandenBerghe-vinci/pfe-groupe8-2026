@@ -11,10 +11,12 @@ import {
   InscriptionGestionnaire,
   PeriodeFermetureGestionnaire,
   ProfilGestionnaire,
+  ResultatProlongationAbonnement,
   ResultatFermetureGestionnaire,
   SeanceAnnuleeGestionnaire,
   SeanceGestionnaire,
   StatutAbonnementGestionnaire,
+  UniteProlongationAbonnement,
 } from '../../services/gestionnaire.service';
 
 type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
@@ -82,6 +84,10 @@ export class Gestionnaire {
   protected readonly suggestionsAbonnementsOuvertes = signal(false);
   protected readonly filtreStatutAbonnement = signal<FiltreStatutAbonnement>('tous');
   protected readonly filtreActiviteAbonnement = signal('toutes');
+  protected readonly abonnementEnProlongation = signal<string | null>(null);
+  protected readonly prolongationEnCours = signal<string | null>(null);
+  protected readonly erreurProlongation = signal('');
+  protected readonly messageProlongation = signal('');
   protected readonly inscriptions = signal<InscriptionGestionnaire[]>([]);
   protected readonly clientsRetires = signal<ClientRetireGestionnaire[]>([]);
   protected readonly seanceSelectionneeId = signal<number | null>(null);
@@ -662,6 +668,82 @@ export class Gestionnaire {
     }
   }
 
+  protected cleAbonnement(abonnement: AbonnementGestionnaire): string {
+    return `${abonnement.source}-${abonnement.abonnement_id}`;
+  }
+
+  protected peutProlongerAbonnement(abonnement: AbonnementGestionnaire): boolean {
+    return (
+      abonnement.seances_restantes > 0 &&
+      ['actif', 'a_venir', 'expire'].includes(abonnement.statut)
+    );
+  }
+
+  protected limiteProlongation(unite: string): number {
+    switch (unite) {
+      case 'jours':
+        return 3650;
+      case 'mois':
+        return 120;
+      case 'annees':
+        return 10;
+      default:
+        return 0;
+    }
+  }
+
+  protected ouvrirProlongation(abonnement: AbonnementGestionnaire): void {
+    this.abonnementEnProlongation.set(this.cleAbonnement(abonnement));
+    this.erreurProlongation.set('');
+    this.messageProlongation.set('');
+  }
+
+  protected fermerProlongation(): void {
+    this.abonnementEnProlongation.set(null);
+    this.erreurProlongation.set('');
+  }
+
+  protected prolongerAbonnement(
+    abonnement: AbonnementGestionnaire,
+    quantiteSaisie: string,
+    uniteSaisie: string,
+  ): void {
+    const quantite = Number(quantiteSaisie);
+    const limite = this.limiteProlongation(uniteSaisie);
+    if (!Number.isSafeInteger(quantite) || quantite < 1 || quantite > limite) {
+      this.erreurProlongation.set(
+        'Saisissez une durée entière valide : 1 à 3650 jours, 1 à 120 mois ou 1 à 10 ans.',
+      );
+      return;
+    }
+
+    let unite: UniteProlongationAbonnement;
+    switch (uniteSaisie) {
+      case 'jours':
+      case 'mois':
+      case 'annees':
+        unite = uniteSaisie;
+        break;
+      default:
+        this.erreurProlongation.set('Choisissez une unité de durée valide.');
+        return;
+    }
+
+    const cle = this.cleAbonnement(abonnement);
+    this.prolongationEnCours.set(cle);
+    this.erreurProlongation.set('');
+    this.messageProlongation.set('');
+    this.api
+      .prolongerAbonnement(abonnement.source, abonnement.abonnement_id, quantite, unite)
+      .subscribe({
+        next: (resultat) => this.prolongationEnregistree(abonnement, cle, resultat),
+        error: (error: HttpErrorResponse) => {
+          this.prolongationEnCours.set(null);
+          this.erreurProlongation.set(this.messageErreurProlongation(error));
+        },
+      });
+  }
+
   private chargerDonneesGestionnaire(): void {
     this.chargementGestionnaire.set(true);
     this.erreur.set('');
@@ -744,6 +826,54 @@ export class Gestionnaire {
         );
       },
     });
+  }
+
+  private prolongationEnregistree(
+    abonnement: AbonnementGestionnaire,
+    cle: string,
+    resultat: ResultatProlongationAbonnement,
+  ): void {
+    this.abonnements.update((abonnements) =>
+      abonnements
+        .map((item) =>
+          this.cleAbonnement(item) === cle
+            ? {
+                ...item,
+                date_fin: resultat.date_fin,
+                statut: resultat.statut,
+                jours_restants: resultat.jours_restants,
+              }
+            : item,
+        )
+        .sort(
+          (a, b) =>
+            a.date_fin.localeCompare(b.date_fin) ||
+            a.nom.localeCompare(b.nom, 'fr') ||
+            a.source.localeCompare(b.source),
+        ),
+    );
+    this.prolongationEnCours.set(null);
+    this.abonnementEnProlongation.set(null);
+    this.messageProlongation.set(
+      `${abonnement.nom} · ${abonnement.activite} : abonnement prolongé jusqu’au ` +
+        `${this.formaterDatePeriode(resultat.date_fin)}.`,
+    );
+  }
+
+  private messageErreurProlongation(error: HttpErrorResponse): string {
+    if (error.status === 401) {
+      return 'Votre session gestionnaire a expiré. Reconnectez-vous.';
+    }
+    if (error.status === 400) {
+      return 'La durée saisie est invalide ou dépasse la limite autorisée.';
+    }
+    if (error.status === 404) {
+      return 'Cet abonnement n’existe plus. Actualisez la page.';
+    }
+    if (error.status === 409) {
+      return 'Cet abonnement ne peut pas être prolongé : vérifiez qu’il reste des crédits et qu’il n’est ni suspendu ni annulé.';
+    }
+    return 'La prolongation de l’abonnement a échoué. Réessayez.';
   }
 
   private chargerInscriptions(idSeance: number): void {

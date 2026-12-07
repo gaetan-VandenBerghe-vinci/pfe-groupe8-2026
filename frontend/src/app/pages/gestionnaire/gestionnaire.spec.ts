@@ -541,6 +541,46 @@ describe('Gestionnaire', () => {
     await fixture.whenStable();
     expect(page.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(page.textContent).toContain('Camille Legrand');
+
+    statut.value = 'tous';
+    statut.dispatchEvent(new Event('change', { bubbles: true }));
+    activite.value = 'toutes';
+    activite.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+
+    const ligneCamille = Array.from(page.querySelectorAll('tbody tr')).find((ligne) =>
+      ligne.textContent?.includes('Camille Dupont'),
+    )!;
+    ligneCamille.querySelector<HTMLButtonElement>('.subscription-actions button')!.click();
+    await fixture.whenStable();
+
+    const formulaireProlongation =
+      page.querySelector<HTMLFormElement>('.subscription-extension-form')!;
+    const quantite = formulaireProlongation.querySelector<HTMLInputElement>('input[type="number"]')!;
+    const unite = formulaireProlongation.querySelector<HTMLSelectElement>('select')!;
+    quantite.value = '2';
+    quantite.dispatchEvent(new Event('input', { bubbles: true }));
+    unite.value = 'mois';
+    unite.dispatchEvent(new Event('change', { bubbles: true }));
+    formulaireProlongation.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true }),
+    );
+    await fixture.whenStable();
+
+    const prolongation = http.expectOne({
+      method: 'PUT',
+      url: 'http://localhost:3000/gestionnaire/abonnements/catalogue/1/prolonger',
+    });
+    expect(prolongation.request.body).toEqual({ quantite: 2, unite: 'mois' });
+    expect(prolongation.request.withCredentials).toBe(true);
+    prolongation.flush({
+      date_fin: '2027-02-12',
+      statut: 'actif',
+      jours_restants: 67,
+    });
+    await fixture.whenStable();
+    expect(page.textContent).toContain('abonnement prolongé jusqu’au 12/02/2027');
+    expect(page.textContent).toContain('au 12/02/2027');
   });
 
   it('navigue vers chaque page dédiée depuis la navigation latérale', async () => {

@@ -34,6 +34,14 @@ export interface AbonnementGestionnaire {
   jours_restants: number;
 }
 
+export type UniteProlongationAbonnement = 'jours' | 'mois' | 'annees';
+
+export interface ResultatProlongationAbonnement {
+  date_fin: string;
+  statut: StatutAbonnementGestionnaire;
+  jours_restants: number;
+}
+
 export interface SeanceGestionnaire {
   seance_id: number;
   activite: string;
@@ -153,6 +161,19 @@ export class GestionnaireService {
   listerAbonnements(): Observable<AbonnementGestionnaire[]> {
     return this.http.get<AbonnementGestionnaire[]>(
       `${this.apiGestionnaireUrl}/abonnements`,
+      this.options,
+    );
+  }
+
+  prolongerAbonnement(
+    source: AbonnementGestionnaire['source'],
+    idAbonnement: number,
+    quantite: number,
+    unite: UniteProlongationAbonnement,
+  ): Observable<ResultatProlongationAbonnement> {
+    return this.http.put<ResultatProlongationAbonnement>(
+      `${this.apiGestionnaireUrl}/abonnements/${source}/${idAbonnement}/prolonger`,
+      { quantite, unite },
       this.options,
     );
   }

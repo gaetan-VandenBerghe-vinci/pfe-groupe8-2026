@@ -1335,7 +1335,7 @@
 
     table {
       width: 100%;
-      min-width: 720px;
+      min-width: 900px;
       border-collapse: collapse;
       text-align: left;
     }
@@ -1375,6 +1375,45 @@
     tbody tr:last-child td {
       border-bottom: 0;
     }
+  }
+
+  .subscription-actions {
+    white-space: nowrap;
+
+    .button {
+      min-height: 2.35rem;
+      padding: 0.45rem 0.7rem;
+    }
+
+    > span {
+      color: #71878b;
+      font-size: 0.68rem;
+    }
+  }
+
+  .subscription-extension-row td {
+    background: #f7fbfa;
+  }
+
+  .subscription-extension-form {
+    display: grid;
+    grid-template-columns: minmax(8rem, 0.7fr) minmax(8rem, 0.8fr) minmax(14rem, 1fr);
+    gap: 0.75rem;
+    align-items: end;
+  }
+
+  .subscription-extension-help {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: #60797d;
+    font-size: 0.7rem;
+    line-height: 1.45;
+  }
+
+  .subscription-extension-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
   }
 
   .subscription-status {

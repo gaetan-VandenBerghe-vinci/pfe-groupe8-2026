@@ -16,10 +16,11 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
     models::gestionnaire::{
-        AbonnementGestionnaire, ClientGestionnaire, ClientRetireGestionnaire,
-        InscriptionClientGestionnaire, InscriptionCreeeGestionnaire, InscriptionGestionnaire,
-        InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire, PeriodeFermetureRequete,
-        ResultatFermetureGestionnaire, SeanceAnnuleeGestionnaire, SeanceGestionnaire,
+        AbonnementGestionnaire, AbonnementProlongeGestionnaire, ClientGestionnaire,
+        ClientRetireGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
+        InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
+        PeriodeFermetureRequete, ProlongerAbonnementRequete, ResultatFermetureGestionnaire,
+        SeanceAnnuleeGestionnaire, SeanceGestionnaire,
     },
     services::notifications::ServiceNotifications,
     state::AppState,
@@ -87,6 +88,10 @@ pub fn routes_gestionnaire() -> Router<AppState> {
             put(reactiver_seance_gestionnaire),
         )
         .route("/abonnements", get(lister_abonnements_gestionnaire))
+        .route(
+            "/abonnements/{source}/{abonnement_id}/prolonger",
+            put(prolonger_abonnement_gestionnaire),
+        )
         .route("/clients", get(lister_clients_gestionnaire))
         .route(
             "/seances/{seance_id}/inscriptions",
@@ -359,6 +364,81 @@ async fn lister_abonnements_gestionnaire(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(abonnements))
+}
+
+async fn prolonger_abonnement_gestionnaire(
+    State(etat_application): State<AppState>,
+    Path((source, id_abonnement)): Path<(String, i64)>,
+    entetes: HeaderMap,
+    Json(requete): Json<ProlongerAbonnementRequete>,
+) -> Result<Json<AbonnementProlongeGestionnaire>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    if id_abonnement <= 0
+        || requete.quantite <= 0
+        || requete.quantite > requete.unite.limite_quantite()
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let unite = requete.unite.valeur_sql();
+    let resultat = match source.as_str() {
+        "catalogue" => sqlx::query_as::<_, AbonnementProlongeGestionnaire>(
+            "UPDATE abonnement_clients
+                 SET date_fin = CASE $3
+                         WHEN 'jours' THEN GREATEST(date_fin, CURRENT_DATE) + $2
+                         WHEN 'mois' THEN (
+                             GREATEST(date_fin, CURRENT_DATE) + make_interval(months => $2)
+                         )::date
+                         WHEN 'annees' THEN (
+                             GREATEST(date_fin, CURRENT_DATE) + make_interval(years => $2)
+                         )::date
+                     END,
+                     statut = 'ACTIF'
+                 WHERE ligne_abonnement_id = $1
+                   AND nb_seance_restante > 0
+                   AND statut = 'ACTIF'
+                 RETURNING date_fin,
+                           CASE WHEN date_debut > CURRENT_DATE
+                                THEN 'a_venir' ELSE 'actif' END AS statut,
+                           (date_fin - CURRENT_DATE)::integer AS jours_restants",
+        )
+        .bind(id_abonnement)
+        .bind(requete.quantite)
+        .bind(unite)
+        .fetch_optional(&etat_application.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        "legacy" => sqlx::query_as::<_, AbonnementProlongeGestionnaire>(
+            "UPDATE abonnements_legacy
+                 SET date_fin = CASE $3
+                         WHEN 'jours' THEN GREATEST(date_fin, CURRENT_DATE) + $2
+                         WHEN 'mois' THEN (
+                             GREATEST(date_fin, CURRENT_DATE) + make_interval(months => $2)
+                         )::date
+                         WHEN 'annees' THEN (
+                             GREATEST(date_fin, CURRENT_DATE) + make_interval(years => $2)
+                         )::date
+                     END,
+                     etat = 'actif'
+                 WHERE abonnement_id = $1
+                   AND seances_restantes > 0
+                   AND etat IN ('actif', 'expire')
+                 RETURNING date_fin,
+                           CASE WHEN date_debut > CURRENT_DATE
+                                THEN 'a_venir' ELSE 'actif' END AS statut,
+                           (date_fin - CURRENT_DATE)::integer AS jours_restants",
+        )
+        .bind(id_abonnement)
+        .bind(requete.quantite)
+        .bind(unite)
+        .fetch_optional(&etat_application.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+
+    resultat.map(Json).ok_or(StatusCode::CONFLICT)
 }
 
 async fn lister_inscriptions_seance(

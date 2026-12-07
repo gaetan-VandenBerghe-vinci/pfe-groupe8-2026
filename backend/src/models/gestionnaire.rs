@@ -18,6 +18,45 @@ pub struct AbonnementGestionnaire {
     pub jours_restants: i32,
 }
 
+#[derive(Deserialize)]
+pub struct ProlongerAbonnementRequete {
+    pub quantite: i32,
+    pub unite: UniteProlongationAbonnement,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UniteProlongationAbonnement {
+    Jours,
+    Mois,
+    Annees,
+}
+
+impl UniteProlongationAbonnement {
+    pub fn limite_quantite(&self) -> i32 {
+        match self {
+            Self::Jours => 3650,
+            Self::Mois => 120,
+            Self::Annees => 10,
+        }
+    }
+
+    pub fn valeur_sql(&self) -> &'static str {
+        match self {
+            Self::Jours => "jours",
+            Self::Mois => "mois",
+            Self::Annees => "annees",
+        }
+    }
+}
+
+#[derive(Serialize, FromRow)]
+pub struct AbonnementProlongeGestionnaire {
+    pub date_fin: NaiveDate,
+    pub statut: String,
+    pub jours_restants: i32,
+}
+
 #[derive(Serialize, FromRow)]
 pub struct SeanceGestionnaire {
     pub seance_id: i32,
