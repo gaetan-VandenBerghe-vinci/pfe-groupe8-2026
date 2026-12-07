@@ -112,6 +112,31 @@ export interface ResultatFermetureGestionnaire {
   credits_restitues: number;
 }
 
+export interface StatistiquesActiviteGestionnaire {
+  activite: string;
+  seances_planifiees: number;
+  seances_annulees: number;
+  reservations: number;
+  places_totales: number;
+  taux_remplissage: number;
+}
+
+export interface StatistiquesGestionnaire {
+  periode_debut: string;
+  periode_fin: string;
+  seances_totales: number;
+  seances_annulees: number;
+  taux_annulation: number;
+  reservations: number;
+  places_totales: number;
+  taux_remplissage: number;
+  clients_total: number;
+  clients_actifs: number;
+  clients_inactifs: number;
+  taux_inactivite: number;
+  activites: StatistiquesActiviteGestionnaire[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class GestionnaireService {
   private readonly http = inject(HttpClient);
@@ -161,6 +186,13 @@ export class GestionnaireService {
   listerAbonnements(): Observable<AbonnementGestionnaire[]> {
     return this.http.get<AbonnementGestionnaire[]>(
       `${this.apiGestionnaireUrl}/abonnements`,
+      this.options,
+    );
+  }
+
+  listerStatistiques(): Observable<StatistiquesGestionnaire> {
+    return this.http.get<StatistiquesGestionnaire>(
+      `${this.apiGestionnaireUrl}/statistiques`,
       this.options,
     );
   }

@@ -139,6 +139,13 @@
             <span aria-hidden="true">◷</span> Abonnements
           </a>
           <a
+            routerLink="/gestionnaire/statistiques"
+            [class.active]="sectionActive() === 'statistiques'"
+            [attr.aria-current]="sectionActive() === 'statistiques' ? 'location' : null"
+          >
+            <span aria-hidden="true">▤</span> Statistiques
+          </a>
+          <a
             routerLink="/gestionnaire/clients"
             [class.active]="sectionActive() === 'clients'"
             [attr.aria-current]="sectionActive() === 'clients' ? 'location' : null"
@@ -977,6 +984,120 @@
                               </td>
                             </tr>
                           }
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              }
+            </section>
+          }
+
+          @if (sectionActive() === 'statistiques') {
+            <section class="content-card analytics-card" aria-labelledby="titre-statistiques">
+              <div class="card-heading">
+                <div>
+                  <span class="eyebrow">ACTIVITÉ DU CENTRE</span>
+                  <h1 id="titre-statistiques">Statistiques des séances</h1>
+                </div>
+                <span class="coming-badge">90 derniers jours</span>
+              </div>
+
+              @if (chargementStatistiques()) {
+                <p class="manager-feedback" role="status">Chargement des statistiques…</p>
+              } @else if (erreurStatistiques()) {
+                <p class="form-error" role="alert">{{ erreurStatistiques() }}</p>
+                <button
+                  class="button button-outline"
+                  type="button"
+                  (click)="reessayerStatistiques()"
+                >
+                  Réessayer
+                </button>
+              } @else if (statistiques(); as donnees) {
+                <p class="analytics-period">
+                  Période du {{ formaterDateStatistiques(donnees.periode_debut) }} au
+                  {{ formaterDateStatistiques(donnees.periode_fin) }}.
+                </p>
+
+                <div class="analytics-summary" aria-label="Indicateurs des 90 derniers jours">
+                  <article>
+                    <span>Séances annulées</span>
+                    <strong>{{ donnees.seances_annulees }}</strong>
+                    <small>
+                      {{ formaterPourcentage(donnees.taux_annulation) }} de
+                      {{ donnees.seances_totales }} séances
+                    </small>
+                  </article>
+                  <article>
+                    <span>Taux de remplissage</span>
+                    <strong>{{ formaterPourcentage(donnees.taux_remplissage) }}</strong>
+                    <small>
+                      {{ donnees.reservations }} réservations pour {{ donnees.places_totales }}
+                      places prévues
+                    </small>
+                  </article>
+                  <article>
+                    <span>Comptes sans réservation récente</span>
+                    <strong>{{ donnees.clients_inactifs }}</strong>
+                    <small>
+                      {{ formaterPourcentage(donnees.taux_inactivite) }} de
+                      {{ donnees.clients_total }} comptes clients
+                    </small>
+                  </article>
+                </div>
+
+                <p class="analytics-note">
+                  Le remplissage mesure les réservations, pas les présences. L’inactivité est
+                  calculée à partir des réservations non annulées; les connexions ne sont pas
+                  suivies.
+                </p>
+
+                @if (donnees.activites.length === 0) {
+                  <div class="analytics-empty">
+                    <strong>Aucune séance sur cette période</strong>
+                    <p>Les indicateurs apparaîtront dès que des séances seront enregistrées.</p>
+                  </div>
+                } @else {
+                  <div class="analytics-table-wrap">
+                    <table>
+                      <caption>
+                        Indicateurs par activité sur les 90 derniers jours
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Activité</th>
+                          <th scope="col">Séances planifiées</th>
+                          <th scope="col">Annulées</th>
+                          <th scope="col">Réservations</th>
+                          <th scope="col">Capacité cumulée</th>
+                          <th scope="col">Remplissage</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (activite of donnees.activites; track activite.activite) {
+                          <tr>
+                            <th scope="row">{{ activite.activite }}</th>
+                            <td>{{ activite.seances_planifiees }}</td>
+                            <td>{{ activite.seances_annulees }}</td>
+                            <td>{{ activite.reservations }}</td>
+                            <td>{{ activite.places_totales }}</td>
+                            <td>
+                              <div class="analytics-fill">
+                                <span>{{ formaterPourcentage(activite.taux_remplissage) }}</span>
+                                <progress
+                                  max="100"
+                                  [value]="activite.taux_remplissage"
+                                  [attr.aria-label]="
+                                    activite.activite +
+                                    ' : ' +
+                                    formaterPourcentage(activite.taux_remplissage) +
+                                    ' de remplissage'
+                                  "
+                                ></progress>
+                              </div>
+                            </td>
+                          </tr>
                         }
                       </tbody>
                     </table>

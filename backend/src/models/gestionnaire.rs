@@ -143,3 +143,39 @@ pub struct ResultatFermetureGestionnaire {
     pub inscriptions_annulees: usize,
     pub credits_restitues: usize,
 }
+
+#[derive(FromRow)]
+pub struct StatistiquesActiviteBrutes {
+    pub activite: String,
+    pub seances_planifiees: i64,
+    pub seances_annulees: i64,
+    pub reservations: i64,
+    pub places_totales: i64,
+}
+
+#[derive(Serialize)]
+pub struct StatistiquesActiviteGestionnaire {
+    pub activite: String,
+    pub seances_planifiees: i64,
+    pub seances_annulees: i64,
+    pub reservations: i64,
+    pub places_totales: i64,
+    pub taux_remplissage: f64,
+}
+
+#[derive(Serialize)]
+pub struct StatistiquesGestionnaire {
+    pub periode_debut: NaiveDate,
+    pub periode_fin: NaiveDate,
+    pub seances_totales: i64,
+    pub seances_annulees: i64,
+    pub taux_annulation: f64,
+    pub reservations: i64,
+    pub places_totales: i64,
+    pub taux_remplissage: f64,
+    pub clients_total: i64,
+    pub clients_actifs: i64,
+    pub clients_inactifs: i64,
+    pub taux_inactivite: f64,
+    pub activites: Vec<StatistiquesActiviteGestionnaire>,
+}

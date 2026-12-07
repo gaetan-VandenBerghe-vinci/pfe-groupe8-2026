@@ -122,6 +122,48 @@ docker compose -f backend/compose.yaml exec -T db \
 
 Connecte-toi avec `gestionnaire@kineline.test` et le mot de passe choisi.
 
+## Statistiques et données de démonstration (facultatif)
+
+La page **Statistiques** est accessible dans l’espace gestionnaire. Elle présente les
+annulations de séances, le taux de remplissage par activité et les comptes sans réservation
+récente, sur les 90 derniers jours. L’application ne stocke pas la date de dernière connexion :
+« inactif » signifie donc qu’un compte n’a aucune réservation non annulée pour une séance non
+annulée sur cette période.
+
+Pour peupler ces indicateurs sur une base locale, crée trois comptes clients de test pendant que
+le backend fonctionne. Le mot de passe est réservé aux tests locaux :
+
+```bash
+curl -sS -o /dev/null -w 'Compte actif 1 : HTTP %{http_code}\n' \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Demo statistiques actif 1","email":"stats-actif-1@kineline.test","password":"DemoStats2026!"}' \
+  http://localhost:3000/auth/register
+
+curl -sS -o /dev/null -w 'Compte actif 2 : HTTP %{http_code}\n' \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Demo statistiques actif 2","email":"stats-actif-2@kineline.test","password":"DemoStats2026!"}' \
+  http://localhost:3000/auth/register
+
+curl -sS -o /dev/null -w 'Compte inactif : HTTP %{http_code}\n' \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Demo statistiques inactif","email":"stats-inactif@kineline.test","password":"DemoStats2026!"}' \
+  http://localhost:3000/auth/register
+```
+
+Une création réussie renvoie `HTTP 201`. Si un compte existe déjà (`HTTP 409`), conserve-le ou
+utilise une base locale de test neuve. Depuis la racine du dépôt, exécute ensuite la fixture :
+
+```bash
+docker compose -f backend/compose.yaml exec -T db \
+  psql -v ON_ERROR_STOP=1 -U user -d simple_api \
+  < backend/scripts/seed_statistiques_demo.sql
+```
+
+La fixture ajoute des séances passées sur les 90 derniers jours (hors jours fériés et périodes
+de fermeture), des annulations et des réservations pour les deux comptes actifs. Elle est
+facultative, relançable et ne modifie que les séances qu’elle a elle-même créées. Elle ne
+nécessite aucune migration et ne doit être utilisée que sur une base locale de test.
+
 ## Tester les réservations et abonnements
 
 1. Crée un compte client depuis l'application.
