@@ -3,30 +3,74 @@ use std::{env, time::Duration};
 use lettre::{
     Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     message::{Mailbox, header::ContentType},
+    transport::smtp::authentication::Credentials,
 };
 
 #[derive(Clone)]
 pub struct ServiceNotifications {
     transport: AsyncSmtpTransport<Tokio1Executor>,
+    expediteur: Mailbox,
     gestionnaire: Mailbox,
     url_frontend: String,
 }
 
 impl ServiceNotifications {
-    pub fn depuis_configuration() -> Self {
-        let gestionnaire = env::var("NOTIFICATION_GESTIONNAIRE_EMAIL")
-            .unwrap_or_else(|_| "gestionnaire@kineline.test".to_owned())
-            .parse()
-            .expect("NOTIFICATION_GESTIONNAIRE_EMAIL doit être une adresse e-mail valide");
+    pub fn depuis_configuration() -> Result<Self, String> {
+        let smtp_host = env::var_os("SMTP_HOST");
+        let (transport, expediteur, gestionnaire) = if smtp_host.is_some() {
+            let hote = variable_obligatoire("SMTP_HOST")?;
+            let port = env::var("SMTP_PORT")
+                .unwrap_or_else(|_| "587".to_owned())
+                .parse::<u16>()
+                .ok()
+                .filter(|port| *port > 0)
+                .ok_or("SMTP_PORT doit être un port valide.")?;
+            let identifiant = variable_obligatoire("SMTP_USERNAME")?;
+            let cle = variable_obligatoire("SMTP_PASSWORD")?;
+            let expediteur = lire_mailbox("SMTP_FROM", &variable_obligatoire("SMTP_FROM")?)?;
+            let gestionnaire = lire_mailbox(
+                "NOTIFICATION_GESTIONNAIRE_EMAIL",
+                &variable_obligatoire("NOTIFICATION_GESTIONNAIRE_EMAIL")?,
+            )?;
+            let constructeur = if port == 465 {
+                AsyncSmtpTransport::<Tokio1Executor>::relay(&hote)
+            } else {
+                AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&hote)
+            }
+            .map_err(|_| "Impossible de configurer TLS pour SMTP_HOST.")?;
 
-        Self {
-            transport: AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
-                .port(1025)
-                .build(),
+            println!("Notifications : mode SMTP avec TLS (port {port})");
+            (
+                constructeur
+                    .port(port)
+                    .credentials(Credentials::new(identifiant, cle))
+                    .build(),
+                expediteur,
+                gestionnaire,
+            )
+        } else {
+            let gestionnaire = env::var("NOTIFICATION_GESTIONNAIRE_EMAIL")
+                .unwrap_or_else(|_| "gestionnaire@kineline.test".to_owned());
+            println!("Notifications : Mailpit sur 127.0.0.1:1025");
+            (
+                AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
+                    .port(1025)
+                    .build(),
+                lire_mailbox(
+                    "Expéditeur de démonstration",
+                    "Kineline <notifications@kineline.test>",
+                )?,
+                lire_mailbox("NOTIFICATION_GESTIONNAIRE_EMAIL", &gestionnaire)?,
+            )
+        };
+
+        Ok(Self {
+            transport,
+            expediteur,
             gestionnaire,
             url_frontend: env::var("FRONTEND_BASE_URL")
                 .unwrap_or_else(|_| "http://localhost:4200".to_owned()),
-        }
+        })
     }
 
     pub async fn notifier_annulation_reservation(
@@ -60,6 +104,22 @@ impl ServiceNotifications {
             .await
     }
 
+    pub async fn notifier_annulation_seance(
+        &self,
+        email: &str,
+        activite: &str,
+        date: &str,
+        heure: &str,
+        motif: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let adresse: Address = email.trim().parse()?;
+        let corps = format!(
+            "Bonjour,\n\nVotre séance de {activite} prévue le {date} à {heure} est annulée.\n\nMotif de l’annulation\n{motif}\n\nKineline"
+        );
+        self.envoyer(&adresse.into(), "Annulation de votre séance", corps)
+            .await
+    }
+
     async fn envoyer(
         &self,
         destinataire: &Mailbox,
@@ -67,13 +127,26 @@ impl ServiceNotifications {
         corps: String,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let message = Message::builder()
-            .from("Kineline <notifications@kineline.test>".parse()?)
+            .from(self.expediteur.clone())
             .to(destinataire.clone())
             .subject(sujet)
             .header(ContentType::TEXT_PLAIN)
             .body(corps)?;
 
-        tokio::time::timeout(Duration::from_secs(5), self.transport.send(message)).await??;
+        tokio::time::timeout(Duration::from_secs(15), self.transport.send(message)).await??;
         Ok(())
     }
+}
+
+fn variable_obligatoire(nom: &str) -> Result<String, String> {
+    env::var(nom)
+        .ok()
+        .filter(|valeur| !valeur.trim().is_empty())
+        .ok_or_else(|| format!("{nom} doit être défini en mode SMTP."))
+}
+
+fn lire_mailbox(nom: &str, valeur: &str) -> Result<Mailbox, String> {
+    valeur
+        .parse()
+        .map_err(|_| format!("{nom} doit contenir une adresse e-mail valide."))
 }

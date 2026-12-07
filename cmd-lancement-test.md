@@ -1,19 +1,24 @@
 # Lancer et tester Kineline
 
 Toutes les commandes Docker sont à lancer depuis la racine du dépôt. Les commandes
-`cargo` et `npm` indiquent le dossier où les exécuter.
+`cargo` et `npm` précisent le dossier où les exécuter.
 
-## Prérequis
+## Prérequis et configuration
 
 - Docker avec Docker Compose
 - Rust et Cargo
 - Node.js et npm
 - Le fichier `backend/.env` fourni pour le projet
 
-Le backend charge `backend/.env` au démarrage. Vérifie que `DATABASE_URL` cible PostgreSQL
-sur le port local `5434` et que `AUTH_JWT_SECRET` contient au moins 32 caractères.
-Le fichier `.env` est conservé tel que fourni ; ces instructions ne demandent aucune
-modification du `.gitignore`.
+Le backend charge `backend/.env` au démarrage. Il doit contenir `DATABASE_URL` et
+`AUTH_JWT_SECRET` (au moins 32 caractères). Le fichier `.env` est conservé tel que
+fourni; ce guide ne demande aucune modification du `.gitignore`.
+
+Les paiements Mollie sont facultatifs pour démarrer l'application. Pour les tester,
+configure dans `backend/.env` une clé Mollie de test, une URL HTTPS publique pour le
+webhook et l'URL de retour du frontend. Les noms et formats sont dans
+[`backend/.env.example`](./backend/.env.example). Mollie ne peut pas appeler un webhook
+hébergé uniquement sur `localhost`; utilise une URL HTTPS accessible publiquement.
 
 ## Première initialisation d'une base vide
 
@@ -33,7 +38,7 @@ Le port PostgreSQL sur la machine est `5434`. Mailpit est accessible sur
 
 ### 2. Appliquer les migrations
 
-Depuis la racine du dépôt, exécute les fichiers une seule fois, dans l'ordre numérique :
+Depuis la racine du dépôt, exécute les fichiers une seule fois, dans cet ordre :
 
 1. `01_user_table.sql`
 2. `02_session_schema.sql`
@@ -43,9 +48,11 @@ Depuis la racine du dépôt, exécute les fichiers une seule fois, dans l'ordre 
 6. `06_auth_password.sql`
 7. `07_abonnements.sql`
 8. `08_reservations_sans_abonnement.sql`
-9. `09_compte_gestionnaire.sql`
+9. `09_tarifs_reservation.sql`
+10. `10_mollie_checkout.sql`
+11. `11_compte_gestionnaire.sql`
 
-La boucle suivante respecte cet ordre grâce aux préfixes numériques :
+La boucle suivante applique les fichiers dans l'ordre numérique grâce à leurs préfixes :
 
 ```bash
 for migration in backend/migration/*.sql; do
@@ -55,13 +62,13 @@ for migration in backend/migration/*.sql; do
 done
 ```
 
-Les migrations `07_abonnements.sql` et `08_reservations_sans_abonnement.sql` créent
-le schéma final utilisé par le backend.
+Les migrations 09 et 10 dépendent du catalogue d'abonnements créé en 07. La migration 11
+crée l'espace gestionnaire.
 
 **Ne relance pas cette boucle sur une base déjà initialisée.** Les scripts ne sont pas
 enregistrés dans une table de suivi et plusieurs commandes créent des objets sans
-`IF NOT EXISTS`. Le renommage et la fusion des fichiers ne nécessitent aucune action
-sur une base qui possède déjà le schéma final. Pour une base partiellement migrée,
+`IF NOT EXISTS`. Le renommage et la réorganisation des fichiers ne nécessitent aucune
+action sur une base qui possède déjà le schéma final. Pour une base partiellement migrée,
 vérifie son schéma avant d'appliquer un script individuel.
 
 ### 3. Générer les séances à venir
@@ -87,8 +94,7 @@ cargo run
 ```
 
 Le backend écoute sur le port `3000`. Au démarrage, il doit afficher `DB OK : 1`.
-Si la connexion échoue, vérifie que PostgreSQL fonctionne et que `DATABASE_URL` dans
-`backend/.env` utilise le port `5434`.
+Sans configuration SMTP, les courriels sont envoyés à Mailpit sur `127.0.0.1:1025`.
 
 **Terminal 2 — frontend :**
 
@@ -116,10 +122,10 @@ docker compose -f backend/compose.yaml exec -T db \
 
 Connecte-toi avec `gestionnaire@kineline.test` et le mot de passe choisi.
 
-## Tester les réservations avec abonnement
+## Tester les réservations et abonnements
 
 1. Crée un compte client depuis l'application.
-2. Depuis la racine du dépôt, attribue-lui les crédits de test en remplaçant l'adresse :
+2. Depuis la racine du dépôt, attribue-lui des crédits de test en remplaçant l'adresse :
 
    ```bash
    docker compose -f backend/compose.yaml exec -T db \
@@ -127,11 +133,22 @@ Connecte-toi avec `gestionnaire@kineline.test` et le mot de passe choisi.
      -U user -d simple_api < backend/scripts/seed_reservations_test.sql
    ```
 
-3. Connecte-toi dans l'application, réserve une séance future, puis vérifie **Mes réservations**.
+3. Connecte-toi, réserve une séance future, puis vérifie **Mes réservations**.
 
-Pour tester les courriels d'annulation, réserve une séance prévue dans au moins deux jours,
+Pour tester un achat en ligne, configure les variables Mollie indiquées plus haut,
+connecte-toi à un compte client, puis choisis une formule d'abonnement dans le parcours
+de réservation. Termine le paiement avec les moyens de test de Mollie. Le retour vers
+`/paiement/retour` vérifie le statut et indique si la séance a pu être réservée.
+
+Pour les notifications d'annulation, réserve une séance prévue dans au moins deux jours,
 annule-la depuis **Mes réservations**, puis consulte la boîte locale sur
-<http://localhost:8025>.
+<http://localhost:8025>. Le même Mailpit reçoit les notifications envoyées par le
+gestionnaire lorsqu'une séance est annulée par une période de fermeture.
+
+Pour utiliser un vrai serveur SMTP au lieu de Mailpit, définis `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` et `NOTIFICATION_GESTIONNAIRE_EMAIL`
+dans l'environnement du backend. Le port SMTP par défaut est `587`; le port `465`
+utilise TLS implicite. Ne définis pas `SMTP_HOST` pour revenir au Mailpit local.
 
 ## Vérifications automatisées
 
@@ -158,14 +175,13 @@ npm test -- --include app/pages/gestionnaire/gestionnaire.spec.ts
 
 ## Vérifications rapides de l'API
 
-Depuis n'importe quel terminal, vérifie que les jours fériés sont accessibles :
+Depuis n'importe quel terminal :
 
 ```bash
 curl -i "http://localhost:3000/seances/jours-feries?du=2026-12-07&au=2026-12-13"
 ```
 
-Pour tester les réservations, connecte d'abord un client et récupère le jeton Bearer
-renvoyé par l'API :
+Pour vérifier les réservations, connecte-toi d'abord et récupère le jeton Bearer renvoyé :
 
 ```bash
 curl -i -H "Content-Type: application/json" \
@@ -173,7 +189,7 @@ curl -i -H "Content-Type: application/json" \
   http://localhost:3000/auth/login
 ```
 
-Puis utilise le jeton reçu :
+Puis utilise ce jeton :
 
 ```bash
 curl -i -H "Authorization: Bearer <jeton>" http://localhost:3000/reservations

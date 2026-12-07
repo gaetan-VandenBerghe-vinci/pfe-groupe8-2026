@@ -44,6 +44,7 @@ pub enum ReservationErreur {
     CoordonneesInvitesInvalides,
     LienAnnulationInvalide,
     ErreurJeton,
+    ReservationAccueil,
     InscriptionIntrouvable,
     AnnulationTropTard,
     ErreurBase(sqlx::Error),
@@ -143,6 +144,11 @@ impl IntoResponse for ReservationErreur {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "erreur_interne",
                 "La réservation n'a pas pu être traitée.",
+            ),
+            Self::ReservationAccueil => (
+                StatusCode::CONFLICT,
+                "reservation_accueil",
+                "Cette activité se réserve uniquement à l'accueil à partir du 1er février 2027.",
             ),
             Self::InscriptionIntrouvable => (
                 StatusCode::NOT_FOUND,
@@ -346,8 +352,7 @@ pub async fn lister_reservations_client(
                 END AS etat,
                 s.motif_annulation,
                 i.date_annulation IS NOT NULL AS reservation_annulee,
-                i.date_annulation IS NULL
-                    AND s.heure_debut > CURRENT_TIMESTAMP
+                s.heure_debut > CURRENT_TIMESTAMP
                     AND CASE
                         WHEN ts.code = 'aquagym'
                          AND (s.heure_debut AT TIME ZONE 'Europe/Brussels')::time < TIME '12:00'
@@ -365,10 +370,10 @@ pub async fn lister_reservations_client(
          JOIN creneaux_recurrents AS cr
            ON cr.creneau_recurrent_id = s.creneau_recurrent_id
          JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
-         WHERE i.client_reservant_id = $1
+         WHERE i.client_reservant_id = $1 AND i.date_annulation IS NULL
          ORDER BY
              CASE
-                 WHEN i.date_annulation IS NULL AND s.heure_fin >= CURRENT_TIMESTAMP THEN 0
+                 WHEN s.heure_fin >= CURRENT_TIMESTAMP THEN 0
                  ELSE 1
              END,
              s.heure_debut",
@@ -426,7 +431,7 @@ pub async fn creer_reservation_client(
     Ok((StatusCode::CREATED, Json(reservation)))
 }
 
-async fn reserver_seance(
+pub(super) async fn reserver_seance(
     base_donnees: &PgPool,
     client_id: i32,
     seance_id: i32,
@@ -587,9 +592,9 @@ pub async fn creer_reservation_invite(
         .notifications
         .confirmer_reservation_invite(adresse, nom, &activite, &date, &heure, &jeton)
         .await;
-    if envoi.is_err() {
+    if let Err(erreur) = &envoi {
         eprintln!(
-            "Échec de la confirmation de réservation pour la séance {}",
+            "Échec de la confirmation de réservation pour la séance {} : {erreur}",
             seance.seance_id
         );
     }
@@ -607,6 +612,19 @@ async fn preparer_reservation(
     participant: Participant<'_>,
 ) -> Result<SeanceAReserver, ReservationErreur> {
     let seance = charger_seance_transaction(transaction, seance_id).await?;
+    let reservation_accueil = sqlx::query_scalar::<_, bool>(
+        "SELECT code IN ('aquagym', 'aquapower')
+           AND (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date >= DATE '2027-02-01'
+         FROM type_sports
+         WHERE type_sport_id = $1",
+    )
+    .bind(seance.type_sport_id)
+    .fetch_one(&mut **transaction)
+    .await?;
+    if reservation_accueil {
+        return Err(ReservationErreur::ReservationAccueil);
+    }
+
     let (client_id, email_invite) = match participant {
         Participant::Client(id) => (Some(id), None),
         Participant::Invite(email) => (None, Some(email)),

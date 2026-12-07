@@ -9,7 +9,7 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { ApiError, AuthResponse } from '../../models/auth.model';
 import { AuthService, SessionStorageError } from '../../services/auth.service';
@@ -25,6 +25,7 @@ type AuthMode = 'login' | 'register';
 export class Auth {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly mode = signal<AuthMode>('login');
   protected readonly loading = signal(false);
@@ -103,7 +104,8 @@ export class Auth {
   private onAuthenticated(response: AuthResponse): void {
     try {
       this.auth.storeSession(response);
-      void this.router.navigateByUrl('/');
+      const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+      void this.router.navigateByUrl(this.urlRetourSecurisee(returnUrl));
     } catch (error: unknown) {
       if (!(error instanceof SessionStorageError)) {
         throw error;
@@ -111,6 +113,18 @@ export class Auth {
 
       this.errorMessage.set('La session ne peut pas être enregistrée dans ce navigateur.');
     }
+  }
+
+  private urlRetourSecurisee(returnUrl: string | null): string {
+    if (
+      returnUrl &&
+      returnUrl.startsWith('/') &&
+      !returnUrl.startsWith('//') &&
+      !returnUrl.includes('\\')
+    ) {
+      return returnUrl;
+    }
+    return '/';
   }
 }
 
