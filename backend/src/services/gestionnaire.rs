@@ -16,10 +16,10 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
     models::gestionnaire::{
-        ClientGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
-        InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
-        PeriodeFermetureRequete, ResultatFermetureGestionnaire, SeanceAnnuleeGestionnaire,
-        SeanceGestionnaire,
+        ClientGestionnaire, ClientRetireGestionnaire, InscriptionClientGestionnaire,
+        InscriptionCreeeGestionnaire, InscriptionGestionnaire, InscriptionRetireeGestionnaire,
+        PeriodeFermetureGestionnaire, PeriodeFermetureRequete, ResultatFermetureGestionnaire,
+        SeanceAnnuleeGestionnaire, SeanceGestionnaire,
     },
     services::notifications::ServiceNotifications,
     state::AppState,
@@ -90,6 +90,10 @@ pub fn routes_gestionnaire() -> Router<AppState> {
         .route(
             "/seances/{seance_id}/inscriptions",
             get(lister_inscriptions_seance).post(ajouter_client_seance),
+        )
+        .route(
+            "/seances/{seance_id}/inscriptions/annulees",
+            get(lister_clients_retires_seance),
         )
         .route(
             "/inscriptions/{inscription_id}",
@@ -303,6 +307,57 @@ async fn lister_inscriptions_seance(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(inscriptions))
+}
+
+async fn lister_clients_retires_seance(
+    State(etat_application): State<AppState>,
+    Path(id_seance): Path<i32>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<ClientRetireGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let clients = sqlx::query_as::<_, ClientRetireGestionnaire>(
+        "WITH retraits AS (
+             SELECT i.client_id,
+                    c.nom,
+                    c.email,
+                    i.date_annulation,
+                    i.ligne_abonnement_id IS NOT NULL OR i.abonnement_id IS NOT NULL
+                        AS abonnement_utilise,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY i.client_id
+                        ORDER BY i.date_annulation DESC, i.inscription_seance_id DESC
+                    ) AS rang
+             FROM inscriptions_seances AS i
+             JOIN clients AS c ON c.client_id = i.client_id
+             WHERE i.seance_id = $1
+               AND i.date_annulation IS NOT NULL
+         )
+         SELECT r.client_id,
+                r.nom,
+                r.email,
+                to_char(
+                    r.date_annulation AT TIME ZONE 'Europe/Brussels',
+                    'DD/MM/YYYY HH24:MI'
+                ) AS date_retrait,
+                r.abonnement_utilise
+         FROM retraits AS r
+         WHERE r.rang = 1
+           AND NOT EXISTS (
+               SELECT 1
+               FROM inscriptions_seances AS i_active
+               WHERE i_active.seance_id = $1
+                 AND i_active.client_id = r.client_id
+                 AND i_active.date_annulation IS NULL
+           )
+         ORDER BY r.date_annulation DESC, r.client_id",
+    )
+    .bind(id_seance)
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(clients))
 }
 
 async fn lister_periodes_fermeture(
