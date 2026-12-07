@@ -50,17 +50,30 @@ lance le backend.
 ### 3. Appliquer les migrations
 
 Sur une base vide, exécute ce bloc PowerShell depuis la racine du dépôt.
-Les fichiers sont exécutés par nom, à l’exception de `11_reservations_credits.sql`,
-qui est une copie de `08_reservations_credits.sql`.
+Le catalogue des abonnements précède les tarifs et les paiements Mollie.
+`11_reservations_credits.sql` est une copie de `08_reservations_credits.sql`.
 
 ```powershell
-$migrationsKineline = Get-ChildItem backend/migration/*.sql |
-  Where-Object Name -ne '11_reservations_credits.sql' |
-  Sort-Object Name
+$migrationsKineline = @(
+  '01_user_table.sql'
+  '02_session_schema.sql'
+  '03_seed_schedule.sql'
+  '04_belgian_public_holidays.sql'
+  '05_renommer_tables.sql'
+  '06_auth_password.sql'
+  '07_legacy_password_nullable.sql'
+  '08_reservations_credits.sql'
+  '09_uml_subscription_catalog.sql'
+  '09_supprimer_client_demo.sql'
+  '09_tarifs_reservation.sql'
+  '10_compte_gestionnaire.sql'
+  '10_reservations_sans_abonnement.sql'
+  '10_mollie_checkout.sql'
+)
 foreach ($migration in $migrationsKineline) {
-  Get-Content -Raw -Encoding utf8 -LiteralPath $migration.FullName |
+  Get-Content -Raw -Encoding utf8 -LiteralPath "backend/migration/$migration" |
     docker compose -f backend/compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api
-  if ($LASTEXITCODE -ne 0) { throw "Échec de $($migration.Name)" }
+  if ($LASTEXITCODE -ne 0) { throw "Échec de $migration" }
 }
 ```
 

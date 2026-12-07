@@ -4,6 +4,7 @@ import {
   ElementRef,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
   viewChild,
@@ -11,7 +12,7 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   Observable,
   Subject,
@@ -25,6 +26,7 @@ import {
 } from 'rxjs';
 import {
   CreditsReservation,
+  FormuleAbonnement,
   PeriodeFermetureCalendrier,
   Seance,
 } from '../../models/aqualine.model';
@@ -35,11 +37,23 @@ import { obtenirTextesReservation, texteErreurReservation } from './reservation-
 type EtatConfirmation =
   | { etat: 'ferme' }
   | { etat: 'chargement' }
+  | {
+      etat: 'choix';
+      formules: FormuleAbonnement[];
+      formuleId: number | null;
+      erreurCatalogue?: boolean;
+    }
   | { etat: 'pret'; credits: CreditsReservation }
   | { etat: 'invite'; erreur?: string }
   | { etat: 'envoi' }
   | { etat: 'succes'; emailEnvoye?: boolean }
   | { etat: 'erreur'; code: string };
+
+interface ChoixRetour {
+  seanceId: number;
+  date: string;
+  abonnementId: number;
+}
 
 const nomsActivites = new Map([
   ['aquabike', 'Aquabike'],
@@ -129,6 +143,7 @@ function grouperMotifsFermeture(
 })
 export class Seances {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly aqualine = inject(AqualineService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
@@ -157,6 +172,8 @@ export class Seances {
     }),
   });
   private readonly actualisation = signal(0);
+  private readonly choixRetour = this.lireChoixRetour();
+  private retourTraite = false;
 
   protected readonly semaine = computed(() => {
     // Les dates UTC servent de calendrier, après avoir déterminé le jour civil à Bruxelles.
@@ -235,7 +252,15 @@ export class Seances {
   );
 
   constructor() {
+    if (this.choixRetour) {
+      this.decalage.set(this.decalagePourDate(this.choixRetour.date));
+      this.actualisation.update((value) => value + 1);
+    }
     afterNextRender(() => this.titrePage().nativeElement.focus({ preventScroll: true }));
+    effect(() => {
+      this.planning();
+      this.reprendreChoixRetour();
+    });
   }
 
   protected changerSemaine(delta: number): void {
@@ -255,13 +280,73 @@ export class Seances {
       this.dialogue().nativeElement.showModal();
     }
 
+    if (!this.reservationsEnLigneAutorisees()) {
+      this.confirmation.set({ etat: 'erreur', code: 'reservation_accueil' });
+      return;
+    }
+
     if (!connecte) return;
 
     this.aqualine
       .obtenirCreditsReservation(seance.seance_id)
       .pipe(takeUntil(this.fermetureDialogue), takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (credits) => this.confirmation.set({ etat: 'pret', credits }),
+        next: (credits) => {
+          if (credits.abonnement_valide) {
+            this.confirmation.set({ etat: 'pret', credits });
+          } else {
+            this.chargerChoixAbonnement(null);
+          }
+        },
+        error: (error: unknown) =>
+          this.confirmation.set({ etat: 'erreur', code: this.codeErreur(error) }),
+      });
+  }
+
+  protected choisirFormule(formuleId: number): void {
+    const etat = this.confirmation();
+    if (
+      etat.etat !== 'choix' ||
+      !etat.formules.some((formule) => formule.abonnement_id === formuleId)
+    ) {
+      return;
+    }
+    this.confirmation.set({ ...etat, formuleId });
+  }
+
+  protected afficherFormulesAbonnement(): void {
+    this.confirmation.set({ etat: 'chargement' });
+    this.chargerChoixAbonnement(null);
+  }
+
+  protected continuerVersPaiement(): void {
+    const seance = this.seanceSelectionnee();
+    const etat = this.confirmation();
+    const formule =
+      etat.etat === 'choix'
+        ? etat.formules.find((item) => item.abonnement_id === etat.formuleId)
+        : undefined;
+    if (!seance || !formule || !this.reservationsEnLigneAutorisees()) {
+      return;
+    }
+
+    if (!this.auth.isAuthenticated()) {
+      this.allerAConnexion(formule.abonnement_id, seance);
+      return;
+    }
+
+    this.confirmation.set({ etat: 'envoi' });
+    this.aqualine
+      .acheterAbonnement(formule.abonnement_id, seance.seance_id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ checkout_url }) => {
+          if (!checkout_url.startsWith('https://')) {
+            this.confirmation.set({ etat: 'erreur', code: 'paiement_invalide' });
+            return;
+          }
+          window.location.assign(checkout_url);
+        },
         error: (error: unknown) =>
           this.confirmation.set({ etat: 'erreur', code: this.codeErreur(error) }),
       });
@@ -283,27 +368,43 @@ export class Seances {
     this.confirmation.set({ etat: 'ferme' });
   }
 
-  protected confirmerReservation(sansAbonnement = false): void {
+  protected confirmerReservation(): void {
     const seance = this.seanceSelectionnee();
     const etat = this.confirmation();
     if (
       !seance ||
       etat.etat !== 'pret' ||
-      sansAbonnement === etat.credits.abonnement_valide ||
-      (!sansAbonnement && etat.credits.seances_restantes < 1)
+      !this.reservationsEnLigneAutorisees() ||
+      !etat.credits.abonnement_valide ||
+      etat.credits.seances_restantes < 1
     ) {
       return;
     }
 
-    const requete = sansAbonnement
-      ? this.aqualine.reserverSansAbonnement(seance.seance_id).pipe(map(() => undefined))
-      : this.aqualine.creerReservation(seance.seance_id).pipe(map(() => undefined));
-    this.enregistrerReservation(requete);
+    this.enregistrerReservation(
+      this.aqualine.creerReservation(seance.seance_id).pipe(map(() => undefined)),
+    );
+  }
+
+  protected reserverSansAbonnement(): void {
+    const seance = this.seanceSelectionnee();
+    if (!seance || this.confirmation().etat !== 'choix' || !this.reservationsEnLigneAutorisees()) {
+      return;
+    }
+    if (!this.connecte()) {
+      this.confirmation.set({ etat: 'invite' });
+      return;
+    }
+    this.enregistrerReservation(
+      this.aqualine.reserverSansAbonnement(seance.seance_id).pipe(map(() => undefined)),
+    );
   }
 
   protected confirmerReservationInvite(): void {
     const seance = this.seanceSelectionnee();
-    if (!seance || this.confirmation().etat !== 'invite') return;
+    if (!seance || this.confirmation().etat !== 'invite' || !this.reservationsEnLigneAutorisees()) {
+      return;
+    }
     if (this.formulaireInvite.invalid) {
       this.formulaireInvite.markAllAsTouched();
       return;
@@ -344,6 +445,45 @@ export class Seances {
     );
   }
 
+  protected dureeFormatee(formule: FormuleAbonnement): string {
+    if (formule.duree_jours === 365) return `1 ${this.textes.an}`;
+    if ([42, 105, 175].includes(formule.duree_jours)) {
+      return `${formule.duree_jours / 7} ${this.textes.semaines}`;
+    }
+    return `${formule.duree_jours} ${this.textes.jours}`;
+  }
+
+  protected reservationsEnLigneAutorisees(): boolean {
+    return !(
+      maintenantABruxelles().date >= '2027-02-01' &&
+      ['aquagym', 'aquapower'].includes(this.activite())
+    );
+  }
+
+  protected prixFormate(formule: FormuleAbonnement): string {
+    return new Intl.NumberFormat('fr-BE', {
+      style: 'currency',
+      currency: 'EUR',
+    }).format(formule.prix_centimes / 100);
+  }
+
+  protected connexionRequise(): boolean {
+    return !this.auth.isAuthenticated();
+  }
+
+  protected peutAcheterFormule(): boolean {
+    const etat = this.confirmation();
+    const seance = this.seanceSelectionnee();
+    if (etat.etat !== 'choix' || !seance || etat.formuleId === null) return false;
+    const formule = etat.formules.find((item) => item.abonnement_id === etat.formuleId);
+    return (
+      formule !== undefined &&
+      this.reservationsEnLigneAutorisees() &&
+      seance.etat === 'planifiee' &&
+      seance.places_restantes > 0
+    );
+  }
+
   protected erreurReservation(code: string | null | undefined): string {
     return texteErreurReservation(code);
   }
@@ -359,5 +499,104 @@ export class Seances {
       if (typeof code === 'string') return code;
     }
     return 'generique';
+  }
+
+  private chargerChoixAbonnement(formuleId: number | null): void {
+    this.aqualine
+      .getCatalogueAbonnements()
+      .pipe(takeUntil(this.fermetureDialogue), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (activites) => {
+          const activite = activites.find((item) => item.code === this.activite());
+          const formules = activite?.formules.filter((formule) => formule.nombre_seance > 1) ?? [];
+          this.confirmation.set({
+            etat: 'choix',
+            formules,
+            formuleId:
+              formuleId !== null && formules.some((formule) => formule.abonnement_id === formuleId)
+                ? formuleId
+                : null,
+          });
+        },
+        error: () =>
+          this.confirmation.set({
+            etat: 'choix',
+            formules: [],
+            formuleId: null,
+            erreurCatalogue: true,
+          }),
+      });
+  }
+
+  private lireChoixRetour(): ChoixRetour | null {
+    const params = this.route.snapshot.queryParamMap;
+    const seanceId = Number(params.get('seance_id'));
+    const abonnementId = Number(params.get('abonnement_id'));
+    const date = params.get('date');
+    if (
+      !Number.isSafeInteger(seanceId) ||
+      seanceId <= 0 ||
+      !Number.isSafeInteger(abonnementId) ||
+      abonnementId <= 0 ||
+      !date ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      Number.isNaN(new Date(`${date}T00:00:00Z`).getTime())
+    ) {
+      return null;
+    }
+    return { seanceId, date, abonnementId };
+  }
+
+  private decalagePourDate(date: string): number {
+    const lundiChoisi = new Date(`${date}T00:00:00Z`);
+    lundiChoisi.setUTCDate(lundiChoisi.getUTCDate() - ((lundiChoisi.getUTCDay() + 6) % 7));
+    const lundiActuel = new Date(`${maintenantABruxelles().date}T00:00:00Z`);
+    lundiActuel.setUTCDate(lundiActuel.getUTCDate() - ((lundiActuel.getUTCDay() + 6) % 7));
+    return Math.max(0, Math.floor((lundiChoisi.getTime() - lundiActuel.getTime()) / 604_800_000));
+  }
+
+  private reprendreChoixRetour(): void {
+    if (
+      this.retourTraite ||
+      !this.choixRetour ||
+      !this.auth.isAuthenticated() ||
+      this.planning().etat !== 'charge'
+    ) {
+      return;
+    }
+
+    const planning = this.planning();
+    if (planning.etat !== 'charge') return;
+    const seance = [...planning.jours.values()]
+      .flat()
+      .find((item) => item.seance_id === this.choixRetour?.seanceId);
+    if (!seance) return;
+
+    this.retourTraite = true;
+    this.seanceSelectionnee.set(seance);
+    if (!this.dialogue().nativeElement.open) {
+      this.dialogue().nativeElement.showModal();
+    }
+    this.confirmation.set({ etat: 'chargement' });
+    this.chargerChoixAbonnement(this.choixRetour.abonnementId);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { seance_id: null, date: null, abonnement_id: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  private allerAConnexion(abonnementId: number, seance: Seance): void {
+    const returnUrl = this.router.serializeUrl(
+      this.router.createUrlTree(['/seances', this.activite()], {
+        queryParams: {
+          seance_id: seance.seance_id,
+          date: seance.date,
+          abonnement_id: abonnementId,
+        },
+      }),
+    );
+    void this.router.navigate(['/connexion'], { queryParams: { returnUrl } });
   }
 }

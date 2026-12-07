@@ -45,6 +45,7 @@ erDiagram
         NUMERIC_10_2 prix
         INTEGER duree
         INTEGER type_sport_id FK
+        DATE date_debut_validite
     }
 
     ABONNEMENT_CLIENTS {
@@ -55,6 +56,23 @@ erDiagram
         DATE date_fin
         INTEGER nb_seance_restante
         TEXT statut
+        TEXT status_paiement "nullable"
+    }
+
+    PAIEMENTS_ABONNEMENTS {
+        BIGINT paiement_abonnement_id PK
+        INTEGER client_id FK
+        INTEGER abonnement_id FK
+        INTEGER seance_id FK
+        INTEGER prix_centimes
+        TEXT mollie_payment_id UK "nullable"
+        TEXT checkout_url "nullable"
+        TEXT statut
+        INTEGER ligne_abonnement_id FK "nullable"
+        BOOLEAN reservation_effectuee "nullable"
+        TEXT reservation_erreur "nullable"
+        TIMESTAMPTZ date_creation
+        TIMESTAMPTZ date_modification
     }
 
     ABONNEMENTS_LEGACY {
@@ -93,6 +111,10 @@ erDiagram
     TYPE_SPORTS ||--o{ ABONNEMENTS : concerne
     CLIENTS ||--o{ ABONNEMENT_CLIENTS : detient
     ABONNEMENTS ||--o{ ABONNEMENT_CLIENTS : definit
+    CLIENTS ||--o{ PAIEMENTS_ABONNEMENTS : initie
+    ABONNEMENTS ||--o{ PAIEMENTS_ABONNEMENTS : achete
+    SEANCES ||--o{ PAIEMENTS_ABONNEMENTS : cible
+    ABONNEMENT_CLIENTS o|--o{ PAIEMENTS_ABONNEMENTS : active_apres_paiement
     CLIENTS ||--o{ ABONNEMENTS_LEGACY : detient_legacy
     TYPE_SPORTS ||--o{ ABONNEMENTS_LEGACY : concerne_legacy
     SEANCES ||--o{ INSCRIPTIONS_SEANCES : accueille
@@ -136,3 +158,13 @@ encore présents dans la base.
   composite d’origine, car ils permettent de garder plusieurs inscriptions historiques annulées.
 - `administrateurs` et les colonnes client `prenom`/`date_de_naissance` restent absents; ils ne sont
   pas requis par la fonctionnalité de réservation et ne sont pas ajoutés par cette migration.
+- La migration `09_tarifs_reservation.sql` ajoute `abonnements.date_debut_validite` et insère les
+  tarifs individuels. Une clé naturelle sur `(type_sport_id, nombre_seance, duree)` rend
+  l’insertion relançable. Le combiné 5 Aquabike + 5 Aquapower n’est pas créé dans ce catalogue
+  mono-sport; il reste à réserver à l’accueil.
+- La migration `10_mollie_checkout.sql` rend ces tarifs applicables immédiatement et crée
+  `paiements_abonnements` pour conserver les commandes et statuts fournis par Mollie. La page de
+  paiement est hébergée par Mollie; les secrets de l’API restent côté backend.
+- `abonnement_clients.status_paiement` est nullable pour préserver l’historique. Les achats en
+  ligne confirmés sont marqués `regle`; l’état de la transaction Mollie est conservé séparément
+  dans `paiements_abonnements`.

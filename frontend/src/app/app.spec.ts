@@ -211,15 +211,13 @@ describe('App', () => {
     http
       .expectOne(`${joursFeries}?du=2026-04-06&au=2026-04-12`)
       .flush([{ date: '2026-04-06', nom: 'Lundi de Pâques' }]);
-    http
-      .expectOne(`${fermetures}?du=2026-04-06&au=2026-04-12`)
-      .flush([
-        {
-          date_debut: '2026-04-06',
-          date_fin: '2026-04-07',
-          motif: 'Vacances de printemps',
-        },
-      ]);
+    http.expectOne(`${fermetures}?du=2026-04-06&au=2026-04-12`).flush([
+      {
+        date_debut: '2026-04-06',
+        date_fin: '2026-04-07',
+        motif: 'Vacances de printemps',
+      },
+    ]);
     await fixture.whenStable();
     expect(page.querySelectorAll('.day')).toHaveLength(7);
     expect(page.querySelector('.day.today')).toBeNull();
@@ -279,6 +277,22 @@ describe('App', () => {
     // L’ouverture native du dialogue dépend du navigateur.
     dialogue.showModal = () => dialogue.setAttribute('open', '');
     page.querySelector<HTMLButtonElement>('.session-actions button')?.click();
+    await fixture.whenStable();
+
+    dialogue.querySelector<HTMLButtonElement>('.guest-form button[type="button"]')!.click();
+    http.expectOne({ method: 'GET', url: 'http://localhost:3000/abonnements' }).flush([
+      {
+        code: 'aquabike',
+        nom: 'Aquabike',
+        formules: [{ abonnement_id: 7, nombre_seance: 10, prix_centimes: 11000, duree_jours: 42 }],
+      },
+    ]);
+    await fixture.whenStable();
+    expect(dialogue.querySelector('input[type="radio"]')).not.toBeNull();
+    const boutonSansAbonnement = Array.from(dialogue.querySelectorAll('button')).find(
+      (bouton) => bouton.textContent.trim() === 'Réserver sans abonnement',
+    );
+    boutonSansAbonnement!.click();
     await fixture.whenStable();
 
     for (const [id, valeur] of Object.entries({

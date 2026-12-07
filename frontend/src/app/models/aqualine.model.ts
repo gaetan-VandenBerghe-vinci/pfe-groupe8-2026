@@ -34,6 +34,31 @@ export interface CreditsReservation {
   code_erreur: string | null;
 }
 
+export interface FormuleAbonnement {
+  abonnement_id: number;
+  nombre_seance: number;
+  prix_centimes: number;
+  duree_jours: number;
+}
+
+export interface ActiviteCatalogue {
+  code: string;
+  nom: string;
+  formules: FormuleAbonnement[];
+}
+
+export interface CheckoutAbonnement {
+  paiement_abonnement_id: number;
+  checkout_url: string;
+}
+
+export interface EtatPaiementAbonnement {
+  statut: 'en_attente' | 'paye' | 'echoue' | 'annule' | 'expire';
+  reservation_effectuee: boolean | null;
+  code_erreur: string | null;
+  activite: string;
+}
+
 export interface ReservationCreee {
   inscription_seance_id: number;
   seance_id: number;
