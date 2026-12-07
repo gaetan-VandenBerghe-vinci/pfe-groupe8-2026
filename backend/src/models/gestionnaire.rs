@@ -2,6 +2,8 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
+use super::user::Role;
+
 #[derive(Serialize, FromRow)]
 pub struct AbonnementGestionnaire {
     pub source: String,
@@ -84,6 +86,7 @@ pub struct ClientGestionnaire {
     pub client_id: i32,
     pub nom: String,
     pub email: String,
+    pub role: Role,
 }
 
 #[derive(Serialize, FromRow)]

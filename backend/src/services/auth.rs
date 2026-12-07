@@ -15,7 +15,7 @@ use rand_core::OsRng;
 
 use crate::{
     auth::{Claims, authenticated_client_id},
-    models::user::{ApiError, AuthResponse, LoginRequest, RegisterRequest, User},
+    models::user::{ApiError, AuthResponse, LoginRequest, RegisterRequest, Role, User},
     state::AppState,
 };
 
@@ -38,6 +38,13 @@ pub async fn register(
         ));
     }
 
+    if payload.role == Role::Gestionnaire {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "Le rôle gestionnaire ne peut pas être attribué lors de l'inscription.",
+        ));
+    }
+
     if !(8..=128).contains(&payload.password.chars().count()) {
         return Err(api_error(
             StatusCode::BAD_REQUEST,
@@ -54,13 +61,14 @@ pub async fn register(
     })?;
 
     let user = match sqlx::query_as::<_, User>(
-        "INSERT INTO clients (nom, email, password_hash)
-         VALUES ($1, $2, $3)
-         RETURNING client_id, nom, email",
+        "INSERT INTO clients (nom, email, password_hash, role)
+         VALUES ($1, $2, $3, $4)
+         RETURNING client_id, nom, email, role",
     )
     .bind(name)
     .bind(&email)
     .bind(password_hash)
+    .bind(payload.role)
     .fetch_one(&state.db)
     .await
     {
@@ -104,8 +112,8 @@ pub async fn login(
     Json(payload): Json<LoginRequest>,
 ) -> ApiResult<Json<AuthResponse>> {
     let email = payload.email.trim().to_lowercase();
-    let account = sqlx::query_as::<_, (i32, String, String, Option<String>)>(
-        "SELECT client_id, nom, email, password_hash
+    let account = sqlx::query_as::<_, (i32, String, String, Option<String>, Role)>(
+        "SELECT client_id, nom, email, password_hash, role
          FROM clients
          WHERE email = $1",
     )
@@ -120,7 +128,7 @@ pub async fn login(
         )
     })?;
 
-    let Some((client_id, nom, email, Some(password_hash))) = account else {
+    let Some((client_id, nom, email, Some(password_hash), role)) = account else {
         return Err(api_error(StatusCode::UNAUTHORIZED, INVALID_CREDENTIALS));
     };
 
@@ -154,6 +162,7 @@ pub async fn login(
             client_id,
             nom,
             email,
+            role,
         },
     }))
 }
@@ -169,19 +178,20 @@ pub async fn get_current_user(
         )
     })?;
 
-    let user =
-        sqlx::query_as::<_, User>("SELECT client_id, nom, email FROM clients WHERE client_id = $1")
-            .bind(client_id)
-            .fetch_optional(&state.db)
-            .await
-            .map_err(|error| {
-                eprintln!("Current user lookup failed: {error}");
-                api_error(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Impossible de charger le compte.",
-                )
-            })?
-            .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, INVALID_CREDENTIALS))?;
+    let user = sqlx::query_as::<_, User>(
+        "SELECT client_id, nom, email, role FROM clients WHERE client_id = $1",
+    )
+    .bind(client_id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|error| {
+        eprintln!("Current user lookup failed: {error}");
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Impossible de charger le compte.",
+        )
+    })?
+    .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, INVALID_CREDENTIALS))?;
 
     Ok(Json(user))
 }

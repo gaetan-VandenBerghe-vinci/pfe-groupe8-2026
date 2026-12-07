@@ -23,6 +23,7 @@ use crate::{
         SeanceAnnuleeGestionnaire, SeanceGestionnaire, StatistiquesActiviteBrutes,
         StatistiquesActiviteGestionnaire, StatistiquesGestionnaire,
     },
+    models::user::Role,
     services::{liste_attente, notifications::ServiceNotifications},
     state::AppState,
 };
@@ -42,6 +43,7 @@ pub struct ProfilGestionnaire {
     nom: String,
     prenom: String,
     email: String,
+    role: Role,
 }
 
 fn jeton_cookie(headers: &HeaderMap) -> Option<String> {
@@ -279,7 +281,7 @@ async fn lister_clients_gestionnaire(
     verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
 
     let clients = sqlx::query_as::<_, ClientGestionnaire>(
-        "SELECT client_id, nom, email
+        "SELECT client_id, nom, email, role
          FROM clients
          ORDER BY nom, email",
     )
@@ -1334,7 +1336,7 @@ pub async fn connexion(
     }
 
     let profil = sqlx::query_as::<_, ProfilGestionnaire>(
-        "SELECT admin_id, nom, prenom, email
+        "SELECT admin_id, nom, prenom, email, role
          FROM administrateurs
          WHERE lower(email) = $1
            AND mot_de_passe_hash = crypt($2, mot_de_passe_hash)",
@@ -1383,7 +1385,7 @@ pub async fn profil(
 ) -> Result<Json<ProfilGestionnaire>, StatusCode> {
     let jeton = jeton_cookie(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
     let profil = sqlx::query_as::<_, ProfilGestionnaire>(
-        "SELECT a.admin_id, a.nom, a.prenom, a.email
+        "SELECT a.admin_id, a.nom, a.prenom, a.email, a.role
          FROM sessions_gestionnaire AS sg
          JOIN administrateurs AS a ON a.admin_id = sg.admin_id
          WHERE sg.token_hash = md5($1) AND sg.expire_le > CURRENT_TIMESTAMP",
