@@ -1,14 +1,17 @@
 <header #entete class="topbar">
-  <div class="brand">
+  <a class="brand" routerLink="/" aria-label="Kineline, accueil">
     <span class="logo">kine<span>LINE</span></span>
     <span class="sub">Aqualine • Tubize</span>
-  </div>
+  </a>
 
   <nav class="nav" aria-label="Navigation principale">
     <a routerLink="/" fragment="aquabike">Aquabike</a>
     <a routerLink="/" fragment="aquapower">Aquapower</a>
     <a routerLink="/" fragment="aquagym">Aquagym</a>
-    <a routerLink="/reservations">Mes réservations</a>
+    @if (auth.isAuthenticated()) {
+      <a routerLink="/reservations">Mes réservations</a>
+    }
+    <a routerLink="/gestionnaire">Gestionnaire</a>
     @if (auth.user(); as utilisateur) {
       <span class="user-greeting">Bonjour {{ utilisateur.name }}</span>
       <button class="logout-button" type="button" (click)="deconnecter()">Se déconnecter</button>

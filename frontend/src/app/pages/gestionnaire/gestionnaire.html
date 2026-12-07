@@ -1,0 +1,703 @@
+<div class="manager-route">
+  @if (etat() === 'verification') {
+    <main class="status-screen">
+      <span class="loader" aria-hidden="true"></span>
+      <p role="status">Vérification de votre accès…</p>
+    </main>
+  } @else if (etat() === 'erreur') {
+    <main class="status-screen">
+      <span class="status-icon" aria-hidden="true">!</span>
+      <h1>Connexion au serveur impossible</h1>
+      <p role="alert">{{ erreur() }}</p>
+      <button class="button button-primary" type="button" (click)="reessayer()">Réessayer</button>
+    </main>
+  } @else if (etat() === 'connexion') {
+    <main class="login-page">
+      <section class="login-story" aria-label="Bienvenue dans l’espace gestionnaire">
+        <a class="login-brand" routerLink="/" aria-label="Kineline, retour à l’accueil">
+          <span class="brand-mark" aria-hidden="true">k</span>
+          <span>Kinéline <small>Aqualine · Tubize</small></span>
+        </a>
+        <div class="story-copy">
+          <span class="eyebrow">Espace équipe</span>
+          <h1>Le quotidien du centre, en toute simplicité.</h1>
+          <p>Un espace dédié à l’équipe gestionnaire de Kinéline.</p>
+        </div>
+        <div class="story-bottom">
+          <span class="watermark" aria-hidden="true">K</span>
+          <p>Bienvenue dans votre espace de gestion.</p>
+        </div>
+      </section>
+
+      <section class="login-panel" aria-labelledby="titre-connexion">
+        <a class="back-link" routerLink="/">← Retour au site</a>
+        <div class="login-form-wrap">
+          <span class="eyebrow">Accès sécurisé</span>
+          <h2 id="titre-connexion">Content de vous revoir</h2>
+          <p class="form-intro">Connectez-vous avec le compte partagé de l’équipe gestionnaire.</p>
+
+          <form (submit)="$event.preventDefault(); connecter()" novalidate>
+            <label for="gestionnaire-email">Adresse e-mail</label>
+            <input
+              id="gestionnaire-email"
+              type="email"
+              autocomplete="username"
+              [formControl]="formulaireConnexion.controls.email"
+              [attr.aria-invalid]="
+                formulaireConnexion.controls.email.touched &&
+                formulaireConnexion.controls.email.invalid
+              "
+              [attr.aria-describedby]="
+                formulaireConnexion.controls.email.touched &&
+                formulaireConnexion.controls.email.invalid
+                  ? 'email-aide'
+                  : null
+              "
+            />
+            @if (
+              formulaireConnexion.controls.email.touched &&
+              formulaireConnexion.controls.email.invalid
+            ) {
+              <span class="field-error" id="email-aide">Saisissez une adresse e-mail valide.</span>
+            }
+
+            <div class="password-label">
+              <label for="gestionnaire-password">Mot de passe</label>
+            </div>
+            <input
+              id="gestionnaire-password"
+              type="password"
+              autocomplete="current-password"
+              [formControl]="formulaireConnexion.controls.mot_de_passe"
+              [attr.aria-invalid]="
+                formulaireConnexion.controls.mot_de_passe.touched &&
+                formulaireConnexion.controls.mot_de_passe.invalid
+              "
+              [attr.aria-describedby]="
+                formulaireConnexion.controls.mot_de_passe.touched &&
+                formulaireConnexion.controls.mot_de_passe.invalid
+                  ? 'password-aide'
+                  : null
+              "
+            />
+            @if (
+              formulaireConnexion.controls.mot_de_passe.touched &&
+              formulaireConnexion.controls.mot_de_passe.invalid
+            ) {
+              <span class="field-error" id="password-aide">Le mot de passe est requis.</span>
+            }
+
+            @if (erreur()) {
+              <p class="form-error" role="alert">{{ erreur() }}</p>
+            }
+            <button
+              class="button button-primary login-button"
+              type="submit"
+              [disabled]="connexionEnCours()"
+            >
+              {{ connexionEnCours() ? 'Connexion…' : 'Se connecter' }}
+              @if (!connexionEnCours()) {
+                <span aria-hidden="true">→</span>
+              }
+            </button>
+          </form>
+
+          <p class="shared-account">Compte commun aux deux gestionnaires du centre.</p>
+        </div>
+        <p class="login-footnote">Kinéline · Centre aquatique et de kinésithérapie</p>
+      </section>
+    </main>
+  } @else {
+    <main class="manager-shell">
+      <aside class="sidebar" aria-label="Navigation gestionnaire">
+        <a class="sidebar-brand" routerLink="/" aria-label="Kinéline, retour à l’accueil">
+          <span class="brand-mark" aria-hidden="true">k</span>
+          <span>Kinéline <small>GESTION AQUATIQUE</small></span>
+        </a>
+
+        <p class="nav-caption">ESPACE DE TRAVAIL</p>
+        <nav class="side-nav">
+          <a
+            routerLink="/gestionnaire"
+            [class.active]="sectionActive() === 'apercu'"
+            [attr.aria-current]="sectionActive() === 'apercu' ? 'location' : null"
+          >
+            <span aria-hidden="true">◈</span> Vue d’ensemble
+          </a>
+          <a
+            routerLink="/gestionnaire/seances"
+            [class.active]="sectionActive() === 'seances'"
+            [attr.aria-current]="sectionActive() === 'seances' ? 'location' : null"
+          >
+            <span aria-hidden="true">▦</span> Séances
+          </a>
+          <span class="nav-disabled" aria-disabled="true" title="Gestion des abonnements à venir">
+            <span aria-hidden="true">◷</span>
+            <span class="nav-disabled-text">Abonnements <small>À venir</small></span>
+          </span>
+          <a
+            routerLink="/gestionnaire/clients"
+            [class.active]="sectionActive() === 'clients'"
+            [attr.aria-current]="sectionActive() === 'clients' ? 'location' : null"
+          >
+            <span aria-hidden="true">♙</span> Clients
+          </a>
+          <a
+            routerLink="/gestionnaire/fermetures"
+            [class.active]="sectionActive() === 'fermetures'"
+            [attr.aria-current]="sectionActive() === 'fermetures' ? 'location' : null"
+          >
+            <span aria-hidden="true">▤</span> Fermetures
+          </a>
+        </nav>
+
+        <div class="sidebar-note">
+          <span class="note-icon" aria-hidden="true">✦</span>
+          <strong>Petit à petit</strong>
+          <p>Vos outils de gestion arrivent ici, dans un espace unique.</p>
+        </div>
+
+        <div class="sidebar-user">
+          <span class="avatar" aria-hidden="true">
+            {{ profil()?.prenom?.charAt(0) }}{{ profil()?.nom?.charAt(0) }}
+          </span>
+          <span class="user-details">
+            <strong>{{ profil()?.prenom }} {{ profil()?.nom }}</strong>
+            <small>Gestionnaire</small>
+          </span>
+          <button
+            class="logout-icon"
+            type="button"
+            aria-label="Se déconnecter"
+            (click)="deconnecter()"
+          >
+            ↗
+          </button>
+        </div>
+      </aside>
+
+      <div class="dashboard">
+        <header class="dashboard-topbar">
+          <div class="breadcrumb">
+            <span>Kineline</span><span aria-hidden="true">/</span> Gestion
+          </div>
+          <div class="topbar-actions">
+            <span class="live-status"><span aria-hidden="true"></span> Espace sécurisé</span>
+            <button class="button button-quiet" type="button" (click)="deconnecter()">
+              Déconnexion
+            </button>
+          </div>
+        </header>
+
+        <div class="dashboard-content">
+          @if (erreur()) {
+            <p class="form-error" role="alert">{{ erreur() }}</p>
+          }
+
+          @if (sectionActive() === 'apercu') {
+            <section class="welcome-row" aria-labelledby="titre-apercu">
+              <div>
+                <span class="eyebrow">ESPACE GESTIONNAIRE</span>
+                <h1 id="titre-apercu">
+                  Bonjour, {{ profil()?.prenom }} <span aria-hidden="true">☀</span>
+                </h1>
+                <p>Gérez les inscriptions aux prochaines séances du centre.</p>
+              </div>
+              <div class="welcome-mark" aria-hidden="true">
+                <span class="sun-disc"></span>
+                <span class="ripple ripple-one"></span>
+                <span class="ripple ripple-two"></span>
+              </div>
+            </section>
+
+            <section class="stats-grid" aria-label="Indicateurs du centre">
+              <article class="stat-card">
+                <span class="stat-icon mint" aria-hidden="true">▦</span>
+                <span class="stat-label">Séances à venir</span>
+                <strong>{{ seances().length }}</strong>
+                <small>Séances planifiées</small>
+              </article>
+              <article class="stat-card">
+                <span class="stat-icon blue" aria-hidden="true">♙</span>
+                <span class="stat-label">Clients inscrits</span>
+                <strong>{{ inscriptions().length }}</strong>
+                <small>Pour la séance sélectionnée</small>
+              </article>
+              <article class="stat-card">
+                <span class="stat-icon peach" aria-hidden="true">◷</span>
+                <span class="stat-label">Abonnements actifs</span>
+                <strong>—</strong>
+                <small>Abonnements à connecter</small>
+              </article>
+              <article class="stat-card">
+                <span class="stat-icon lavender" aria-hidden="true">✦</span>
+                <span class="stat-label">À traiter</span>
+                <strong>—</strong>
+                <small>Demandes à connecter</small>
+              </article>
+            </section>
+          }
+
+          @if (sectionActive() === 'seances' || sectionActive() === 'apercu') {
+            <section class="content-grid" aria-label="Gestion des séances">
+              <article class="content-card schedule-card">
+                <div class="card-heading">
+                  <div>
+                    <span class="eyebrow">ORGANISATION</span>
+                    @if (sectionActive() === 'apercu') {
+                      <h2>Les prochaines séances</h2>
+                    } @else {
+                      <h1>Les prochaines séances</h1>
+                    }
+                  </div>
+                  <span class="coming-badge">{{ seances().length }} séance(s)</span>
+                </div>
+                @if (chargementGestionnaire()) {
+                  <p class="manager-feedback" role="status">
+                    Chargement des séances et des clients…
+                  </p>
+                } @else if (seances().length === 0) {
+                  <div class="empty-state">
+                    <span class="empty-illustration" aria-hidden="true">◌</span>
+                    <strong>Aucune séance à venir</strong>
+                    <p>Les séances futures apparaîtront ici dès qu’elles seront disponibles.</p>
+                  </div>
+                } @else {
+                  <div class="enrollment-manager">
+                    <div class="enrollment-controls">
+                      <div class="manager-field">
+                        <label for="seance-a-gerer">Séance</label>
+                        <select
+                          id="seance-a-gerer"
+                          #seanceSelection
+                          [value]="seanceSelectionneeId()"
+                          (change)="changerSeance(seanceSelection.value)"
+                        >
+                          @for (seance of seances(); track seance.seance_id) {
+                            <option [value]="seance.seance_id">
+                              {{ seance.date }} · {{ seance.heure_debut }} — {{ seance.heure_fin }}
+                              · {{ seance.activite }}
+                            </option>
+                          }
+                        </select>
+                      </div>
+
+                      @if (seanceSelectionnee(); as seance) {
+                        <p class="places-summary" aria-live="polite">
+                          {{ seance.places_restantes }} place(s) restante(s) sur
+                          {{ seance.places_max }}
+                        </p>
+                      }
+
+                      <form
+                        class="add-client-form"
+                        (submit)="$event.preventDefault(); ajouterClient()"
+                      >
+                        <div class="manager-field">
+                          <label for="client-a-ajouter">Ajouter un client</label>
+                          <select
+                            id="client-a-ajouter"
+                            #clientSelection
+                            [value]="clientSelectionneId() ?? ''"
+                            (change)="changerClient(clientSelection.value)"
+                            [disabled]="
+                              clientsDisponibles().length === 0 ||
+                              chargementInscriptions() ||
+                              operationEnCours()
+                            "
+                          >
+                            <option value="">Choisir un client…</option>
+                            @for (client of clientsDisponibles(); track client.client_id) {
+                              <option [value]="client.client_id">
+                                {{ client.nom }} · {{ client.email }}
+                              </option>
+                            }
+                          </select>
+                        </div>
+                        <button
+                          class="button button-primary"
+                          type="submit"
+                          [disabled]="
+                            clientSelectionneId() === null ||
+                            seanceSelectionnee()?.places_restantes === 0 ||
+                            chargementInscriptions() ||
+                            operationEnCours()
+                          "
+                        >
+                          {{ operationEnCours() ? 'En cours…' : 'Ajouter à la séance' }}
+                        </button>
+                      </form>
+
+                      @if (messageSucces()) {
+                        <p class="manager-success" role="status">{{ messageSucces() }}</p>
+                      }
+
+                      <div class="enrolled-clients">
+                        <h2>Clients inscrits ({{ inscriptions().length }})</h2>
+                        @if (chargementInscriptions()) {
+                          <p class="no-enrollments" role="status">
+                            Chargement des inscriptions…
+                          </p>
+                        } @else if (inscriptions().length === 0) {
+                          <p class="no-enrollments">Aucun client n’est encore inscrit.</p>
+                        } @else {
+                          <ul>
+                            @for (
+                              inscription of inscriptions();
+                              track inscription.inscription_seance_id
+                            ) {
+                              <li>
+                                <div class="client-details">
+                                  <strong>{{ inscription.nom }}</strong>
+                                  <span>{{ inscription.email }}</span>
+                                  <small>
+                                    {{
+                                      inscription.abonnement_utilise
+                                        ? 'Crédit d’abonnement'
+                                        : 'Sans crédit'
+                                    }}
+                                  </small>
+                                </div>
+                                @if (
+                                  inscriptionEnConfirmation() === inscription.inscription_seance_id
+                                ) {
+                                  <div class="withdraw-confirmation">
+                                    <span>Confirmer le retrait ?</span>
+                                    <button
+                                      class="button button-danger"
+                                      type="button"
+                                      [disabled]="operationEnCours()"
+                                      (click)="confirmerRetrait(inscription)"
+                                    >
+                                      Confirmer
+                                    </button>
+                                    <button
+                                      class="button button-quiet"
+                                      type="button"
+                                      [disabled]="operationEnCours()"
+                                      (click)="annulerRetrait()"
+                                    >
+                                      Garder
+                                    </button>
+                                  </div>
+                                } @else {
+                                  <button
+                                    class="button button-outline withdraw-button"
+                                    type="button"
+                                    [disabled]="operationEnCours()"
+                                    (click)="demanderRetrait(inscription.inscription_seance_id)"
+                                  >
+                                    Retirer
+                                  </button>
+                                }
+                              </li>
+                            }
+                          </ul>
+                        }
+                      </div>
+                    </div>
+                  </div>
+                }
+              </article>
+            </section>
+          }
+
+          @if (sectionActive() === 'seances') {
+            <section class="content-card historique-seances" aria-labelledby="titre-historique-seances">
+              <div class="card-heading">
+                <div>
+                  <span class="eyebrow">SUIVI DU PLANNING</span>
+                  <h2 id="titre-historique-seances">Historique des séances annulées</h2>
+                </div>
+                <span class="coming-badge">{{ seancesAnnulees().length }} séance(s)</span>
+              </div>
+              <p class="history-note">
+                Une séance ne peut être réactivée que si elle est à venir et qu’aucune période de
+                fermeture ne couvre sa date. Les inscriptions annulées ne sont pas rétablies.
+              </p>
+              @if (erreurHistorique()) {
+                <p class="form-error" role="alert">{{ erreurHistorique() }}</p>
+              }
+              @if (messageHistorique()) {
+                <p class="manager-success" role="status">{{ messageHistorique() }}</p>
+              }
+              @if (chargementHistorique()) {
+                <p class="manager-feedback" role="status">
+                  Chargement de l’historique des séances…
+                </p>
+              } @else if (seancesAnnulees().length === 0) {
+                <p class="no-enrollments">Aucune séance annulée dans l’historique.</p>
+              } @else {
+                <ul class="annulled-session-list">
+                  @for (seance of seancesAnnulees(); track seance.seance_id) {
+                    <li>
+                      <div class="annulled-session-details">
+                        <strong>{{ seance.activite }} · {{ seance.date }}</strong>
+                        <span>{{ seance.heure_debut }} — {{ seance.heure_fin }}</span>
+                        <small>Motif : {{ seance.motif_annulation ?? 'Non renseigné' }}</small>
+                        @if (seance.motif_blocage_reactivation) {
+                          <small class="history-blocked">
+                            {{ seance.motif_blocage_reactivation }}
+                          </small>
+                        }
+                      </div>
+                      <button
+                        class="button button-outline"
+                        type="button"
+                        [disabled]="
+                          seance.motif_blocage_reactivation !== null ||
+                          operationReactivationId() !== null
+                        "
+                        (click)="reactiverSeance(seance)"
+                      >
+                        {{
+                          operationReactivationId() === seance.seance_id
+                            ? 'Réactivation…'
+                            : 'Réactiver la séance'
+                        }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </section>
+          }
+
+          @if (sectionActive() === 'apercu') {
+            <section class="content-grid lower-grid">
+              <article class="content-card">
+                <div class="card-heading">
+                  <div>
+                    <span class="eyebrow">SUIVI CLIENT</span>
+                    <h2>Abonnements</h2>
+                  </div>
+                  <button
+                    class="button button-outline"
+                    type="button"
+                    disabled
+                    title="Disponible dans une prochaine étape"
+                  >
+                    Consulter
+                  </button>
+                </div>
+                <div class="compact-empty">
+                  <span aria-hidden="true">◷</span>
+                  <p>L’historique des abonnements apparaîtra dans cet espace.</p>
+                </div>
+              </article>
+
+              <article class="content-card">
+                <div class="card-heading">
+                  <div>
+                    <span class="eyebrow">VOTRE COMMUNAUTÉ</span>
+                    <h2>Clients</h2>
+                  </div>
+                  <a class="button button-outline" routerLink="/gestionnaire/clients">
+                    Voir les clients
+                  </a>
+                </div>
+                <div class="compact-empty">
+                  <span aria-hidden="true">♙</span>
+                  <p>Les fiches clients seront accessibles ici.</p>
+                </div>
+              </article>
+            </section>
+          }
+
+          @if (sectionActive() === 'clients') {
+            <section class="content-card" aria-labelledby="titre-clients">
+              <div class="card-heading">
+                <div>
+                  <span class="eyebrow">VOTRE COMMUNAUTÉ</span>
+                  <h1 id="titre-clients">Clients</h1>
+                </div>
+                <span class="coming-badge">{{ clients().length }} client(s)</span>
+              </div>
+              <div class="enrolled-clients">
+                @if (chargementGestionnaire()) {
+                  <p class="manager-feedback" role="status">Chargement des clients…</p>
+                } @else if (clients().length === 0) {
+                  <div class="empty-state">
+                    <span class="empty-illustration" aria-hidden="true">♙</span>
+                    <strong>Aucun client disponible</strong>
+                    <p>Les clients apparaîtront ici dès qu’ils seront enregistrés.</p>
+                  </div>
+                } @else {
+                  <ul>
+                    @for (client of clients(); track client.client_id) {
+                      <li>
+                        <div class="client-details">
+                          <strong>{{ client.nom }}</strong>
+                          <span>{{ client.email }}</span>
+                        </div>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+            </section>
+          }
+
+          @if (sectionActive() === 'fermetures' || sectionActive() === 'apercu') {
+            <section class="content-card closure-manager">
+              <div class="card-heading">
+                <div>
+                  <span class="eyebrow">CALENDRIER DU CENTRE</span>
+                  @if (sectionActive() === 'apercu') {
+                    <h2>Périodes de congé et de fermeture</h2>
+                  } @else {
+                    <h1>Périodes de congé et de fermeture</h1>
+                  }
+                </div>
+                <span class="coming-badge">{{ periodesFermeture().length }} période(s)</span>
+              </div>
+              <p class="closure-warning">
+                L’ajout ou la modification d’une période annule les séances futures concernées ainsi
+                que leurs inscriptions. Les crédits d’abonnement utilisés sont restitués. Supprimer
+                une période ne réactive pas automatiquement les séances déjà annulées.
+              </p>
+              @if (erreurFermeture()) {
+                <p class="form-error" role="alert">{{ erreurFermeture() }}</p>
+              }
+              @if (messageFermeture()) {
+                <p class="manager-success" role="status">{{ messageFermeture() }}</p>
+              }
+
+              <div class="closure-layout">
+                <form
+                  class="closure-form"
+                  [formGroup]="formulairePeriodeFermeture"
+                  (submit)="$event.preventDefault(); enregistrerPeriodeFermeture()"
+                  novalidate
+                >
+                  <h2>
+                    {{
+                      periodeEnModification() === null
+                        ? 'Ajouter une période'
+                        : 'Modifier la période'
+                    }}
+                  </h2>
+                  <div class="closure-date-fields">
+                    <div class="manager-field">
+                      <label for="fermeture-date-debut">Date de début</label>
+                      <input id="fermeture-date-debut" type="date" formControlName="date_debut" />
+                    </div>
+                    <div class="manager-field">
+                      <label for="fermeture-date-fin">Date de fin</label>
+                      <input id="fermeture-date-fin" type="date" formControlName="date_fin" />
+                    </div>
+                  </div>
+                  <div class="manager-field">
+                    <label for="fermeture-motif">Motif de la fermeture</label>
+                    <input
+                      id="fermeture-motif"
+                      type="text"
+                      maxlength="200"
+                      formControlName="motif"
+                      placeholder="Ex. congés d’été"
+                    />
+                  </div>
+                  <div class="closure-form-actions">
+                    <button
+                      class="button button-primary"
+                      type="submit"
+                      [disabled]="operationFermetureEnCours()"
+                    >
+                      {{
+                        operationFermetureEnCours()
+                          ? 'Enregistrement…'
+                          : periodeEnModification() === null
+                            ? 'Ajouter la fermeture'
+                            : 'Enregistrer les modifications'
+                      }}
+                    </button>
+                    @if (periodeEnModification() !== null) {
+                      <button
+                        class="button button-quiet"
+                        type="button"
+                        [disabled]="operationFermetureEnCours()"
+                        (click)="annulerModificationPeriode()"
+                      >
+                        Annuler
+                      </button>
+                    }
+                  </div>
+                </form>
+
+                <div class="closure-list">
+                  <h2>Périodes enregistrées</h2>
+                  @if (chargementFermetures()) {
+                    <p class="no-enrollments" role="status">Chargement des périodes…</p>
+                  } @else if (periodesFermeture().length === 0) {
+                    <p class="no-enrollments">Aucune période de fermeture n’est enregistrée.</p>
+                  } @else {
+                    <ul>
+                      @for (periode of periodesFermeture(); track periode.periode_fermeture_id) {
+                        <li>
+                          <div class="closure-period-details">
+                            <strong>{{ periode.motif }}</strong>
+                            <span>
+                              {{ formaterDatePeriode(periode.date_debut) }}
+                              @if (periode.date_debut !== periode.date_fin) {
+                                — {{ formaterDatePeriode(periode.date_fin) }}
+                              }
+                            </span>
+                          </div>
+                          @if (periodeEnSuppression() === periode.periode_fermeture_id) {
+                            <div class="withdraw-confirmation">
+                              <span>Supprimer cette période ?</span>
+                              <button
+                                class="button button-danger"
+                                type="button"
+                                [disabled]="operationFermetureEnCours()"
+                                (click)="supprimerPeriodeFermeture(periode.periode_fermeture_id)"
+                              >
+                                Confirmer
+                              </button>
+                              <button
+                                class="button button-quiet"
+                                type="button"
+                                [disabled]="operationFermetureEnCours()"
+                                (click)="annulerSuppressionPeriode()"
+                              >
+                                Garder
+                              </button>
+                            </div>
+                          } @else {
+                            <div class="closure-period-actions">
+                              <button
+                                class="button button-outline"
+                                type="button"
+                                [disabled]="operationFermetureEnCours()"
+                                (click)="modifierPeriodeFermeture(periode)"
+                              >
+                                Modifier
+                              </button>
+                              <button
+                                class="button button-outline"
+                                type="button"
+                                [disabled]="operationFermetureEnCours()"
+                                (click)="demanderSuppressionPeriode(periode.periode_fermeture_id)"
+                              >
+                                Supprimer
+                              </button>
+                            </div>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  }
+                </div>
+              </div>
+            </section>
+          }
+
+          <footer class="dashboard-footer">
+            <span>Kinéline · Aqualine Tubize</span>
+            <span>Interface gestionnaire · Première étape</span>
+          </footer>
+        </div>
+      </div>
+    </main>
+  }
+</div>

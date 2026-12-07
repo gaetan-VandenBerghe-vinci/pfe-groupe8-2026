@@ -70,9 +70,32 @@ export interface ReservationAnnulee {
   seances_restantes: number | null;
 }
 
+export interface CoordonneesInvite {
+  nom: string;
+  email: string;
+}
+
+export interface ReservationInviteCreee {
+  email_envoye: boolean;
+}
+
+export interface AnnulationInvite {
+  activite: string;
+  date_seance: string;
+  heure_debut: string;
+  annulation_possible: boolean;
+  reservation_annulee: boolean;
+}
+
 export interface JourFerie {
   date: string;
   nom: string;
+}
+
+export interface PeriodeFermetureCalendrier {
+  date_debut: string;
+  date_fin: string;
+  motif: string;
 }
 
 export interface NotificationItem {

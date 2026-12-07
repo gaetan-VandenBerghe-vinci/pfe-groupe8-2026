@@ -818,11 +818,14 @@ fn code_erreur_reservation(error: &ReservationErreur) -> &'static str {
         ReservationErreur::AbonnementExpire => "abonnement_expire",
         ReservationErreur::AbonnementEpuise => "abonnement_epuise",
         ReservationErreur::AbonnementInvalide => "abonnement_invalide",
+        ReservationErreur::AbonnementUtilisable => "abonnement_utilisable",
+        ReservationErreur::CoordonneesInvitesInvalides => "coordonnees_invite_invalides",
+        ReservationErreur::LienAnnulationInvalide => "lien_annulation_invalide",
         ReservationErreur::InscriptionIntrouvable => "inscription_introuvable",
         ReservationErreur::NonAuthentifie => "auth_requise",
         ReservationErreur::FiltresInvalides => "requete_invalide",
         ReservationErreur::AnnulationTropTard => "annulation_trop_tard",
-        ReservationErreur::ErreurBase(_) => "erreur_interne",
+        ReservationErreur::ErreurBase(_) | ReservationErreur::ErreurJeton => "erreur_interne",
     }
 }
 
@@ -910,6 +913,9 @@ mod tests {
                 .connect_lazy("postgres://test:test@127.0.0.1/test")
                 .unwrap(),
             jwt_secret: "test-secret-with-at-least-32-bytes".to_owned(),
+            notifications:
+                crate::services::notifications::ServiceNotifications::depuis_configuration()
+                    .unwrap(),
             mollie_api_key: None,
             mollie_webhook_url: None,
             mollie_return_url: None,

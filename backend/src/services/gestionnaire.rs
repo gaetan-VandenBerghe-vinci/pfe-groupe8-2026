@@ -1,0 +1,1078 @@
+use std::{
+    collections::{HashMap, HashSet},
+    env,
+};
+
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{delete, get, put},
+};
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use sqlx::{PgPool, Postgres, Transaction};
+
+use crate::{
+    models::gestionnaire::{
+        ClientGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
+        InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
+        PeriodeFermetureRequete, ResultatFermetureGestionnaire, SeanceAnnuleeGestionnaire,
+        SeanceGestionnaire,
+    },
+    services::notifications::ServiceNotifications,
+    state::AppState,
+};
+
+const COOKIE_NAME: &str = "gestionnaire_session";
+const DUREE_SESSION_SECONDES: i64 = 8 * 60 * 60;
+
+#[derive(Deserialize)]
+pub struct IdentifiantsGestionnaire {
+    email: String,
+    mot_de_passe: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct ProfilGestionnaire {
+    admin_id: i32,
+    nom: String,
+    prenom: String,
+    email: String,
+}
+
+fn jeton_cookie(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(header::COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .filter_map(|cookie| cookie.trim().split_once('='))
+        .find_map(|(nom, valeur)| (nom == COOKIE_NAME).then(|| valeur.to_owned()))
+}
+
+async fn verifier_acces_gestionnaire(
+    entetes: &HeaderMap,
+    base_donnees: &PgPool,
+) -> Result<(), StatusCode> {
+    let jeton = jeton_cookie(entetes).ok_or(StatusCode::UNAUTHORIZED)?;
+    let session_valide: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1
+             FROM sessions_gestionnaire
+             WHERE token_hash = md5($1) AND expire_le > CURRENT_TIMESTAMP
+         )",
+    )
+    .bind(jeton)
+    .fetch_one(base_donnees)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if session_valide {
+        Ok(())
+    } else {
+        Err(StatusCode::UNAUTHORIZED)
+    }
+}
+
+pub fn routes_gestionnaire() -> Router<AppState> {
+    Router::new()
+        .route("/seances", get(lister_seances_gestionnaire))
+        .route(
+            "/seances/annulees",
+            get(lister_seances_annulees_gestionnaire),
+        )
+        .route(
+            "/seances/{seance_id}/reactiver",
+            put(reactiver_seance_gestionnaire),
+        )
+        .route("/clients", get(lister_clients_gestionnaire))
+        .route(
+            "/seances/{seance_id}/inscriptions",
+            get(lister_inscriptions_seance).post(ajouter_client_seance),
+        )
+        .route(
+            "/inscriptions/{inscription_id}",
+            delete(retirer_client_seance),
+        )
+        .route(
+            "/fermetures",
+            get(lister_periodes_fermeture).post(creer_periode_fermeture),
+        )
+        .route(
+            "/fermetures/{periode_id}",
+            put(modifier_periode_fermeture).delete(supprimer_periode_fermeture),
+        )
+}
+
+async fn lister_seances_gestionnaire(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<SeanceGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let seances = sqlx::query_as::<_, SeanceGestionnaire>(
+        "SELECT s.seance_id,
+                ts.nom AS activite,
+                to_char(s.date, 'DD/MM/YYYY') AS date,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut,
+                to_char(s.heure_fin AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_fin,
+                s.places_max,
+                GREATEST(
+                    s.places_max - (
+                        SELECT COUNT(*)::integer
+                        FROM inscriptions_seances AS i
+                        WHERE i.seance_id = s.seance_id
+                          AND i.date_annulation IS NULL
+                    ),
+                    0
+                ) AS places_restantes
+         FROM seances AS s
+         JOIN creneaux_recurrents AS cr
+           ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
+         WHERE s.etat = 'scheduled'
+           AND s.heure_debut > CURRENT_TIMESTAMP
+         ORDER BY s.heure_debut, s.seance_id",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(seances))
+}
+
+async fn lister_seances_annulees_gestionnaire(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<SeanceAnnuleeGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let seances = sqlx::query_as::<_, SeanceAnnuleeGestionnaire>(
+        "SELECT s.seance_id,
+                ts.nom AS activite,
+                to_char(s.date, 'DD/MM/YYYY') AS date,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut,
+                to_char(s.heure_fin AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_fin,
+                s.motif_annulation,
+                CASE
+                    WHEN s.heure_debut <= statement_timestamp()
+                        THEN 'Cette séance est passée.'
+                    WHEN EXISTS (
+                        SELECT 1
+                        FROM periodes_fermeture AS pf
+                        WHERE s.date BETWEEN pf.date_debut AND pf.date_fin
+                    )
+                        THEN 'Une période de fermeture couvre cette date.'
+                    ELSE NULL
+                END AS motif_blocage_reactivation
+         FROM seances AS s
+         JOIN creneaux_recurrents AS cr
+           ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
+         WHERE s.etat = 'cancelled'
+         ORDER BY s.date DESC, s.heure_debut DESC, s.seance_id DESC",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(seances))
+}
+
+async fn reactiver_seance_gestionnaire(
+    State(etat_application): State<AppState>,
+    Path(id_seance): Path<i32>,
+    entetes: HeaderMap,
+) -> Result<StatusCode, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    sqlx::query("LOCK TABLE periodes_fermeture IN SHARE MODE")
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let seance = sqlx::query_as::<_, SeanceReactivableGestionnaire>(
+        "SELECT s.etat,
+                s.heure_debut > statement_timestamp() AS est_future,
+                EXISTS (
+                    SELECT 1
+                    FROM periodes_fermeture AS pf
+                    WHERE s.date BETWEEN pf.date_debut AND pf.date_fin
+                ) AS periode_fermeture
+         FROM seances AS s
+         WHERE s.seance_id = $1
+         FOR UPDATE OF s",
+    )
+    .bind(id_seance)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if seance.etat != "cancelled"
+        || !peut_reactiver_seance(seance.est_future, seance.periode_fermeture)
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    let resultat = sqlx::query(
+        "UPDATE seances
+         SET etat = 'scheduled', motif_annulation = NULL
+         WHERE seance_id = $1
+           AND etat = 'cancelled'
+           AND heure_debut > statement_timestamp()
+           AND NOT EXISTS (
+               SELECT 1
+               FROM periodes_fermeture AS pf
+               WHERE seances.date BETWEEN pf.date_debut AND pf.date_fin
+           )",
+    )
+    .bind(id_seance)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if resultat.rows_affected() != 1 {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(sqlx::FromRow)]
+struct SeanceReactivableGestionnaire {
+    etat: String,
+    est_future: bool,
+    periode_fermeture: bool,
+}
+
+fn peut_reactiver_seance(est_future: bool, periode_fermeture: bool) -> bool {
+    est_future && !periode_fermeture
+}
+
+async fn lister_clients_gestionnaire(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<ClientGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let clients = sqlx::query_as::<_, ClientGestionnaire>(
+        "SELECT client_id, nom, email
+         FROM clients
+         ORDER BY nom, email",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(clients))
+}
+
+async fn lister_inscriptions_seance(
+    State(etat_application): State<AppState>,
+    Path(id_seance): Path<i32>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<InscriptionGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let inscriptions = sqlx::query_as::<_, InscriptionGestionnaire>(
+        "SELECT i.inscription_seance_id,
+                c.client_id,
+                c.nom,
+                c.email,
+                (i.ligne_abonnement_id IS NOT NULL OR i.abonnement_id IS NOT NULL)
+                    AS abonnement_utilise
+         FROM inscriptions_seances AS i
+         JOIN clients AS c ON c.client_id = i.client_id
+         WHERE i.seance_id = $1 AND i.date_annulation IS NULL
+         ORDER BY c.nom, c.email",
+    )
+    .bind(id_seance)
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(inscriptions))
+}
+
+async fn lister_periodes_fermeture(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<PeriodeFermetureGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let periodes = sqlx::query_as::<_, PeriodeFermetureGestionnaire>(
+        "SELECT periode_fermeture_id, date_debut, date_fin, motif
+         FROM periodes_fermeture
+         ORDER BY date_debut DESC, periode_fermeture_id DESC",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(periodes))
+}
+
+async fn creer_periode_fermeture(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+    Json(requete): Json<PeriodeFermetureRequete>,
+) -> Result<(StatusCode, Json<ResultatFermetureGestionnaire>), StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let requete = valider_periode_fermeture(requete)?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    sqlx::query(
+        "INSERT INTO periodes_fermeture (date_debut, date_fin, motif)
+         VALUES ($1, $2, $3)",
+    )
+    .bind(requete.date_debut)
+    .bind(requete.date_fin)
+    .bind(&requete.motif)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let resultat =
+        appliquer_fermeture(transaction, &etat_application.notifications, requete).await?;
+
+    Ok((StatusCode::CREATED, Json(resultat)))
+}
+
+async fn modifier_periode_fermeture(
+    State(etat_application): State<AppState>,
+    Path(id_periode): Path<i32>,
+    entetes: HeaderMap,
+    Json(requete): Json<PeriodeFermetureRequete>,
+) -> Result<Json<ResultatFermetureGestionnaire>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let requete = valider_periode_fermeture(requete)?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let periode_modifiee = sqlx::query_scalar::<_, i32>(
+        "UPDATE periodes_fermeture
+         SET date_debut = $1, date_fin = $2, motif = $3
+         WHERE periode_fermeture_id = $4
+         RETURNING periode_fermeture_id",
+    )
+    .bind(requete.date_debut)
+    .bind(requete.date_fin)
+    .bind(&requete.motif)
+    .bind(id_periode)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if periode_modifiee.is_none() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    let resultat =
+        appliquer_fermeture(transaction, &etat_application.notifications, requete).await?;
+
+    Ok(Json(resultat))
+}
+
+async fn supprimer_periode_fermeture(
+    State(etat_application): State<AppState>,
+    Path(id_periode): Path<i32>,
+    entetes: HeaderMap,
+) -> Result<StatusCode, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let resultat = sqlx::query(
+        "DELETE FROM periodes_fermeture
+         WHERE periode_fermeture_id = $1",
+    )
+    .bind(id_periode)
+    .execute(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if resultat.rows_affected() == 0 {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+struct PeriodeFermetureValidee {
+    date_debut: NaiveDate,
+    date_fin: NaiveDate,
+    motif: String,
+}
+
+fn valider_periode_fermeture(
+    requete: PeriodeFermetureRequete,
+) -> Result<PeriodeFermetureValidee, StatusCode> {
+    let motif = requete.motif.trim().to_owned();
+    if requete.date_debut > requete.date_fin || motif.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    Ok(PeriodeFermetureValidee {
+        date_debut: requete.date_debut,
+        date_fin: requete.date_fin,
+        motif,
+    })
+}
+
+#[derive(sqlx::FromRow)]
+struct InscriptionAnnuleeFermeture {
+    seance_id: i32,
+    ligne_abonnement_id: Option<i32>,
+    abonnement_id: Option<i32>,
+    email: String,
+    activite: String,
+    date_seance: String,
+    heure_debut: String,
+}
+
+async fn appliquer_fermeture(
+    mut transaction: Transaction<'_, Postgres>,
+    notifications: &ServiceNotifications,
+    requete: PeriodeFermetureValidee,
+) -> Result<ResultatFermetureGestionnaire, StatusCode> {
+    let (resultat, inscriptions) = annuler_seances_periode(
+        &mut transaction,
+        requete.date_debut,
+        requete.date_fin,
+        &requete.motif,
+    )
+    .await?;
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    if !inscriptions.is_empty() {
+        let notifications = notifications.clone();
+        let motif = requete.motif;
+        tokio::spawn(async move {
+            let mut destinataires = HashSet::new();
+            for inscription in inscriptions {
+                if !destinataires.insert((
+                    inscription.seance_id,
+                    inscription.email.trim().to_lowercase(),
+                )) {
+                    continue;
+                }
+                if let Err(erreur) = notifications
+                    .notifier_annulation_seance(
+                        &inscription.email,
+                        &inscription.activite,
+                        &inscription.date_seance,
+                        &inscription.heure_debut,
+                        &motif,
+                    )
+                    .await
+                {
+                    eprintln!(
+                        "Échec de la notification d’annulation de la séance {} : {erreur}",
+                        inscription.seance_id
+                    );
+                }
+            }
+        });
+    }
+
+    Ok(resultat)
+}
+
+async fn annuler_seances_periode(
+    transaction: &mut Transaction<'_, Postgres>,
+    date_debut: NaiveDate,
+    date_fin: NaiveDate,
+    motif: &str,
+) -> Result<
+    (
+        ResultatFermetureGestionnaire,
+        Vec<InscriptionAnnuleeFermeture>,
+    ),
+    StatusCode,
+> {
+    let seances = sqlx::query_scalar::<_, i32>(
+        "SELECT seance_id
+         FROM seances
+         WHERE date BETWEEN $1 AND $2
+           AND etat = 'scheduled'
+           AND heure_debut > statement_timestamp()
+         ORDER BY seance_id
+         FOR UPDATE",
+    )
+    .bind(date_debut)
+    .bind(date_fin)
+    .fetch_all(&mut **transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    if seances.is_empty() {
+        return Ok((
+            ResultatFermetureGestionnaire {
+                seances_annulees: 0,
+                inscriptions_annulees: 0,
+                credits_restitues: 0,
+            },
+            Vec::new(),
+        ));
+    }
+
+    sqlx::query(
+        "UPDATE seances
+         SET etat = 'cancelled', motif_annulation = $2
+         WHERE seance_id = ANY($1)",
+    )
+    .bind(&seances)
+    .bind(motif)
+    .execute(&mut **transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let inscriptions = sqlx::query_as::<_, InscriptionAnnuleeFermeture>(
+        "WITH inscriptions_annulees AS (
+             UPDATE inscriptions_seances
+             SET date_annulation = statement_timestamp()
+             WHERE seance_id = ANY($1) AND date_annulation IS NULL
+             RETURNING seance_id, client_id, email_invite, ligne_abonnement_id, abonnement_id
+         )
+         SELECT i.seance_id, i.ligne_abonnement_id, i.abonnement_id,
+                COALESCE(c.email, i.email_invite) AS email,
+                ts.nom AS activite,
+                to_char(s.date, 'DD/MM/YYYY') AS date_seance,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut
+         FROM inscriptions_annulees AS i
+         LEFT JOIN clients AS c ON c.client_id = i.client_id
+         JOIN seances AS s ON s.seance_id = i.seance_id
+         JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id",
+    )
+    .bind(&seances)
+    .fetch_all(&mut **transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let mut credits_abonnement = HashMap::<i32, i32>::new();
+    let mut credits_abonnement_legacy = HashMap::<i32, i32>::new();
+    let mut nombre_credits_restitues = 0;
+    for inscription in &inscriptions {
+        if let Some(id_ligne_abonnement) = inscription.ligne_abonnement_id {
+            *credits_abonnement.entry(id_ligne_abonnement).or_default() += 1;
+            nombre_credits_restitues += 1;
+        } else if let Some(id_abonnement_legacy) = inscription.abonnement_id {
+            *credits_abonnement_legacy
+                .entry(id_abonnement_legacy)
+                .or_default() += 1;
+            nombre_credits_restitues += 1;
+        }
+    }
+
+    for (id_ligne_abonnement, nombre_credits) in credits_abonnement {
+        let resultat = sqlx::query(
+            "UPDATE abonnement_clients
+             SET nb_seance_restante = nb_seance_restante + $2,
+                 statut = CASE WHEN statut = 'TERMINE' THEN 'ACTIF' ELSE statut END
+             WHERE ligne_abonnement_id = $1",
+        )
+        .bind(id_ligne_abonnement)
+        .bind(nombre_credits)
+        .execute(&mut **transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if resultat.rows_affected() != 1 {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    for (id_abonnement_legacy, nombre_credits) in credits_abonnement_legacy {
+        let resultat = sqlx::query(
+            "UPDATE abonnements_legacy
+             SET seances_restantes = LEAST(seances_total, seances_restantes + $2),
+                 etat = CASE WHEN etat = 'epuise' THEN 'actif' ELSE etat END
+             WHERE abonnement_id = $1",
+        )
+        .bind(id_abonnement_legacy)
+        .bind(nombre_credits)
+        .execute(&mut **transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if resultat.rows_affected() != 1 {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    Ok((
+        ResultatFermetureGestionnaire {
+            seances_annulees: seances.len(),
+            inscriptions_annulees: inscriptions.len(),
+            credits_restitues: nombre_credits_restitues,
+        },
+        inscriptions,
+    ))
+}
+
+#[derive(sqlx::FromRow)]
+struct SeanceAInscrire {
+    seance_id: i32,
+    type_sport_id: i32,
+    date: NaiveDate,
+    places_max: i32,
+    etat: String,
+    est_future: bool,
+    periode_fermeture: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct AbonnementDisponibleGestionnaire {
+    ligne_abonnement_id: i32,
+}
+
+async fn ajouter_client_seance(
+    State(etat_application): State<AppState>,
+    Path(id_seance): Path<i32>,
+    entetes: HeaderMap,
+    Json(requete): Json<InscriptionClientGestionnaire>,
+) -> Result<(StatusCode, Json<InscriptionCreeeGestionnaire>), StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let seance = sqlx::query_as::<_, SeanceAInscrire>(
+        "SELECT s.seance_id,
+                cr.type_sport_id,
+                s.date,
+                s.places_max,
+                s.etat,
+                s.heure_debut > statement_timestamp() AS est_future,
+                EXISTS (
+                    SELECT 1
+                    FROM periodes_fermeture AS pf
+                    WHERE s.date BETWEEN pf.date_debut AND pf.date_fin
+                ) AS periode_fermeture
+         FROM seances AS s
+         JOIN creneaux_recurrents AS cr
+           ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         WHERE s.seance_id = $1
+         FOR UPDATE OF s",
+    )
+    .bind(id_seance)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if seance.etat != "scheduled" || !seance.est_future || seance.periode_fermeture {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    let client_existant: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM clients WHERE client_id = $1)")
+            .bind(requete.client_id)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !client_existant {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    let (deja_inscrit, nombre_inscriptions): (bool, i64) = sqlx::query_as(
+        "SELECT COALESCE(bool_or(client_id = $2), false), COUNT(*)
+         FROM inscriptions_seances
+         WHERE seance_id = $1 AND date_annulation IS NULL",
+    )
+    .bind(seance.seance_id)
+    .bind(requete.client_id)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if deja_inscrit || nombre_inscriptions >= i64::from(seance.places_max) {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    let abonnement = sqlx::query_as::<_, AbonnementDisponibleGestionnaire>(
+        "SELECT ac.ligne_abonnement_id
+         FROM abonnement_clients AS ac
+         JOIN abonnements AS a ON a.abonnement_id = ac.abo_id
+         WHERE ac.client_id = $1
+           AND a.type_sport_id = $2
+           AND ac.statut = 'ACTIF'
+           AND ac.date_debut <= $3
+           AND ac.date_fin >= $3
+           AND ac.nb_seance_restante > 0
+         ORDER BY ac.date_fin, ac.ligne_abonnement_id
+         LIMIT 1
+         FOR UPDATE OF ac",
+    )
+    .bind(requete.client_id)
+    .bind(seance.type_sport_id)
+    .bind(seance.date)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let id_ligne_abonnement = abonnement
+        .as_ref()
+        .map(|abonnement| abonnement.ligne_abonnement_id);
+    let seances_restantes = if let Some(abonnement) = abonnement.as_ref() {
+        Some(
+            sqlx::query_scalar::<_, i32>(
+                "UPDATE abonnement_clients
+                 SET nb_seance_restante = nb_seance_restante - 1,
+                     statut = CASE WHEN nb_seance_restante = 1 THEN 'TERMINE' ELSE statut END
+                 WHERE ligne_abonnement_id = $1 AND nb_seance_restante > 0
+                 RETURNING nb_seance_restante",
+            )
+            .bind(abonnement.ligne_abonnement_id)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        )
+    } else {
+        None
+    };
+
+    let inscription_seance_id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO inscriptions_seances (
+             seance_id,
+             client_id,
+             ligne_abonnement_id,
+             status_paiement,
+             client_reservant_id
+         )
+         VALUES ($1, $2, $3, 'non_requis', $2)
+         RETURNING inscription_seance_id",
+    )
+    .bind(seance.seance_id)
+    .bind(requete.client_id)
+    .bind(id_ligne_abonnement)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(|erreur| {
+        if matches!(&erreur, sqlx::Error::Database(database) if database.is_unique_violation()) {
+            StatusCode::CONFLICT
+        } else {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    })?;
+
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(InscriptionCreeeGestionnaire {
+            inscription_seance_id,
+            seances_restantes,
+        }),
+    ))
+}
+
+async fn retirer_client_seance(
+    State(etat_application): State<AppState>,
+    Path(id_inscription): Path<i64>,
+    entetes: HeaderMap,
+) -> Result<Json<InscriptionRetireeGestionnaire>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let id_seance = sqlx::query_scalar::<_, i32>(
+        "SELECT seance_id
+         FROM inscriptions_seances
+         WHERE inscription_seance_id = $1 AND date_annulation IS NULL",
+    )
+    .bind(id_inscription)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    let seance_future: Option<bool> = sqlx::query_scalar(
+        "SELECT heure_debut > statement_timestamp()
+         FROM seances
+         WHERE seance_id = $1 AND etat = 'scheduled'
+         FOR UPDATE",
+    )
+    .bind(id_seance)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if seance_future != Some(true) {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    let (ligne_abonnement_id, abonnement_legacy_id): (Option<i32>, Option<i32>) = sqlx::query_as(
+        "SELECT ligne_abonnement_id, abonnement_id
+             FROM inscriptions_seances
+             WHERE inscription_seance_id = $1 AND date_annulation IS NULL
+             FOR UPDATE",
+    )
+    .bind(id_inscription)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    sqlx::query(
+        "UPDATE inscriptions_seances
+         SET date_annulation = statement_timestamp()
+         WHERE inscription_seance_id = $1",
+    )
+    .bind(id_inscription)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let seances_restantes = if let Some(id_ligne_abonnement) = ligne_abonnement_id {
+        Some(
+            sqlx::query_scalar::<_, i32>(
+                "UPDATE abonnement_clients
+                 SET nb_seance_restante = nb_seance_restante + 1,
+                     statut = CASE WHEN statut = 'TERMINE' THEN 'ACTIF' ELSE statut END
+                 WHERE ligne_abonnement_id = $1
+                 RETURNING nb_seance_restante",
+            )
+            .bind(id_ligne_abonnement)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        )
+    } else if let Some(id_abonnement_legacy) = abonnement_legacy_id {
+        Some(
+            sqlx::query_scalar::<_, i32>(
+                "UPDATE abonnements_legacy
+                 SET seances_restantes = LEAST(seances_total, seances_restantes + 1),
+                     etat = CASE WHEN etat = 'epuise' THEN 'actif' ELSE etat END
+                 WHERE abonnement_id = $1
+                 RETURNING seances_restantes",
+            )
+            .bind(id_abonnement_legacy)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        )
+    } else {
+        None
+    };
+
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(InscriptionRetireeGestionnaire { seances_restantes }))
+}
+
+fn cookie_session(jeton: &str) -> Result<HeaderValue, StatusCode> {
+    let secure =
+        env::var("ADMIN_COOKIE_SECURE").is_ok_and(|valeur| valeur.eq_ignore_ascii_case("true"));
+    let secure_attribute = if secure { "; Secure" } else { "" };
+
+    HeaderValue::from_str(&format!(
+        "{COOKIE_NAME}={jeton}; HttpOnly; SameSite=Strict; Path=/gestionnaire; Max-Age={DUREE_SESSION_SECONDES}{secure_attribute}"
+    ))
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+fn cookie_session_efface() -> HeaderValue {
+    HeaderValue::from_static(
+        "gestionnaire_session=; HttpOnly; SameSite=Strict; Path=/gestionnaire; Max-Age=0",
+    )
+}
+
+fn ancien_cookie_session_efface() -> HeaderValue {
+    HeaderValue::from_static(
+        "gestionnaire_session=; HttpOnly; SameSite=Strict; Path=/gestionnaire/auth; Max-Age=0",
+    )
+}
+
+pub async fn connexion(
+    State(state): State<AppState>,
+    Json(identifiants): Json<IdentifiantsGestionnaire>,
+) -> Result<Response, StatusCode> {
+    let email = identifiants.email.trim().to_lowercase();
+    if email.is_empty() || identifiants.mot_de_passe.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let profil = sqlx::query_as::<_, ProfilGestionnaire>(
+        "SELECT admin_id, nom, prenom, email
+         FROM administrateurs
+         WHERE lower(email) = $1
+           AND mot_de_passe_hash = crypt($2, mot_de_passe_hash)",
+    )
+    .bind(email)
+    .bind(&identifiants.mot_de_passe)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::UNAUTHORIZED)?;
+
+    let jeton: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
+        .fetch_one(&state.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    sqlx::query("DELETE FROM sessions_gestionnaire WHERE expire_le <= CURRENT_TIMESTAMP")
+        .execute(&state.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    sqlx::query(
+        "INSERT INTO sessions_gestionnaire (token_hash, admin_id, expire_le)
+         VALUES (md5($1), $2, CURRENT_TIMESTAMP + ($3 * INTERVAL '1 second'))",
+    )
+    .bind(&jeton)
+    .bind(profil.admin_id)
+    .bind(DUREE_SESSION_SECONDES)
+    .execute(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let mut response = Json(profil).into_response();
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, cookie_session(&jeton)?);
+    response
+        .headers_mut()
+        .append(header::SET_COOKIE, ancien_cookie_session_efface());
+    Ok(response)
+}
+
+pub async fn profil(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<ProfilGestionnaire>, StatusCode> {
+    let jeton = jeton_cookie(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
+    let profil = sqlx::query_as::<_, ProfilGestionnaire>(
+        "SELECT a.admin_id, a.nom, a.prenom, a.email
+         FROM sessions_gestionnaire AS sg
+         JOIN administrateurs AS a ON a.admin_id = sg.admin_id
+         WHERE sg.token_hash = md5($1) AND sg.expire_le > CURRENT_TIMESTAMP",
+    )
+    .bind(jeton)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::UNAUTHORIZED)?;
+
+    Ok(Json(profil))
+}
+
+pub async fn deconnexion(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    if let Some(jeton) = jeton_cookie(&headers) {
+        sqlx::query("DELETE FROM sessions_gestionnaire WHERE token_hash = md5($1)")
+            .bind(jeton)
+            .execute(&state.db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    }
+
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, cookie_session_efface());
+    response
+        .headers_mut()
+        .append(header::SET_COOKIE, ancien_cookie_session_efface());
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        ancien_cookie_session_efface, cookie_session, cookie_session_efface, jeton_cookie,
+        peut_reactiver_seance, valider_periode_fermeture,
+    };
+    use crate::models::gestionnaire::PeriodeFermetureRequete;
+    use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+    use chrono::NaiveDate;
+
+    #[test]
+    fn lit_le_cookie_gestionnaire_parmi_les_autres_cookies() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_static("theme=sombre; gestionnaire_session=abc123"),
+        );
+
+        assert_eq!(jeton_cookie(&headers).as_deref(), Some("abc123"));
+    }
+
+    #[test]
+    fn cookie_gestionnaire_couvre_les_routes_et_efface_l_ancienne_portee() {
+        let cookie = cookie_session("abc123").unwrap();
+        assert!(cookie.to_str().unwrap().contains("Path=/gestionnaire;"));
+        assert!(
+            ancien_cookie_session_efface()
+                .to_str()
+                .unwrap()
+                .contains("Path=/gestionnaire/auth; Max-Age=0")
+        );
+        assert!(
+            cookie_session_efface()
+                .to_str()
+                .unwrap()
+                .contains("Path=/gestionnaire; Max-Age=0")
+        );
+    }
+
+    #[test]
+    fn valide_les_dates_et_le_motif_d_une_fermeture() {
+        let periode = valider_periode_fermeture(PeriodeFermetureRequete {
+            date_debut: NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+            date_fin: NaiveDate::from_ymd_opt(2026, 8, 14).unwrap(),
+            motif: "  Congés d’été  ".to_owned(),
+        })
+        .unwrap();
+        assert_eq!(periode.motif, "Congés d’été");
+
+        assert!(matches!(
+            valider_periode_fermeture(PeriodeFermetureRequete {
+                date_debut: NaiveDate::from_ymd_opt(2026, 8, 15).unwrap(),
+                date_fin: NaiveDate::from_ymd_opt(2026, 8, 14).unwrap(),
+                motif: "Fermeture".to_owned(),
+            }),
+            Err(StatusCode::BAD_REQUEST)
+        ));
+        assert!(matches!(
+            valider_periode_fermeture(PeriodeFermetureRequete {
+                date_debut: NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+                date_fin: NaiveDate::from_ymd_opt(2026, 8, 14).unwrap(),
+                motif: "   ".to_owned(),
+            }),
+            Err(StatusCode::BAD_REQUEST)
+        ));
+    }
+
+    #[test]
+    fn ne_reactive_que_les_seances_futures_hors_fermeture() {
+        assert!(peut_reactiver_seance(true, false));
+        assert!(!peut_reactiver_seance(false, false));
+        assert!(!peut_reactiver_seance(true, true));
+    }
+}

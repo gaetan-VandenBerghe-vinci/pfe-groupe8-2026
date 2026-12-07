@@ -39,6 +39,7 @@
           <div class="calendar">
             @for (jour of semaine().jours; track jour.date) {
               @let jourFerie = resultat.joursFeries.get(jour.date);
+              @let motifsFermeture = resultat.fermetures.get(jour.date) ?? [];
               <div class="day" [class.today]="jour.aujourdhui" [class.holiday]="jourFerie">
                 <h3>
                   <time
@@ -54,6 +55,14 @@
                     <p class="holiday-label">
                       <strong>Jour férié</strong>
                       <span>{{ jourFerie }}</span>
+                    </p>
+                  }
+                  @if (motifsFermeture.length > 0) {
+                    <p class="holiday-label closure-label" role="status">
+                      <strong>Fermeture du centre</strong>
+                      @for (motif of motifsFermeture; track motif) {
+                        <span>{{ motif }}</span>
+                      }
                     </p>
                   }
                   @if (resultat.jours.get(jour.date); as seances) {
@@ -84,7 +93,7 @@
                                 } @else if (seance.places_restantes === 0) {
                                   {{ textes.complete }}
                                 } @else {
-                                  {{ textes.reserver }}
+                                  {{ connecte() ? textes.reserver : textes.reserverSansAbonnement }}
                                 }
                               </button>
                               <span class="places-restantes">
@@ -95,14 +104,14 @@
                         </li>
                       }
                     </ul>
-                  } @else if (!jourFerie && resultat.jours.size) {
+                  } @else if (!jourFerie && !motifsFermeture.length && resultat.jours.size) {
                     <p class="empty-day">Aucune séance</p>
                   }
                 </div>
               </div>
             }
           </div>
-          @if (!resultat.jours.size) {
+          @if (!resultat.jours.size && !resultat.fermetures.size) {
             <p class="message" role="status">Aucune séance à venir cette semaine.</p>
           }
         }
@@ -116,6 +125,7 @@
   class="booking-dialog"
   aria-labelledby="booking-title"
   aria-describedby="booking-description"
+  (cancel)="annulerFermeture($event)"
   (close)="dialogueFerme()"
 >
   <header class="dialog-header">
@@ -124,6 +134,7 @@
       type="button"
       class="dialog-close"
       [attr.aria-label]="textes.fermer"
+      [disabled]="confirmation().etat === 'envoi'"
       autofocus
       (click)="fermerConfirmation()"
     >
@@ -168,6 +179,47 @@
           </button>
         </footer>
       }
+      @case ('invite') {
+        <form
+          class="guest-form"
+          [formGroup]="formulaireInvite"
+          (ngSubmit)="confirmerReservationInvite()"
+        >
+          <label for="guest-name">{{ textes.nomInvite }}</label>
+          <input
+            id="guest-name"
+            type="text"
+            autocomplete="name"
+            formControlName="nom"
+            maxlength="100"
+            required
+          />
+          @if (formulaireInvite.controls.nom.touched && formulaireInvite.controls.nom.invalid) {
+            <p class="field-error" role="alert">{{ textes.nomInviteInvalide }}</p>
+          }
+          <label for="guest-email">{{ textes.emailInvite }}</label>
+          <input
+            id="guest-email"
+            type="email"
+            autocomplete="email"
+            formControlName="email"
+            maxlength="254"
+            required
+          />
+          @if (formulaireInvite.controls.email.touched && formulaireInvite.controls.email.invalid) {
+            <p class="field-error" role="alert">{{ textes.emailInviteInvalide }}</p>
+          }
+          @if (etatConfirmation.erreur; as code) {
+            <p class="field-error" role="alert">{{ erreurReservation(code) }}</p>
+          }
+          <footer class="dialog-actions">
+            <button type="button" class="secondary" (click)="afficherFormulesAbonnement()">
+              {{ textes.choixAbonnement }}
+            </button>
+            <button type="submit">{{ textes.reserverSansAbonnement }}</button>
+          </footer>
+        </form>
+      }
       @case ('choix') {
         <p class="dialog-message">{{ textes.aucunAbonnementValide }}</p>
         @if (connexionRequise()) {
@@ -176,7 +228,9 @@
         @if (!reservationsEnLigneAutorisees()) {
           <p class="dialog-error" role="status">{{ textes.activitesAccueil }}</p>
         }
-        @if (etatConfirmation.formules.length) {
+        @if (etatConfirmation.erreurCatalogue) {
+          <p class="dialog-error" role="alert">{{ erreurReservation('catalogue_indisponible') }}</p>
+        } @else if (etatConfirmation.formules.length) {
           <fieldset>
             <legend>{{ textes.choixAbonnement }}</legend>
             <ul>
@@ -212,6 +266,14 @@
           </button>
           <button
             type="button"
+            class="secondary"
+            [disabled]="!reservationsEnLigneAutorisees()"
+            (click)="reserverSansAbonnement()"
+          >
+            {{ textes.reserverSansAbonnement }}
+          </button>
+          <button
+            type="button"
             [disabled]="!peutAcheterFormule()"
             (click)="continuerVersPaiement()"
           >
@@ -227,7 +289,12 @@
         <p class="dialog-message" role="status">{{ textes.chargement }}</p>
       }
       @case ('succes') {
-        <p class="dialog-success" role="status">{{ etatConfirmation.message }}</p>
+        <p class="dialog-success" role="status">{{ textes.succes }}</p>
+        @if (etatConfirmation.emailEnvoye === true) {
+          <p class="dialog-message">{{ textes.emailConfirmation }}</p>
+        } @else if (etatConfirmation.emailEnvoye === false) {
+          <p class="dialog-error" role="alert">{{ textes.emailConfirmationEchec }}</p>
+        }
         <footer class="dialog-actions">
           <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
         </footer>

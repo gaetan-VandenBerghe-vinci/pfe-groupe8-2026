@@ -4,16 +4,22 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::NaiveDate;
+use lettre::Address;
+use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgPool, Postgres, Transaction};
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, PgPool, Postgres, QueryBuilder, Transaction};
 
+use super::auth::is_valid_email;
 use crate::{
     auth::authenticated_client_id,
     models::{
         reservation::{
-            CreateReservation, CreditsReservation, Reservation, ReservationAnnulee,
-            ReservationCreee,
+            AnnulationInvite, CreateReservation, CreateReservationInvite, CreditsReservation,
+            LienAnnulationInvite, Reservation, ReservationAnnulee, ReservationCreee,
+            ReservationInviteCreee,
         },
         seance::{Seance, SeanceFilters},
     },
@@ -34,6 +40,10 @@ pub enum ReservationErreur {
     AbonnementExpire,
     AbonnementEpuise,
     AbonnementInvalide,
+    AbonnementUtilisable,
+    CoordonneesInvitesInvalides,
+    LienAnnulationInvalide,
+    ErreurJeton,
     ReservationAccueil,
     InscriptionIntrouvable,
     AnnulationTropTard,
@@ -115,6 +125,26 @@ impl IntoResponse for ReservationErreur {
                 "abonnement_invalide",
                 "Aucun abonnement actif ne couvre cette activité.",
             ),
+            Self::AbonnementUtilisable => (
+                StatusCode::CONFLICT,
+                "abonnement_utilisable",
+                "Un abonnement avec des crédits couvre cette séance.",
+            ),
+            Self::CoordonneesInvitesInvalides => (
+                StatusCode::BAD_REQUEST,
+                "coordonnees_invite_invalides",
+                "Le nom ou l’adresse e-mail est invalide.",
+            ),
+            Self::LienAnnulationInvalide => (
+                StatusCode::NOT_FOUND,
+                "lien_annulation_invalide",
+                "Ce lien de réservation est invalide.",
+            ),
+            Self::ErreurJeton => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "erreur_interne",
+                "La réservation n'a pas pu être traitée.",
+            ),
             Self::ReservationAccueil => (
                 StatusCode::CONFLICT,
                 "reservation_accueil",
@@ -176,9 +206,20 @@ struct DiagnosticAbonnement {
 #[derive(FromRow)]
 struct InscriptionAAnnuler {
     inscription_seance_id: i64,
+    seance_id: i32,
     ligne_abonnement_id: Option<i32>,
     abonnement_legacy_id: Option<i32>,
     annulation_possible: bool,
+    reservation_annulee: bool,
+    nom_client: String,
+    activite: String,
+    date_seance: String,
+    heure_debut: String,
+}
+
+enum Participant<'a> {
+    Client(i32),
+    Invite(&'a str),
 }
 
 fn verifier_seance(
@@ -311,8 +352,7 @@ pub async fn lister_reservations_client(
                 END AS etat,
                 s.motif_annulation,
                 i.date_annulation IS NOT NULL AS reservation_annulee,
-                i.date_annulation IS NULL
-                    AND s.heure_debut > CURRENT_TIMESTAMP
+                s.heure_debut > CURRENT_TIMESTAMP
                     AND CASE
                         WHEN ts.code = 'aquagym'
                          AND (s.heure_debut AT TIME ZONE 'Europe/Brussels')::time < TIME '12:00'
@@ -330,10 +370,10 @@ pub async fn lister_reservations_client(
          JOIN creneaux_recurrents AS cr
            ON cr.creneau_recurrent_id = s.creneau_recurrent_id
          JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
-         WHERE i.client_reservant_id = $1
+         WHERE i.client_reservant_id = $1 AND i.date_annulation IS NULL
          ORDER BY
              CASE
-                 WHEN i.date_annulation IS NULL AND s.heure_fin >= CURRENT_TIMESTAMP THEN 0
+                 WHEN s.heure_fin >= CURRENT_TIMESTAMP THEN 0
                  ELSE 1
              END,
              s.heure_debut",
@@ -397,55 +437,8 @@ pub(super) async fn reserver_seance(
     seance_id: i32,
 ) -> Result<ReservationCreee, ReservationErreur> {
     let mut transaction = base_donnees.begin().await?;
-    let seance = charger_seance_transaction(&mut transaction, seance_id).await?;
-    let reservation_accueil = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (
-             SELECT 1
-             FROM seances AS s
-             JOIN creneaux_recurrents AS cr
-               ON cr.creneau_recurrent_id = s.creneau_recurrent_id
-             JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
-             WHERE s.seance_id = $1
-               AND ts.code IN ('aquagym', 'aquapower')
-         )
-         AND (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date >= DATE '2027-02-01'",
-    )
-    .bind(seance_id)
-    .fetch_one(&mut *transaction)
-    .await?;
-    if reservation_accueil {
-        return Err(ReservationErreur::ReservationAccueil);
-    }
-
-    let deja_reservee = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (
-             SELECT 1
-             FROM inscriptions_seances
-             WHERE seance_id = $1
-               AND client_id = $2
-               AND date_annulation IS NULL
-         )",
-    )
-    .bind(seance.seance_id)
-    .bind(client_id)
-    .fetch_one(&mut *transaction)
-    .await?;
-    let places_prises = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*)
-         FROM inscriptions_seances
-         WHERE seance_id = $1 AND date_annulation IS NULL",
-    )
-    .bind(seance.seance_id)
-    .fetch_one(&mut *transaction)
-    .await?;
-    verifier_seance(
-        &seance.etat,
-        seance.est_future,
-        seance.periode_fermeture,
-        deja_reservee,
-        seance.places_max,
-        places_prises,
-    )?;
+    let seance =
+        preparer_reservation(&mut transaction, seance_id, Participant::Client(client_id)).await?;
 
     let abonnement = chercher_abonnement_disponible(
         base_donnees,
@@ -490,14 +483,7 @@ pub(super) async fn reserver_seance(
     .bind(abonnement.ligne_abonnement_id)
     .fetch_one(&mut *transaction)
     .await
-    .map_err(|error| {
-        if matches!(&error, sqlx::Error::Database(db_error) if db_error.code().as_deref() == Some("23505"))
-        {
-            ReservationErreur::DejaReservee
-        } else {
-            ReservationErreur::ErreurBase(error)
-        }
-    })?;
+    .map_err(erreur_inscription)?;
 
     transaction.commit().await?;
     Ok(ReservationCreee {
@@ -505,6 +491,171 @@ pub(super) async fn reserver_seance(
         seance_id: seance.seance_id,
         seances_restantes,
     })
+}
+
+pub async fn creer_reservation_sans_abonnement(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(requete): Json<CreateReservation>,
+) -> Result<StatusCode, ReservationErreur> {
+    let client_id = authenticated_client_id(&headers, &state.jwt_secret)
+        .map_err(|_| ReservationErreur::NonAuthentifie)?;
+    let mut transaction = state.db.begin().await?;
+    let seance = preparer_reservation(
+        &mut transaction,
+        requete.seance_id,
+        Participant::Client(client_id),
+    )
+    .await?;
+
+    if chercher_abonnement_disponible(
+        &state.db,
+        client_id,
+        seance.type_sport_id,
+        seance.date,
+        Some(&mut transaction),
+    )
+    .await?
+    .is_some()
+    {
+        return Err(ReservationErreur::AbonnementUtilisable);
+    }
+
+    sqlx::query(
+        "INSERT INTO inscriptions_seances (seance_id, client_id, client_reservant_id, status_paiement)
+         VALUES ($1, $2, $2, NULL)",
+    )
+    .bind(seance.seance_id)
+    .bind(client_id)
+    .execute(&mut *transaction)
+    .await
+    .map_err(erreur_inscription)?;
+    transaction.commit().await?;
+    Ok(StatusCode::CREATED)
+}
+
+pub async fn creer_reservation_invite(
+    State(state): State<AppState>,
+    Json(requete): Json<CreateReservationInvite>,
+) -> Result<(StatusCode, Json<ReservationInviteCreee>), ReservationErreur> {
+    let nom = requete.nom.trim();
+    let email = requete.email.trim().to_lowercase();
+    if nom.is_empty() || nom.chars().count() > 100 || !is_valid_email(&email) {
+        return Err(ReservationErreur::CoordonneesInvitesInvalides);
+    }
+    let adresse: Address = email
+        .parse()
+        .map_err(|_| ReservationErreur::CoordonneesInvitesInvalides)?;
+
+    let mut alea = [0_u8; 32];
+    OsRng.try_fill_bytes(&mut alea).map_err(|erreur| {
+        eprintln!("Impossible de générer le jeton d’annulation : {erreur}");
+        ReservationErreur::ErreurJeton
+    })?;
+    let jeton = URL_SAFE_NO_PAD.encode(alea);
+    let empreinte = Sha256::digest(alea);
+
+    let mut transaction = state.db.begin().await?;
+    let seance = preparer_reservation(
+        &mut transaction,
+        requete.seance_id,
+        Participant::Invite(&email),
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO inscriptions_seances
+             (seance_id, nom_invite, email_invite, empreinte_annulation, status_paiement)
+         VALUES ($1, $2, $3, $4, NULL)",
+    )
+    .bind(seance.seance_id)
+    .bind(nom)
+    .bind(&email)
+    .bind(&empreinte[..])
+    .execute(&mut *transaction)
+    .await
+    .map_err(erreur_inscription)?;
+
+    let (activite, heure): (String, String) = sqlx::query_as(
+        "SELECT ts.nom, to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI')
+         FROM seances AS s
+         JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
+         WHERE s.seance_id = $1",
+    )
+    .bind(seance.seance_id)
+    .fetch_one(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+
+    let date = seance.date.format("%d/%m/%Y").to_string();
+    let envoi = state
+        .notifications
+        .confirmer_reservation_invite(adresse, nom, &activite, &date, &heure, &jeton)
+        .await;
+    if let Err(erreur) = &envoi {
+        eprintln!(
+            "Échec de la confirmation de réservation pour la séance {} : {erreur}",
+            seance.seance_id
+        );
+    }
+    Ok((
+        StatusCode::CREATED,
+        Json(ReservationInviteCreee {
+            email_envoye: envoi.is_ok(),
+        }),
+    ))
+}
+
+async fn preparer_reservation(
+    transaction: &mut Transaction<'_, Postgres>,
+    seance_id: i32,
+    participant: Participant<'_>,
+) -> Result<SeanceAReserver, ReservationErreur> {
+    let seance = charger_seance_transaction(transaction, seance_id).await?;
+    let reservation_accueil = sqlx::query_scalar::<_, bool>(
+        "SELECT code IN ('aquagym', 'aquapower')
+           AND (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date >= DATE '2027-02-01'
+         FROM type_sports
+         WHERE type_sport_id = $1",
+    )
+    .bind(seance.type_sport_id)
+    .fetch_one(&mut **transaction)
+    .await?;
+    if reservation_accueil {
+        return Err(ReservationErreur::ReservationAccueil);
+    }
+
+    let (client_id, email_invite) = match participant {
+        Participant::Client(id) => (Some(id), None),
+        Participant::Invite(email) => (None, Some(email)),
+    };
+    let (deja_reservee, places_prises): (bool, i64) = sqlx::query_as(
+        "SELECT COALESCE(bool_or(client_id = $2 OR email_invite = $3), false), COUNT(*)
+         FROM inscriptions_seances
+         WHERE seance_id = $1 AND date_annulation IS NULL",
+    )
+    .bind(seance_id)
+    .bind(client_id)
+    .bind(email_invite)
+    .fetch_one(&mut **transaction)
+    .await?;
+    verifier_seance(
+        &seance.etat,
+        seance.est_future,
+        seance.periode_fermeture,
+        deja_reservee,
+        seance.places_max,
+        places_prises,
+    )?;
+    Ok(seance)
+}
+
+fn erreur_inscription(erreur: sqlx::Error) -> ReservationErreur {
+    if matches!(&erreur, sqlx::Error::Database(erreur) if erreur.is_unique_violation()) {
+        ReservationErreur::DejaReservee
+    } else {
+        ReservationErreur::ErreurBase(erreur)
+    }
 }
 
 pub async fn annuler_reservation_client(
@@ -515,6 +666,77 @@ pub async fn annuler_reservation_client(
     let client_id = authenticated_client_id(&headers, &state.jwt_secret)
         .map_err(|_| ReservationErreur::NonAuthentifie)?;
     let mut transaction = state.db.begin().await?;
+    verrouiller_seance_annulation(&mut transaction, seance_id).await?;
+    let inscription = charger_inscription_annulation(
+        &mut *transaction,
+        Some(seance_id),
+        Some(client_id),
+        None,
+        true,
+    )
+    .await?
+    .ok_or(ReservationErreur::InscriptionIntrouvable)?;
+    finaliser_annulation(&state, transaction, inscription)
+        .await
+        .map(Json)
+}
+
+pub async fn consulter_annulation_invite(
+    State(state): State<AppState>,
+    Json(lien): Json<LienAnnulationInvite>,
+) -> Result<Json<AnnulationInvite>, ReservationErreur> {
+    let empreinte = empreinte_jeton(&lien.jeton)?;
+    let inscription =
+        charger_inscription_annulation(&state.db, None, None, Some(&empreinte), false)
+            .await?
+            .ok_or(ReservationErreur::LienAnnulationInvalide)?;
+    Ok(Json(AnnulationInvite {
+        activite: inscription.activite,
+        date_seance: inscription.date_seance,
+        heure_debut: inscription.heure_debut,
+        annulation_possible: inscription.annulation_possible,
+        reservation_annulee: inscription.reservation_annulee,
+    }))
+}
+
+pub async fn annuler_reservation_invite(
+    State(state): State<AppState>,
+    Json(lien): Json<LienAnnulationInvite>,
+) -> Result<StatusCode, ReservationErreur> {
+    let empreinte = empreinte_jeton(&lien.jeton)?;
+    let mut transaction = state.db.begin().await?;
+    let seance_id = sqlx::query_scalar(
+        "SELECT seance_id FROM inscriptions_seances WHERE empreinte_annulation = $1",
+    )
+    .bind(&empreinte[..])
+    .fetch_optional(&mut *transaction)
+    .await?
+    .ok_or(ReservationErreur::LienAnnulationInvalide)?;
+    verrouiller_seance_annulation(&mut transaction, seance_id).await?;
+    let inscription =
+        charger_inscription_annulation(&mut *transaction, None, None, Some(&empreinte), true)
+            .await?
+            .ok_or(ReservationErreur::LienAnnulationInvalide)?;
+    if !inscription.reservation_annulee {
+        finaliser_annulation(&state, transaction, inscription).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn empreinte_jeton(jeton: &str) -> Result<[u8; 32], ReservationErreur> {
+    if jeton.len() != 43 {
+        return Err(ReservationErreur::LienAnnulationInvalide);
+    }
+    let alea = URL_SAFE_NO_PAD
+        .decode(jeton)
+        .map_err(|_| ReservationErreur::LienAnnulationInvalide)?;
+    Ok(Sha256::digest(alea).into())
+}
+
+async fn verrouiller_seance_annulation(
+    transaction: &mut Transaction<'_, Postgres>,
+    seance_id: i32,
+) -> Result<(), ReservationErreur> {
     sqlx::query_scalar::<_, i32>(
         "SELECT seance_id
          FROM seances
@@ -522,46 +744,71 @@ pub async fn annuler_reservation_client(
          FOR UPDATE",
     )
     .bind(seance_id)
-    .fetch_optional(&mut *transaction)
+    .fetch_optional(&mut **transaction)
     .await?
     .ok_or(ReservationErreur::SeanceIntrouvable)?;
+    Ok(())
+}
 
-    let inscription = sqlx::query_as::<_, InscriptionAAnnuler>(
+async fn charger_inscription_annulation<'e>(
+    executeur: impl sqlx::PgExecutor<'e>,
+    seance_id: Option<i32>,
+    client_id: Option<i32>,
+    empreinte: Option<&[u8]>,
+    verrouiller: bool,
+) -> Result<Option<InscriptionAAnnuler>, sqlx::Error> {
+    let mut requete = QueryBuilder::<Postgres>::new(
         "SELECT i.inscription_seance_id,
+                i.seance_id,
                 i.ligne_abonnement_id,
                 i.abonnement_id AS abonnement_legacy_id,
-                s.heure_debut > CURRENT_TIMESTAMP
+                i.date_annulation IS NOT NULL AS reservation_annulee,
+                i.date_annulation IS NULL AND s.heure_debut > statement_timestamp()
                     AND CASE
                         WHEN ts.code = 'aquagym'
                          AND (s.heure_debut AT TIME ZONE 'Europe/Brussels')::time < TIME '12:00'
-                        THEN CURRENT_TIMESTAMP <
+                        THEN statement_timestamp() <
                             (((s.date - 1) + TIME '20:00') AT TIME ZONE 'Europe/Brussels')
-                        ELSE CURRENT_TIMESTAMP <
+                        ELSE statement_timestamp() <
                             ((s.date + TIME '12:00') AT TIME ZONE 'Europe/Brussels')
-                    END AS annulation_possible
+                    END AS annulation_possible,
+                COALESCE(c.nom, i.nom_invite) AS nom_client,
+                ts.nom AS activite,
+                to_char(s.date, 'DD/MM/YYYY') AS date_seance,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut
          FROM inscriptions_seances AS i
+         LEFT JOIN clients AS c ON c.client_id = i.client_id
          JOIN seances AS s ON s.seance_id = i.seance_id
          JOIN creneaux_recurrents AS cr
            ON cr.creneau_recurrent_id = s.creneau_recurrent_id
          JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
-         WHERE i.seance_id = $1
-           AND i.client_id = $2
-           AND i.date_annulation IS NULL
-         FOR UPDATE OF i",
-    )
-    .bind(seance_id)
-    .bind(client_id)
-    .fetch_optional(&mut *transaction)
-    .await?
-    .ok_or(ReservationErreur::InscriptionIntrouvable)?;
+         WHERE (i.seance_id = $1 AND i.client_id = $2 AND i.date_annulation IS NULL)
+            OR i.empreinte_annulation = $3",
+    );
+    if verrouiller {
+        requete.push(" FOR UPDATE OF i");
+    }
+    requete
+        .build_query_as()
+        .bind(seance_id)
+        .bind(client_id)
+        .bind(empreinte)
+        .fetch_optional(executeur)
+        .await
+}
 
+async fn finaliser_annulation(
+    state: &AppState,
+    mut transaction: Transaction<'_, Postgres>,
+    inscription: InscriptionAAnnuler,
+) -> Result<ReservationAnnulee, ReservationErreur> {
     if !inscription.annulation_possible {
         return Err(ReservationErreur::AnnulationTropTard);
     }
 
     sqlx::query(
         "UPDATE inscriptions_seances
-         SET date_annulation = CURRENT_TIMESTAMP
+         SET date_annulation = statement_timestamp()
          WHERE inscription_seance_id = $1",
     )
     .bind(inscription.inscription_seance_id)
@@ -599,10 +846,24 @@ pub async fn annuler_reservation_client(
     };
 
     transaction.commit().await?;
-    Ok(Json(ReservationAnnulee {
+    let seance_id = inscription.seance_id;
+    if let Err(erreur) = state
+        .notifications
+        .notifier_annulation_reservation(
+            &inscription.nom_client,
+            &inscription.activite,
+            &inscription.date_seance,
+            &inscription.heure_debut,
+        )
+        .await
+    {
+        eprintln!("Échec de la notification pour l’annulation de la séance {seance_id} : {erreur}");
+    }
+
+    Ok(ReservationAnnulee {
         seance_id,
         seances_restantes,
-    }))
+    })
 }
 
 async fn charger_seance(

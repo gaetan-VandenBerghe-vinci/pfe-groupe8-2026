@@ -118,6 +118,7 @@ button {
   &.holiday {
     background: #fff9ee;
   }
+
 }
 
 h3 {
@@ -266,6 +267,39 @@ h3 {
   flex-wrap: wrap;
   gap: 0.65rem;
   padding: 0.75rem 1.25rem 1.25rem;
+}
+
+.guest-form {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem 1.25rem 1.25rem;
+
+  input {
+    min-height: 2.75rem;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid #587b86;
+    border-radius: 0.5rem;
+    font: inherit;
+  }
+
+  input:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #0c5d6b;
+    outline-offset: 3px;
+  }
+
+  a {
+    color: #0c5d6b;
+  }
+
+  .field-error {
+    margin: 0;
+    color: #7c3029;
+  }
+
+  .dialog-actions {
+    padding: 0.4rem 0 0;
+  }
 }
 
 .holiday-label {

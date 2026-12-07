@@ -2,14 +2,18 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AnnulationInvite,
+  CoordonneesInvite,
   CreditsReservation,
   ActiviteCatalogue,
   CheckoutAbonnement,
   EtatPaiementAbonnement,
   JourFerie,
+  PeriodeFermetureCalendrier,
   Reservation,
   ReservationAnnulee,
   ReservationCreee,
+  ReservationInviteCreee,
   Seance,
 } from '../models/aqualine.model';
 import { API_BASE_URL } from './api-url';
@@ -29,6 +33,12 @@ export class AqualineService {
 
   getJoursFeries(du: string, au: string): Observable<JourFerie[]> {
     return this.http.get<JourFerie[]>(`${API_BASE_URL}/seances/jours-feries`, {
+      params: { du, au },
+    });
+  }
+
+  getPeriodesFermeture(du: string, au: string): Observable<PeriodeFermetureCalendrier[]> {
+    return this.http.get<PeriodeFermetureCalendrier[]>(`${API_BASE_URL}/seances/fermetures`, {
       params: { du, au },
     });
   }
@@ -66,6 +76,32 @@ export class AqualineService {
     return this.http.post<ReservationCreee>(`${API_BASE_URL}/reservations`, {
       seance_id: seanceId,
     });
+  }
+
+  reserverSansAbonnement(seanceId: number): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/reservations/sans-abonnement`, {
+      seance_id: seanceId,
+    });
+  }
+
+  reserverCommeInvite(
+    seanceId: number,
+    coordonnees: CoordonneesInvite,
+  ): Observable<ReservationInviteCreee> {
+    return this.http.post<ReservationInviteCreee>(`${API_BASE_URL}/reservations/invite`, {
+      seance_id: seanceId,
+      ...coordonnees,
+    });
+  }
+
+  consulterAnnulationInvite(jeton: string): Observable<AnnulationInvite> {
+    return this.http.post<AnnulationInvite>(`${API_BASE_URL}/reservations/invite/consultation`, {
+      jeton,
+    });
+  }
+
+  annulerReservationInvite(jeton: string): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/reservations/invite/annulation`, { jeton });
   }
 
   annulerReservation(seanceId: number): Observable<ReservationAnnulee> {

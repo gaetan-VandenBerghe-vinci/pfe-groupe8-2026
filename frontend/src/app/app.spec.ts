@@ -1,23 +1,31 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 import { Seance } from './models/aqualine.model';
+import { authInterceptor } from './services/auth.interceptor';
+import { AuthService } from './services/auth.service';
 
 describe('App', () => {
   beforeEach(async () => {
+    localStorage.removeItem('kineline.auth-session');
     // Il est déjà lundi à Bruxelles, même si la date UTC est encore dimanche.
     vi.setSystemTime(new Date('2026-03-29T22:30:00Z'));
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
     }).compileComponents();
   });
 
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
+    TestBed.inject(AuthService).logout();
     vi.useRealTimers();
   });
 
@@ -39,6 +47,84 @@ describe('App', () => {
     expect(destinations).toEqual(['/seances/aquabike', '/seances/aquapower', '/seances/aquagym']);
   });
 
+  it('affiche Mes réservations uniquement lorsque le client est connecté', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+
+    expect(page.querySelector('a[href="/reservations"]')).toBeNull();
+
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'demo-token',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      user: { id: 8, name: 'Test User', email: 'test@example.com' },
+    });
+    fixture.detectChanges();
+
+    expect(page.querySelector('a[href="/reservations"]')?.textContent).toContain(
+      'Mes réservations',
+    );
+  });
+
+  it('revient à l’accueil en cliquant sur le logo Kineline', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/connexion');
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLAnchorElement>('.brand')!.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/');
+    expect(page.querySelector('h1')?.textContent).toContain('Trois façons de bouger');
+  });
+
+  it('redirige un visiteur qui ouvre directement la page des réservations', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+
+    await router.navigateByUrl('/reservations');
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/connexion');
+    expect(fixture.nativeElement.querySelector('nav a[href="/reservations"]')).toBeNull();
+    TestBed.inject(HttpTestingController).expectNone('http://localhost:3000/reservations');
+  });
+
+  it('affiche le lien des réservations pendant la session et redirige à la déconnexion', async () => {
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-de-test',
+      token_type: 'Bearer',
+      expires_in: 60,
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+    });
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/reservations');
+    await fixture.whenStable();
+
+    const requete = TestBed.inject(HttpTestingController).expectOne({
+      method: 'GET',
+      url: 'http://localhost:3000/reservations',
+    });
+    expect(requete.request.headers.get('Authorization')).toBe('Bearer jeton-de-test');
+    requete.flush([]);
+    await fixture.whenStable();
+
+    expect(page.querySelector('nav a[href="/reservations"]')?.textContent).toBe('Mes réservations');
+    expect(page.querySelector('[role="status"]')?.textContent).toContain(
+      'Vous n’avez pas encore de réservation.',
+    );
+    page.querySelector<HTMLButtonElement>('.logout-button')?.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/connexion');
+    expect(page.querySelector('nav a[href="/reservations"]')).toBeNull();
+  });
+
   it('charge la semaine de Bruxelles puis permet de passer à la suivante et de revenir', async () => {
     const fixture = TestBed.createComponent(App);
     const http = TestBed.inject(HttpTestingController);
@@ -51,7 +137,7 @@ describe('App', () => {
       '/#aquabike',
       '/#aquapower',
       '/#aquagym',
-      '/reservations',
+      '/gestionnaire',
       '/connexion',
       '/seances/aquabike#contact',
     ]);
@@ -61,6 +147,7 @@ describe('App', () => {
     const premiereSemaine =
       'http://localhost:3000/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05';
     const joursFeries = 'http://localhost:3000/seances/jours-feries';
+    const fermetures = 'http://localhost:3000/seances/fermetures';
     const seance: Seance = {
       seance_id: 1,
       activite: 'aquabike',
@@ -85,6 +172,7 @@ describe('App', () => {
       },
     ]);
     http.expectOne(`${joursFeries}?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${fermetures}?du=2026-03-30&au=2026-04-05`).flush([]);
     await fixture.whenStable();
 
     const dates = Array.from(page.querySelectorAll('.day h3 time'), (jour) =>
@@ -123,18 +211,30 @@ describe('App', () => {
     http
       .expectOne(`${joursFeries}?du=2026-04-06&au=2026-04-12`)
       .flush([{ date: '2026-04-06', nom: 'Lundi de Pâques' }]);
+    http.expectOne(`${fermetures}?du=2026-04-06&au=2026-04-12`).flush([
+      {
+        date_debut: '2026-04-06',
+        date_fin: '2026-04-07',
+        motif: 'Vacances de printemps',
+      },
+    ]);
     await fixture.whenStable();
     expect(page.querySelectorAll('.day')).toHaveLength(7);
     expect(page.querySelector('.day.today')).toBeNull();
     expect(page.querySelector('.day.holiday time')?.getAttribute('datetime')).toBe('2026-04-06');
     expect(page.querySelector('.holiday-label')?.textContent).toContain('Jour férié');
     expect(page.querySelector('.holiday-label')?.textContent).toContain('Lundi de Pâques');
-    expect(page.querySelector('[role="status"]')?.textContent).toContain('Aucune séance à venir');
+    expect(page.querySelector('.closure-label')?.textContent).toContain('Vacances de printemps');
+    expect(page.querySelector('.closure-label')?.textContent).toContain('Fermeture du centre');
+    expect(page.querySelector('[role="status"]')?.textContent).not.toContain(
+      'Aucune séance à venir',
+    );
     expect(precedente.getAttribute('aria-disabled')).toBe('false');
 
     precedente.click();
     await fixture.whenStable();
     http.expectOne(`${joursFeries}?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${fermetures}?du=2026-03-30&au=2026-04-05`).flush([]);
     http.expectOne(premiereSemaine).flush(null, { status: 500, statusText: 'Erreur serveur' });
     await fixture.whenStable();
     expect(page.querySelector('[role="alert"]')?.textContent).toContain('Impossible de charger');
@@ -143,5 +243,105 @@ describe('App', () => {
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/#aquagym');
     expect(page.querySelectorAll('footer#contact')).toHaveLength(1);
+  });
+
+  it('réserve comme invité puis confirme séparément une annulation depuis son lien', async () => {
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const http = TestBed.inject(HttpTestingController);
+    await router.navigateByUrl('/seances/aquabike');
+    await fixture.whenStable();
+
+    const calendrier =
+      'http://localhost:3000/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05';
+    const joursFeries = 'http://localhost:3000/seances/jours-feries?du=2026-03-30&au=2026-04-05';
+    const fermetures = 'http://localhost:3000/seances/fermetures?du=2026-03-30&au=2026-04-05';
+    http.expectOne(calendrier).flush([
+      {
+        seance_id: 12,
+        activite: 'aquabike',
+        date: '2026-04-03',
+        heure_debut: '18:30',
+        heure_fin: '19:15',
+        etat: 'planifiee',
+        places_max: 16,
+        places_restantes: 16,
+        motif_annulation: null,
+      },
+    ]);
+    http.expectOne(joursFeries).flush([]);
+    http.expectOne(fermetures).flush([]);
+    await fixture.whenStable();
+    const dialogue = page.querySelector('dialog')!;
+    // L’ouverture native du dialogue dépend du navigateur.
+    dialogue.showModal = () => dialogue.setAttribute('open', '');
+    page.querySelector<HTMLButtonElement>('.session-actions button')?.click();
+    await fixture.whenStable();
+
+    dialogue.querySelector<HTMLButtonElement>('.guest-form button[type="button"]')!.click();
+    http.expectOne({ method: 'GET', url: 'http://localhost:3000/abonnements' }).flush([
+      {
+        code: 'aquabike',
+        nom: 'Aquabike',
+        formules: [{ abonnement_id: 7, nombre_seance: 10, prix_centimes: 11000, duree_jours: 42 }],
+      },
+    ]);
+    await fixture.whenStable();
+    expect(dialogue.querySelector('input[type="radio"]')).not.toBeNull();
+    const boutonSansAbonnement = Array.from(dialogue.querySelectorAll('button')).find(
+      (bouton) => bouton.textContent.trim() === 'Réserver sans abonnement',
+    );
+    boutonSansAbonnement!.click();
+    await fixture.whenStable();
+
+    for (const [id, valeur] of Object.entries({
+      'guest-name': 'Camille Test',
+      'guest-email': 'camille@kineline.test',
+    })) {
+      const champ = page.querySelector<HTMLInputElement>(`#${id}`)!;
+      champ.value = valeur;
+      champ.dispatchEvent(new Event('input'));
+    }
+    page.querySelector<HTMLFormElement>('.guest-form')!.dispatchEvent(new Event('submit'));
+    const creer = http.expectOne({
+      method: 'POST',
+      url: 'http://localhost:3000/reservations/invite',
+    });
+    expect(creer.request.body).toEqual({
+      seance_id: 12,
+      nom: 'Camille Test',
+      email: 'camille@kineline.test',
+    });
+    creer.flush({ email_envoye: true });
+    await fixture.whenStable();
+    http.expectOne(calendrier).flush([]);
+    http.expectOne(joursFeries).flush([]);
+    http.expectOne(fermetures).flush([]);
+    await fixture.whenStable();
+    expect(dialogue.textContent).toContain('e-mail de confirmation');
+
+    await router.navigateByUrl('/annulation-reservation#jeton-de-test');
+    await fixture.whenStable();
+    const urlInvite = 'http://localhost:3000/reservations/invite';
+    const consultation = http.expectOne({ method: 'POST', url: `${urlInvite}/consultation` });
+    expect(consultation.request.body).toEqual({ jeton: 'jeton-de-test' });
+    consultation.flush({
+      activite: 'Aquabike',
+      date_seance: '03/04/2026',
+      heure_debut: '18:30',
+      annulation_possible: true,
+      reservation_annulee: false,
+    });
+    await fixture.whenStable();
+    http.expectNone(`${urlInvite}/annulation`);
+    expect(page.querySelector('main')?.textContent).toContain('Aquabike');
+
+    page.querySelector<HTMLButtonElement>('main button')?.click();
+    const annulation = http.expectOne({ method: 'POST', url: `${urlInvite}/annulation` });
+    expect(annulation.request.body).toEqual({ jeton: 'jeton-de-test' });
+    annulation.flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    expect(page.querySelector('[role="status"]')?.textContent).toContain('a été annulée');
   });
 });

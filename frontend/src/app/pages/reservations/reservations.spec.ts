@@ -1,19 +1,28 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { routes } from '../../app.routes';
+import { AuthService } from '../../services/auth.service';
 import { Reservations } from './reservations';
 
 describe('Reservations', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Reservations],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-de-test',
+      token_type: 'Bearer',
+      expires_in: 60,
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+    });
   });
 
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
+    TestBed.inject(AuthService).logout();
   });
 
   it('affiche les réservations du client connecté', async () => {
@@ -44,7 +53,7 @@ describe('Reservations', () => {
     expect(page.querySelector('.status')?.textContent).toContain('Confirmée');
   });
 
-  it('demande une connexion lorsque le client n’est pas authentifié', async () => {
+  it('redirige vers la connexion quand la session est refusée par le serveur', async () => {
     const fixture = TestBed.createComponent(Reservations);
     await fixture.whenStable();
     TestBed.inject(HttpTestingController)
@@ -52,12 +61,11 @@ describe('Reservations', () => {
       .flush({}, { status: 401, statusText: 'Unauthorized' });
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.textContent).toContain(
-      'Aller à la connexion',
-    );
+    expect(TestBed.inject(Router).url).toBe('/connexion');
+    expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
   });
 
-  it('annule une réservation autorisée et recharge la liste', async () => {
+  it('demande confirmation dans le dialogue avant d’annuler et de recharger la liste', async () => {
     const fixture = TestBed.createComponent(Reservations);
     await fixture.whenStable();
 
@@ -79,17 +87,39 @@ describe('Reservations', () => {
     ]);
     await fixture.whenStable();
 
-    (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLButtonElement>('.cancel-button')
-      ?.click();
-    http.expectOne('http://localhost:3000/reservations/12').flush({
-      seance_id: 12,
-      seances_restantes: 4,
-    });
+    const page = fixture.nativeElement as HTMLElement;
+    const dialogue = page.querySelector('dialog')!;
+    dialogue.showModal = () => dialogue.setAttribute('open', '');
+    dialogue.close = () => {
+      dialogue.removeAttribute('open');
+      dialogue.dispatchEvent(new Event('close'));
+    };
+
+    const boutonAnnuler = page.querySelector<HTMLButtonElement>('.reservation .cancel-button')!;
+    boutonAnnuler.click();
     await fixture.whenStable();
+    expect(dialogue.open).toBe(true);
+    expect(dialogue.textContent).toContain('Aquabike');
+    http.expectNone({ method: 'DELETE', url: 'http://localhost:3000/reservations/12' });
+
+    dialogue.querySelector<HTMLButtonElement>('.keep-button')!.click();
+    await fixture.whenStable();
+    expect(dialogue.open).toBe(false);
+    http.expectNone({ method: 'DELETE', url: 'http://localhost:3000/reservations/12' });
+
+    boutonAnnuler.click();
+    await fixture.whenStable();
+    dialogue.querySelector<HTMLButtonElement>('.confirm-button')!.click();
+    http
+      .expectOne({ method: 'DELETE', url: 'http://localhost:3000/reservations/12' })
+      .flush({ seance_id: 12, seances_restantes: 4 });
+    await fixture.whenStable();
+    expect(dialogue.open).toBe(false);
     http.expectOne('http://localhost:3000/reservations').flush([]);
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.textContent).toContain('Réservation annulée.');
+    expect(page.textContent).toContain('Réservation annulée.');
+    expect(page.querySelector('.reservation')).toBeNull();
+    expect(page.textContent).toContain('Vous n’avez pas encore de réservation.');
   });
 });

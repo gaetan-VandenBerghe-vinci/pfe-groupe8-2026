@@ -11,11 +11,23 @@ import {
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { catchError, forkJoin, map, of, startWith, switchMap, throwError } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  catchError,
+  forkJoin,
+  map,
+  of,
+  startWith,
+  switchMap,
+  takeUntil,
+} from 'rxjs';
 import {
   CreditsReservation,
   FormuleAbonnement,
+  PeriodeFermetureCalendrier,
   Seance,
 } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
@@ -25,10 +37,16 @@ import { obtenirTextesReservation, texteErreurReservation } from './reservation-
 type EtatConfirmation =
   | { etat: 'ferme' }
   | { etat: 'chargement' }
-  | { etat: 'choix'; formules: FormuleAbonnement[]; formuleId: number | null }
+  | {
+      etat: 'choix';
+      formules: FormuleAbonnement[];
+      formuleId: number | null;
+      erreurCatalogue?: boolean;
+    }
   | { etat: 'pret'; credits: CreditsReservation }
+  | { etat: 'invite'; erreur?: string }
   | { etat: 'envoi' }
-  | { etat: 'succes'; message: string }
+  | { etat: 'succes'; emailEnvoye?: boolean }
   | { etat: 'erreur'; code: string };
 
 interface ChoixRetour {
@@ -101,9 +119,25 @@ function grouperSeances(seances: Seance[]) {
   return jours;
 }
 
+function grouperMotifsFermeture(
+  fermetures: PeriodeFermetureCalendrier[],
+  jours: { date: string }[],
+): Map<string, string[]> {
+  const motifsParJour = new Map<string, string[]>();
+  for (const jour of jours) {
+    const motifs = fermetures
+      .filter((fermeture) => fermeture.date_debut <= jour.date && jour.date <= fermeture.date_fin)
+      .map((fermeture) => fermeture.motif);
+    if (motifs.length > 0) {
+      motifsParJour.set(jour.date, motifs);
+    }
+  }
+  return motifsParJour;
+}
+
 @Component({
   selector: 'app-seances',
-  imports: [RouterLink],
+  imports: [RouterLink, ReactiveFormsModule],
   templateUrl: './seances.html',
   styleUrl: './seances.scss',
 })
@@ -113,6 +147,7 @@ export class Seances {
   private readonly aqualine = inject(AqualineService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly fermetureDialogue = new Subject<void>();
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
   private readonly dialogue = viewChild.required<ElementRef<HTMLDialogElement>>('dialogue');
   private readonly parametres = toSignal(this.route.paramMap, {
@@ -125,6 +160,17 @@ export class Seances {
   protected readonly seanceSelectionnee = signal<Seance | null>(null);
   protected readonly confirmation = signal<EtatConfirmation>({ etat: 'ferme' });
   protected readonly textes = obtenirTextesReservation();
+  protected readonly connecte = this.auth.isAuthenticated;
+  protected readonly formulaireInvite = new FormGroup({
+    nom: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(100), Validators.pattern(/\S/)],
+    }),
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(254), Validators.email],
+    }),
+  });
   private readonly actualisation = signal(0);
   private readonly choixRetour = this.lireChoixRetour();
   private retourTraite = false;
@@ -160,7 +206,13 @@ export class Seances {
     if (!this.nomActivite()) return null;
 
     const { du, au } = this.semaine();
-    return { activite: this.activite(), du, au, actualisation: this.actualisation() };
+    return {
+      activite: this.activite(),
+      du,
+      au,
+      jours: this.semaine().jours,
+      actualisation: this.actualisation(),
+    };
   });
 
   protected readonly planning = toSignal(
@@ -168,20 +220,22 @@ export class Seances {
       switchMap((requete) => {
         if (!requete) return of({ etat: 'chargement' } as const);
 
-        const { activite, du, au } = requete;
+        const { activite, du, au, jours } = requete;
         return forkJoin({
           seances: this.aqualine.getSeancesReservables(activite, du, au),
           joursFeries: this.aqualine.getJoursFeries(du, au),
+          fermetures: this.aqualine.getPeriodesFermeture(du, au),
           reservations: this.auth.isAuthenticated()
             ? this.aqualine.obtenirMesReservations()
             : of([]),
         }).pipe(
           map(
-            ({ seances, joursFeries, reservations }) =>
+            ({ seances, joursFeries, fermetures, reservations }) =>
               ({
                 etat: 'charge',
                 jours: grouperSeances(seances),
                 joursFeries: new Map(joursFeries.map(({ date, nom }) => [date, nom])),
+                fermetures: grouperMotifsFermeture(fermetures, jours),
                 seancesReservees: new Set(
                   reservations
                     .filter((reservation) => !reservation.reservation_annulee)
@@ -219,7 +273,9 @@ export class Seances {
 
   protected ouvrirConfirmation(seance: Seance): void {
     this.seanceSelectionnee.set(seance);
-    this.confirmation.set({ etat: 'chargement' });
+    const connecte = this.connecte();
+    this.formulaireInvite.reset();
+    this.confirmation.set({ etat: connecte ? 'chargement' : 'invite' });
     if (!this.dialogue().nativeElement.open) {
       this.dialogue().nativeElement.showModal();
     }
@@ -229,14 +285,11 @@ export class Seances {
       return;
     }
 
-    if (!this.auth.isAuthenticated()) {
-      this.chargerChoixAbonnement(null);
-      return;
-    }
+    if (!connecte) return;
 
     this.aqualine
       .obtenirCreditsReservation(seance.seance_id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntil(this.fermetureDialogue), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (credits) => {
           if (credits.abonnement_valide) {
@@ -252,18 +305,27 @@ export class Seances {
 
   protected choisirFormule(formuleId: number): void {
     const etat = this.confirmation();
-    if (etat.etat !== 'choix' || !etat.formules.some((formule) => formule.abonnement_id === formuleId)) {
+    if (
+      etat.etat !== 'choix' ||
+      !etat.formules.some((formule) => formule.abonnement_id === formuleId)
+    ) {
       return;
     }
     this.confirmation.set({ ...etat, formuleId });
   }
 
+  protected afficherFormulesAbonnement(): void {
+    this.confirmation.set({ etat: 'chargement' });
+    this.chargerChoixAbonnement(null);
+  }
+
   protected continuerVersPaiement(): void {
     const seance = this.seanceSelectionnee();
     const etat = this.confirmation();
-    const formule = etat.etat === 'choix'
-      ? etat.formules.find((item) => item.abonnement_id === etat.formuleId)
-      : undefined;
+    const formule =
+      etat.etat === 'choix'
+        ? etat.formules.find((item) => item.abonnement_id === etat.formuleId)
+        : undefined;
     if (!seance || !formule || !this.reservationsEnLigneAutorisees()) {
       return;
     }
@@ -291,13 +353,17 @@ export class Seances {
   }
 
   protected fermerConfirmation(): void {
-    if (this.dialogue().nativeElement.open) {
+    if (this.confirmation().etat !== 'envoi' && this.dialogue().nativeElement.open) {
       this.dialogue().nativeElement.close();
     }
-    this.dialogueFerme();
+  }
+
+  protected annulerFermeture(event: Event): void {
+    if (this.confirmation().etat === 'envoi') event.preventDefault();
   }
 
   protected dialogueFerme(): void {
+    this.fermetureDialogue.next();
     this.seanceSelectionnee.set(null);
     this.confirmation.set({ etat: 'ferme' });
   }
@@ -308,24 +374,62 @@ export class Seances {
     if (
       !seance ||
       etat.etat !== 'pret' ||
+      !this.reservationsEnLigneAutorisees() ||
       !etat.credits.abonnement_valide ||
       etat.credits.seances_restantes < 1
     ) {
       return;
     }
 
+    this.enregistrerReservation(
+      this.aqualine.creerReservation(seance.seance_id).pipe(map(() => undefined)),
+    );
+  }
+
+  protected reserverSansAbonnement(): void {
+    const seance = this.seanceSelectionnee();
+    if (!seance || this.confirmation().etat !== 'choix' || !this.reservationsEnLigneAutorisees()) {
+      return;
+    }
+    if (!this.connecte()) {
+      this.confirmation.set({ etat: 'invite' });
+      return;
+    }
+    this.enregistrerReservation(
+      this.aqualine.reserverSansAbonnement(seance.seance_id).pipe(map(() => undefined)),
+    );
+  }
+
+  protected confirmerReservationInvite(): void {
+    const seance = this.seanceSelectionnee();
+    if (!seance || this.confirmation().etat !== 'invite' || !this.reservationsEnLigneAutorisees()) {
+      return;
+    }
+    if (this.formulaireInvite.invalid) {
+      this.formulaireInvite.markAllAsTouched();
+      return;
+    }
+    const { nom, email } = this.formulaireInvite.getRawValue();
+    this.enregistrerReservation(
+      this.aqualine
+        .reserverCommeInvite(seance.seance_id, { nom: nom.trim(), email: email.trim() })
+        .pipe(map((reponse) => reponse.email_envoye)),
+      true,
+    );
+  }
+
+  private enregistrerReservation(requete: Observable<boolean | undefined>, invite = false): void {
     this.confirmation.set({ etat: 'envoi' });
-    this.aqualine
-      .creerReservation(seance.seance_id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.confirmation.set({ etat: 'succes', message: this.textes.succes });
-          this.actualisation.update((value) => value + 1);
-        },
-        error: (error: unknown) =>
-          this.confirmation.set({ etat: 'erreur', code: this.codeErreur(error) }),
-      });
+    requete.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (emailEnvoye) => {
+        this.confirmation.set({ etat: 'succes', emailEnvoye });
+        this.actualisation.update((value) => value + 1);
+      },
+      error: (error: unknown) => {
+        const code = this.codeErreur(error);
+        this.confirmation.set(invite ? { etat: 'invite', erreur: code } : { etat: 'erreur', code });
+      },
+    });
   }
 
   protected peutConfirmer(): boolean {
@@ -400,24 +504,27 @@ export class Seances {
   private chargerChoixAbonnement(formuleId: number | null): void {
     this.aqualine
       .getCatalogueAbonnements()
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(takeUntil(this.fermetureDialogue), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (activites) => {
           const activite = activites.find((item) => item.code === this.activite());
-          const formules =
-            activite?.formules.filter((formule) => formule.nombre_seance > 1) ?? [];
+          const formules = activite?.formules.filter((formule) => formule.nombre_seance > 1) ?? [];
           this.confirmation.set({
             etat: 'choix',
             formules,
             formuleId:
-              formuleId !== null &&
-              formules.some((formule) => formule.abonnement_id === formuleId)
+              formuleId !== null && formules.some((formule) => formule.abonnement_id === formuleId)
                 ? formuleId
                 : null,
           });
         },
         error: () =>
-          this.confirmation.set({ etat: 'erreur', code: 'catalogue_indisponible' }),
+          this.confirmation.set({
+            etat: 'choix',
+            formules: [],
+            formuleId: null,
+            erreurCatalogue: true,
+          }),
       });
   }
 
@@ -445,10 +552,7 @@ export class Seances {
     lundiChoisi.setUTCDate(lundiChoisi.getUTCDate() - ((lundiChoisi.getUTCDay() + 6) % 7));
     const lundiActuel = new Date(`${maintenantABruxelles().date}T00:00:00Z`);
     lundiActuel.setUTCDate(lundiActuel.getUTCDate() - ((lundiActuel.getUTCDay() + 6) % 7));
-    return Math.max(
-      0,
-      Math.floor((lundiChoisi.getTime() - lundiActuel.getTime()) / 604_800_000),
-    );
+    return Math.max(0, Math.floor((lundiChoisi.getTime() - lundiActuel.getTime()) / 604_800_000));
   }
 
   private reprendreChoixRetour(): void {

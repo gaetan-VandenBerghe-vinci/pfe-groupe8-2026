@@ -1,0 +1,79 @@
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+#[derive(Serialize, FromRow)]
+pub struct SeanceGestionnaire {
+    pub seance_id: i32,
+    pub activite: String,
+    pub date: String,
+    pub heure_debut: String,
+    pub heure_fin: String,
+    pub places_max: i32,
+    pub places_restantes: i32,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct SeanceAnnuleeGestionnaire {
+    pub seance_id: i32,
+    pub activite: String,
+    pub date: String,
+    pub heure_debut: String,
+    pub heure_fin: String,
+    pub motif_annulation: Option<String>,
+    pub motif_blocage_reactivation: Option<String>,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct ClientGestionnaire {
+    pub client_id: i32,
+    pub nom: String,
+    pub email: String,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct InscriptionGestionnaire {
+    pub inscription_seance_id: i64,
+    pub client_id: i32,
+    pub nom: String,
+    pub email: String,
+    pub abonnement_utilise: bool,
+}
+
+#[derive(Deserialize)]
+pub struct InscriptionClientGestionnaire {
+    pub client_id: i32,
+}
+
+#[derive(Serialize)]
+pub struct InscriptionCreeeGestionnaire {
+    pub inscription_seance_id: i64,
+    pub seances_restantes: Option<i32>,
+}
+
+#[derive(Serialize)]
+pub struct InscriptionRetireeGestionnaire {
+    pub seances_restantes: Option<i32>,
+}
+
+#[derive(Deserialize)]
+pub struct PeriodeFermetureRequete {
+    pub date_debut: NaiveDate,
+    pub date_fin: NaiveDate,
+    pub motif: String,
+}
+
+#[derive(Serialize, FromRow)]
+pub struct PeriodeFermetureGestionnaire {
+    pub periode_fermeture_id: i32,
+    pub date_debut: NaiveDate,
+    pub date_fin: NaiveDate,
+    pub motif: String,
+}
+
+#[derive(Serialize)]
+pub struct ResultatFermetureGestionnaire {
+    pub seances_annulees: usize,
+    pub inscriptions_annulees: usize,
+    pub credits_restitues: usize,
+}

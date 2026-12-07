@@ -1,5 +1,10 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { Home } from './home/home';
+import { AuthService } from './services/auth.service';
+
+const chargerGestionnaire = () =>
+  import('./pages/gestionnaire/gestionnaire').then((module) => module.Gestionnaire);
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: Home },
@@ -14,10 +19,48 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/seances/seances').then((module) => module.Seances),
   },
   {
+    path: 'annulation-reservation',
+    title: 'Annuler une réservation | Kineline',
+    loadComponent: () =>
+      import('./pages/annulation-invite/annulation-invite').then(
+        (module) => module.AnnulationInvitePage,
+      ),
+  },
+  {
     path: 'reservations',
     title: 'Mes réservations | Kineline',
+    canActivate: [
+      () => inject(AuthService).isAuthenticated() || inject(Router).createUrlTree(['/connexion']),
+    ],
     loadComponent: () =>
       import('./pages/reservations/reservations').then((module) => module.Reservations),
+  },
+  {
+    path: 'gestionnaire',
+    title: 'Espace gestionnaire | Kineline',
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        title: 'Vue d’ensemble | Gestionnaire',
+        loadComponent: chargerGestionnaire,
+      },
+      {
+        path: 'seances',
+        title: 'Séances | Gestionnaire',
+        loadComponent: chargerGestionnaire,
+      },
+      {
+        path: 'clients',
+        title: 'Clients | Gestionnaire',
+        loadComponent: chargerGestionnaire,
+      },
+      {
+        path: 'fermetures',
+        title: 'Fermetures | Gestionnaire',
+        loadComponent: chargerGestionnaire,
+      },
+    ],
   },
   {
     path: 'paiement/retour',

@@ -186,7 +186,7 @@ pub async fn get_current_user(
     Ok(Json(user))
 }
 
-fn is_valid_email(email: &str) -> bool {
+pub(super) fn is_valid_email(email: &str) -> bool {
     if email.len() > 254 {
         return false;
     }
