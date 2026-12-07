@@ -8,47 +8,6 @@
     -apple-system,
     sans-serif;
 
-  .login-page {
-    display: grid;
-    min-height: min(820px, calc(100dvh - 8rem));
-    grid-template-columns: minmax(320px, 0.9fr) minmax(430px, 1.1fr);
-    overflow: hidden;
-    background: #fff;
-  }
-
-  .login-story {
-    position: relative;
-    display: flex;
-    min-height: 650px;
-    flex-direction: column;
-    justify-content: space-between;
-    overflow: hidden;
-    padding: clamp(2rem, 5vw, 4.5rem);
-    background:
-      radial-gradient(ellipse at 82% 17%, rgba(84, 203, 189, 0.25), transparent 30%),
-      linear-gradient(145deg, #082f3a 0%, #0c5963 53%, #137985 100%);
-    color: #fff;
-
-    &::before,
-    &::after {
-      position: absolute;
-      right: -9rem;
-      bottom: -16rem;
-      width: 42rem;
-      aspect-ratio: 1;
-      border: 1px solid rgba(202, 250, 244, 0.16);
-      border-radius: 50%;
-      content: '';
-    }
-
-    &::after {
-      right: -5rem;
-      bottom: -12rem;
-      width: 34rem;
-    }
-  }
-
-  .login-brand,
   .sidebar-brand {
     position: relative;
     z-index: 1;
@@ -84,129 +43,11 @@
     font-weight: 800;
   }
 
-  .story-copy {
-    position: relative;
-    z-index: 1;
-    max-width: 32rem;
-    margin-block: 4rem;
-
-    h1 {
-      margin: 0.8rem 0 1rem;
-      font-size: clamp(2.4rem, 4vw, 4.2rem);
-      letter-spacing: -0.045em;
-      line-height: 1.05;
-    }
-
-    p {
-      max-width: 23rem;
-      color: #d3eeee;
-      font-size: 1.05rem;
-      line-height: 1.7;
-    }
-  }
-
   .eyebrow {
     color: #16818a;
     font-size: 0.7rem;
     font-weight: 800;
     letter-spacing: 0.15em;
-  }
-
-  .login-story .eyebrow {
-    color: #8de5d8;
-  }
-
-  .story-bottom {
-    position: relative;
-    z-index: 1;
-
-    p {
-      margin: 0;
-      color: #d3eeee;
-      font-size: 0.9rem;
-    }
-  }
-
-  .watermark {
-    position: absolute;
-    right: 2rem;
-    bottom: -4rem;
-    color: rgba(255, 255, 255, 0.08);
-    font-size: 13rem;
-    font-weight: 800;
-    line-height: 1;
-  }
-
-  .login-panel {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: clamp(1.5rem, 5vw, 4.5rem);
-  }
-
-  .back-link {
-    width: fit-content;
-    min-height: 44px;
-    color: #54717a;
-    font-size: 0.88rem;
-    text-decoration: none;
-
-    &:hover {
-      color: #0c6872;
-    }
-  }
-
-  .login-form-wrap {
-    width: min(100%, 27rem);
-    margin: 2rem auto;
-
-    h2 {
-      margin: 0.65rem 0;
-      color: #17343c;
-      font-size: clamp(1.8rem, 3vw, 2.45rem);
-      letter-spacing: -0.035em;
-    }
-
-    form {
-      display: grid;
-      gap: 0.55rem;
-      margin-top: 2rem;
-    }
-
-    label {
-      color: #274750;
-      font-size: 0.86rem;
-      font-weight: 700;
-    }
-
-    input {
-      width: 100%;
-      min-height: 3.15rem;
-      padding: 0.75rem 0.9rem;
-      border: 1px solid #d5e1e2;
-      border-radius: 0.65rem;
-      background: #fbfdfd;
-      color: #17343c;
-      font: inherit;
-
-      &:focus {
-        border-color: #16818a;
-        outline: 3px solid rgba(22, 129, 138, 0.16);
-      }
-    }
-  }
-
-  .form-intro {
-    margin: 0;
-    color: #6b8288;
-    font-size: 0.95rem;
-    line-height: 1.6;
-  }
-
-  .password-label {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 0.8rem;
   }
 
   .button {
@@ -261,31 +102,6 @@
     min-height: 2.4rem;
     background: transparent;
     color: #4a6971;
-  }
-
-  .login-button {
-    width: 100%;
-    min-height: 3.2rem;
-    margin-top: 0.7rem;
-  }
-
-  .shared-account {
-    margin: 1.25rem 0 0;
-    color: #71878c;
-    font-size: 0.82rem;
-    text-align: center;
-  }
-
-  .login-footnote {
-    margin: 0;
-    color: #829398;
-    font-size: 0.78rem;
-    text-align: center;
-  }
-
-  .field-error {
-    color: #a63d39;
-    font-size: 0.8rem;
   }
 
   .form-error {
@@ -430,7 +246,6 @@
         font-weight: 800;
       }
     }
-
   }
 
   .sidebar-note {
@@ -1661,35 +1476,6 @@
   }
 
   @media (max-width: 760px) {
-    .login-page {
-      min-height: calc(100dvh - 7rem);
-      grid-template-columns: 1fr;
-    }
-
-    .login-story {
-      min-height: 270px;
-      padding: 1.5rem;
-    }
-
-    .story-copy {
-      margin: 2.5rem 0 0;
-
-      h1 {
-        max-width: 32rem;
-        font-size: 2.3rem;
-      }
-
-      p,
-      .story-bottom {
-        display: none;
-      }
-    }
-
-    .login-panel {
-      min-height: 480px;
-      padding: 1.5rem;
-    }
-
     .manager-shell {
       display: block;
     }
@@ -1726,7 +1512,6 @@
         padding-inline: 0.65rem;
         font-size: 0.72rem;
       }
-
     }
 
     .dashboard-topbar {

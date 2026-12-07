@@ -123,7 +123,7 @@ d'au moins 8 caractères :
 
 ```bash
 docker compose -f backend/compose.yaml exec -T db \
-  psql -v ON_ERROR_STOP=1 -v admin_password='choisir-un-mot-de-passe' \
+  psql -v ON_ERROR_STOP=1 -v admin_password='admin123' \
   -U user -d simple_api < backend/examples/gestionnaire_demo.sql
 ```
 

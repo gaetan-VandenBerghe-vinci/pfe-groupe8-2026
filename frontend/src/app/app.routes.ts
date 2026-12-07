@@ -1,10 +1,23 @@
 import { inject } from '@angular/core';
-import { Router, Routes } from '@angular/router';
+import { CanActivateFn, Router, Routes } from '@angular/router';
 import { Home } from './home/home';
 import { AuthService } from './services/auth.service';
 
 const chargerGestionnaire = () =>
   import('./pages/gestionnaire/gestionnaire').then((module) => module.Gestionnaire);
+
+const accesGestionnaire: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+
+  if (!auth.isAuthenticated()) {
+    return router.createUrlTree(['/connexion'], {
+      queryParams: { returnUrl: state.url },
+    });
+  }
+
+  return auth.user()?.role === 'gestionnaire' ? true : router.createUrlTree(['/']);
+};
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: Home },
@@ -38,6 +51,8 @@ export const routes: Routes = [
   {
     path: 'gestionnaire',
     title: 'Espace gestionnaire | Kineline',
+    canActivate: [accesGestionnaire],
+    canActivateChild: [accesGestionnaire],
     children: [
       {
         path: '',

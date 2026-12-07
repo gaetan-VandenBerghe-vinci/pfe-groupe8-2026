@@ -170,6 +170,8 @@ function isStoredSession(value: unknown): value is StoredSession {
     'name' in user &&
     typeof user.name === 'string' &&
     'email' in user &&
-    typeof user.email === 'string'
+    typeof user.email === 'string' &&
+    'role' in user &&
+    (user.role === 'client' || user.role === 'etudiant' || user.role === 'gestionnaire')
   );
 }

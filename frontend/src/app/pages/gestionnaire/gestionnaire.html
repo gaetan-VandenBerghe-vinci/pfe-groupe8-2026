@@ -11,102 +11,6 @@
       <p role="alert">{{ erreur() }}</p>
       <button class="button button-primary" type="button" (click)="reessayer()">Réessayer</button>
     </main>
-  } @else if (etat() === 'connexion') {
-    <main class="login-page">
-      <section class="login-story" aria-label="Bienvenue dans l’espace gestionnaire">
-        <a class="login-brand" routerLink="/" aria-label="Kineline, retour à l’accueil">
-          <span class="brand-mark" aria-hidden="true">k</span>
-          <span>Kinéline <small>Aqualine · Tubize</small></span>
-        </a>
-        <div class="story-copy">
-          <span class="eyebrow">Espace équipe</span>
-          <h1>Le quotidien du centre, en toute simplicité.</h1>
-          <p>Un espace dédié à l’équipe gestionnaire de Kinéline.</p>
-        </div>
-        <div class="story-bottom">
-          <span class="watermark" aria-hidden="true">K</span>
-          <p>Bienvenue dans votre espace de gestion.</p>
-        </div>
-      </section>
-
-      <section class="login-panel" aria-labelledby="titre-connexion">
-        <a class="back-link" routerLink="/">← Retour au site</a>
-        <div class="login-form-wrap">
-          <span class="eyebrow">Accès sécurisé</span>
-          <h2 id="titre-connexion">Content de vous revoir</h2>
-          <p class="form-intro">Connectez-vous avec le compte partagé de l’équipe gestionnaire.</p>
-
-          <form (submit)="$event.preventDefault(); connecter()" novalidate>
-            <label for="gestionnaire-email">Adresse e-mail</label>
-            <input
-              id="gestionnaire-email"
-              type="email"
-              autocomplete="username"
-              [formControl]="formulaireConnexion.controls.email"
-              [attr.aria-invalid]="
-                formulaireConnexion.controls.email.touched &&
-                formulaireConnexion.controls.email.invalid
-              "
-              [attr.aria-describedby]="
-                formulaireConnexion.controls.email.touched &&
-                formulaireConnexion.controls.email.invalid
-                  ? 'email-aide'
-                  : null
-              "
-            />
-            @if (
-              formulaireConnexion.controls.email.touched &&
-              formulaireConnexion.controls.email.invalid
-            ) {
-              <span class="field-error" id="email-aide">Saisissez une adresse e-mail valide.</span>
-            }
-
-            <div class="password-label">
-              <label for="gestionnaire-password">Mot de passe</label>
-            </div>
-            <input
-              id="gestionnaire-password"
-              type="password"
-              autocomplete="current-password"
-              [formControl]="formulaireConnexion.controls.mot_de_passe"
-              [attr.aria-invalid]="
-                formulaireConnexion.controls.mot_de_passe.touched &&
-                formulaireConnexion.controls.mot_de_passe.invalid
-              "
-              [attr.aria-describedby]="
-                formulaireConnexion.controls.mot_de_passe.touched &&
-                formulaireConnexion.controls.mot_de_passe.invalid
-                  ? 'password-aide'
-                  : null
-              "
-            />
-            @if (
-              formulaireConnexion.controls.mot_de_passe.touched &&
-              formulaireConnexion.controls.mot_de_passe.invalid
-            ) {
-              <span class="field-error" id="password-aide">Le mot de passe est requis.</span>
-            }
-
-            @if (erreur()) {
-              <p class="form-error" role="alert">{{ erreur() }}</p>
-            }
-            <button
-              class="button button-primary login-button"
-              type="submit"
-              [disabled]="connexionEnCours()"
-            >
-              {{ connexionEnCours() ? 'Connexion…' : 'Se connecter' }}
-              @if (!connexionEnCours()) {
-                <span aria-hidden="true">→</span>
-              }
-            </button>
-          </form>
-
-          <p class="shared-account">Compte commun aux deux gestionnaires du centre.</p>
-        </div>
-        <p class="login-footnote">Kinéline · Centre aquatique et de kinésithérapie</p>
-      </section>
-    </main>
   } @else {
     <main class="manager-shell">
       <aside class="sidebar" aria-label="Navigation gestionnaire">
@@ -169,10 +73,10 @@
 
         <div class="sidebar-user">
           <span class="avatar" aria-hidden="true">
-            {{ profil()?.prenom?.charAt(0) }}{{ profil()?.nom?.charAt(0) }}
+            {{ profil()?.name?.charAt(0) }}
           </span>
           <span class="user-details">
-            <strong>{{ profil()?.prenom }} {{ profil()?.nom }}</strong>
+            <strong>{{ profil()?.name }}</strong>
             <small>Gestionnaire</small>
           </span>
           <button
@@ -209,7 +113,7 @@
               <div>
                 <span class="eyebrow">ESPACE GESTIONNAIRE</span>
                 <h1 id="titre-apercu">
-                  Bonjour, {{ profil()?.prenom }} <span aria-hidden="true">☀</span>
+                  Bonjour, {{ profil()?.name }} <span aria-hidden="true">☀</span>
                 </h1>
                 <p>Gérez les inscriptions aux prochaines séances du centre.</p>
               </div>
@@ -420,9 +324,7 @@
                           </button>
                         </div>
                         @if (chargementInscriptions()) {
-                          <p class="no-enrollments" role="status">
-                            Chargement des inscriptions…
-                          </p>
+                          <p class="no-enrollments" role="status">Chargement des inscriptions…</p>
                         } @else if (inscriptions().length === 0) {
                           <p class="no-enrollments">Aucun client n’est encore inscrit.</p>
                         } @else {
@@ -495,9 +397,7 @@
                               {{ erreurHistoriqueClients() }}
                             </p>
                           } @else if (clientsRetires().length === 0) {
-                            <p class="no-enrollments">
-                              Aucun client retiré de cette séance.
-                            </p>
+                            <p class="no-enrollments">Aucun client retiré de cette séance.</p>
                           } @else {
                             <p class="history-help">
                               Une réinscription utilise un crédit d’abonnement disponible, le cas
@@ -544,7 +444,10 @@
           }
 
           @if (sectionActive() === 'seances') {
-            <section class="content-card historique-seances" aria-labelledby="titre-historique-seances">
+            <section
+              class="content-card historique-seances"
+              aria-labelledby="titre-historique-seances"
+            >
               <div class="card-heading">
                 <div>
                   <span class="eyebrow">SUIVI DU PLANNING</span>
@@ -669,7 +572,11 @@
 
               @if (erreurAbonnements()) {
                 <p class="form-error" role="alert">{{ erreurAbonnements() }}</p>
-                <button class="button button-outline" type="button" (click)="reessayerAbonnements()">
+                <button
+                  class="button button-outline"
+                  type="button"
+                  (click)="reessayerAbonnements()"
+                >
                   Réessayer
                 </button>
               }
@@ -677,11 +584,7 @@
               @if (chargementAbonnements()) {
                 <p class="manager-feedback" role="status">Chargement des abonnements…</p>
               } @else if (!erreurAbonnements()) {
-                <div
-                  class="subscription-summary"
-                  role="group"
-                  aria-label="Résumé des abonnements"
-                >
+                <div class="subscription-summary" role="group" aria-label="Résumé des abonnements">
                   <article>
                     <span>Abonnements actifs</span>
                     <strong>{{ abonnementsActifs().length }}</strong>
@@ -696,11 +599,7 @@
                   </article>
                 </div>
 
-                <div
-                  class="subscription-filters"
-                  role="group"
-                  aria-label="Filtres des abonnements"
-                >
+                <div class="subscription-filters" role="group" aria-label="Filtres des abonnements">
                   <div class="manager-field">
                     <label for="recherche-abonnements">Rechercher un client</label>
                     <div
@@ -737,10 +636,7 @@
                           @if (clientsFiltresAbonnements().length === 0) {
                             <p class="client-no-results">Aucun client correspondant.</p>
                           } @else {
-                            @for (
-                              client of clientsFiltresAbonnements();
-                              track client.client_id
-                            ) {
+                            @for (client of clientsFiltresAbonnements(); track client.client_id) {
                               <button
                                 class="client-suggestion subscription-client-suggestion"
                                 type="button"
@@ -759,11 +655,7 @@
                         </div>
                       }
                     </div>
-                    <small
-                      class="search-help"
-                      id="aide-recherche-abonnements"
-                      aria-live="polite"
-                    >
+                    <small class="search-help" id="aide-recherche-abonnements" aria-live="polite">
                       {{ aideRechercheAbonnement() }}
                     </small>
                   </div>
@@ -859,9 +751,7 @@
                               <span>au {{ formaterDatePeriode(abonnement.date_fin) }}</span>
                             </td>
                             <td>
-                              <span
-                                [class]="'subscription-status status-' + abonnement.statut"
-                              >
+                              <span [class]="'subscription-status status-' + abonnement.statut">
                                 {{ libelleStatutAbonnement(abonnement.statut) }}
                               </span>
                             </td>
@@ -914,9 +804,7 @@
                                 >
                                   <div class="manager-field">
                                     <label
-                                      [attr.for]="
-                                        'quantite-extension-' + cleAbonnement(abonnement)
-                                      "
+                                      [attr.for]="'quantite-extension-' + cleAbonnement(abonnement)"
                                     >
                                       Durée à ajouter
                                     </label>
@@ -1196,7 +1084,9 @@
                             aria-hidden="true"
                           >
                             <rect x="4" y="5" width="16" height="16" rx="2" />
-                            <path d="M8 3v4M16 3v4M4 10h16M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" />
+                            <path
+                              d="M8 3v4M16 3v4M4 10h16M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"
+                            />
                           </svg>
                         </button>
                         <input
@@ -1206,7 +1096,9 @@
                           lang="fr-BE"
                           tabindex="-1"
                           aria-hidden="true"
-                          [value]="dateVersIso(formulairePeriodeFermeture.controls.date_debut.value)"
+                          [value]="
+                            dateVersIso(formulairePeriodeFermeture.controls.date_debut.value)
+                          "
                           (change)="
                             changerDateDepuisCalendrier('date_debut', calendrierDateDebut.value)
                           "
@@ -1238,7 +1130,9 @@
                             aria-hidden="true"
                           >
                             <rect x="4" y="5" width="16" height="16" rx="2" />
-                            <path d="M8 3v4M16 3v4M4 10h16M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" />
+                            <path
+                              d="M8 3v4M16 3v4M4 10h16M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"
+                            />
                           </svg>
                         </button>
                         <input
@@ -1249,7 +1143,9 @@
                           tabindex="-1"
                           aria-hidden="true"
                           [value]="dateVersIso(formulairePeriodeFermeture.controls.date_fin.value)"
-                          (change)="changerDateDepuisCalendrier('date_fin', calendrierDateFin.value)"
+                          (change)="
+                            changerDateDepuisCalendrier('date_fin', calendrierDateFin.value)
+                          "
                         />
                       </div>
                     </div>

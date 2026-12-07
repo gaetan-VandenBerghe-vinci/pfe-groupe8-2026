@@ -16,7 +16,7 @@ describe('Reservations', () => {
       access_token: 'jeton-de-test',
       token_type: 'Bearer',
       expires_in: 60,
-      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test', role: 'client' },
     });
   });
 

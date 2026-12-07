@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { dateLocaleVersIso } from '../calendrier-semaines';
@@ -23,14 +23,9 @@ import {
 } from '../../services/gestionnaire.service';
 import { SelectionSeance } from './selection-seance';
 
-type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
+type EtatGestionnaire = 'verification' | 'tableau' | 'erreur';
 type SectionGestionnaire =
-  | 'apercu'
-  | 'seances'
-  | 'clients'
-  | 'abonnements'
-  | 'statistiques'
-  | 'fermetures';
+  'apercu' | 'seances' | 'clients' | 'abonnements' | 'statistiques' | 'fermetures';
 type ModeInscriptionClient = 'credit' | 'gratuite';
 type FiltreStatutAbonnement = 'tous' | StatutAbonnementGestionnaire;
 
@@ -43,11 +38,8 @@ export class Gestionnaire {
   private readonly api = inject(GestionnaireService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly formBuilder = inject(FormBuilder);
-  private readonly formulaire = this.formBuilder.nonNullable.group({
-    email: ['gestionnaire@kineline.test', [Validators.required, Validators.email]],
-    mot_de_passe: ['', Validators.required],
-  });
   protected readonly formulairePeriodeFermeture = this.formBuilder.nonNullable.group({
     date_debut: ['', Validators.required],
     date_fin: ['', Validators.required],
@@ -58,7 +50,6 @@ export class Gestionnaire {
   protected readonly profil = signal<ProfilGestionnaire | null>(null);
   protected readonly erreur = signal('');
   protected readonly sectionActive = signal<SectionGestionnaire>(this.lireSectionRoute());
-  protected readonly connexionEnCours = signal(false);
   protected readonly chargementGestionnaire = signal(false);
   protected readonly chargementInscriptions = signal(false);
   protected readonly chargementHistoriqueClients = signal(false);
@@ -109,10 +100,7 @@ export class Gestionnaire {
     this.abonnements().filter((abonnement) => abonnement.statut === 'actif'),
   );
   protected readonly creditsDisponiblesAbonnements = computed(() =>
-    this.abonnementsActifs().reduce(
-      (total, abonnement) => total + abonnement.seances_restantes,
-      0,
-    ),
+    this.abonnementsActifs().reduce((total, abonnement) => total + abonnement.seances_restantes, 0),
   );
   protected readonly abonnementsAEcheanceProche = computed(() =>
     this.abonnementsActifs().filter(
@@ -221,40 +209,22 @@ export class Gestionnaire {
   constructor() {
     this.verifierSession();
     effect(() => {
-      if (this.etat() === 'tableau' && this.auth.isAuthenticated()) {
-        this.fermerTableau();
+      const utilisateur = this.auth.user();
+      if (
+        this.etat() === 'tableau' &&
+        (utilisateur?.role !== 'gestionnaire' || utilisateur.id !== this.profil()?.id)
+      ) {
+        this.profil.set(null);
+        void this.router.navigateByUrl(utilisateur ? '/' : '/connexion');
       }
-    });
-  }
-
-  protected connecter(): void {
-    this.erreur.set('');
-    if (this.formulaire.invalid) {
-      this.formulaire.markAllAsTouched();
-      return;
-    }
-
-    this.connexionEnCours.set(true);
-    const { email, mot_de_passe } = this.formulaire.getRawValue();
-    this.api.connexion(email, mot_de_passe).subscribe({
-      next: (profil) => {
-        this.connexionEnCours.set(false);
-        this.ouvrirTableau(profil);
-      },
-      error: (error: HttpErrorResponse) => {
-        this.erreur.set(
-          error.status === 401
-            ? 'Adresse e-mail ou mot de passe incorrect.'
-            : 'Le service est momentanément indisponible. Réessayez dans un instant.',
-        );
-        this.connexionEnCours.set(false);
-      },
     });
   }
 
   protected deconnecter(): void {
     this.api.deconnexion().subscribe({
-      next: () => this.fermerTableau(),
+      next: () => {
+        this.auth.logout();
+      },
       error: () => this.erreur.set('La déconnexion n’a pas pu être confirmée.'),
     });
   }
@@ -334,12 +304,7 @@ export class Gestionnaire {
       return;
     }
 
-    this.enregistrerAjoutClient(
-      idSeance,
-      idClient,
-      this.modeInscription() === 'credit',
-      false,
-    );
+    this.enregistrerAjoutClient(idSeance, idClient, this.modeInscription() === 'credit', false);
   }
 
   protected reinscrireClient(client: ClientRetireGestionnaire): void {
@@ -462,14 +427,9 @@ export class Gestionnaire {
     return dateLocaleVersIso(dateLocale) ?? '';
   }
 
-  protected changerDateDepuisCalendrier(
-    champ: 'date_debut' | 'date_fin',
-    dateIso: string,
-  ): void {
+  protected changerDateDepuisCalendrier(champ: 'date_debut' | 'date_fin', dateIso: string): void {
     if (dateIso) {
-      this.formulairePeriodeFermeture.controls[champ].setValue(
-        this.formaterDatePeriode(dateIso),
-      );
+      this.formulairePeriodeFermeture.controls[champ].setValue(this.formaterDatePeriode(dateIso));
     }
   }
 
@@ -591,10 +551,6 @@ export class Gestionnaire {
     return date;
   }
 
-  protected get formulaireConnexion() {
-    return this.formulaire;
-  }
-
   protected changerRechercheAbonnement(recherche: string): void {
     this.rechercheAbonnement.set(recherche);
     this.clientAbonnementChoisiId.set(null);
@@ -673,8 +629,7 @@ export class Gestionnaire {
 
   protected peutProlongerAbonnement(abonnement: AbonnementGestionnaire): boolean {
     return (
-      abonnement.seances_restantes > 0 &&
-      ['actif', 'a_venir', 'expire'].includes(abonnement.statut)
+      abonnement.seances_restantes > 0 && ['actif', 'a_venir', 'expire'].includes(abonnement.statut)
     );
   }
 
@@ -1050,10 +1005,21 @@ export class Gestionnaire {
 
   private verifierSession(): void {
     this.api.profil().subscribe({
-      next: (profil) => this.ouvrirTableau(profil),
+      next: (profil) => {
+        if (profil.role !== 'gestionnaire' || profil.id !== this.auth.user()?.id) {
+          this.auth.logout();
+          void this.router.navigateByUrl('/');
+          return;
+        }
+
+        this.ouvrirTableau(profil);
+      },
       error: (error: HttpErrorResponse) => {
         if (error.status === 401) {
-          this.etat.set('connexion');
+          this.auth.logout();
+          void this.router.navigate(['/connexion'], {
+            queryParams: { returnUrl: this.router.url },
+          });
           return;
         }
         this.erreur.set('Impossible de joindre le serveur. Vérifiez que l’API est démarrée.');
@@ -1063,15 +1029,8 @@ export class Gestionnaire {
   }
 
   private ouvrirTableau(profil: ProfilGestionnaire): void {
-    this.auth.logout();
     this.profil.set(profil);
     this.etat.set('tableau');
     this.chargerDonneesGestionnaire();
-  }
-
-  private fermerTableau(): void {
-    this.profil.set(null);
-    this.formulaire.controls.mot_de_passe.reset('');
-    this.etat.set('connexion');
   }
 }
