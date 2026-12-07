@@ -11,6 +11,7 @@ pub struct ServiceNotifications {
     transport: AsyncSmtpTransport<Tokio1Executor>,
     expediteur: Mailbox,
     gestionnaire: Mailbox,
+    contact: Address,
     url_frontend: String,
 }
 
@@ -68,6 +69,13 @@ impl ServiceNotifications {
             transport,
             expediteur,
             gestionnaire,
+            contact: env::var("NOTIFICATION_CONTACT_EMAIL")
+                .unwrap_or_else(|_| "info@kineline.be".to_owned())
+                .trim()
+                .parse()
+                .map_err(
+                    |_| "NOTIFICATION_CONTACT_EMAIL doit contenir une adresse e-mail valide.",
+                )?,
             url_frontend: env::var("FRONTEND_BASE_URL")
                 .unwrap_or_else(|_| "http://localhost:4200".to_owned()),
         })
@@ -117,6 +125,22 @@ impl ServiceNotifications {
             "Bonjour,\n\nVotre séance de {activite} prévue le {date} à {heure} est annulée.\n\nMotif de l’annulation\n{motif}\n\nKineline"
         );
         self.envoyer(&adresse.into(), "Annulation de votre séance", corps)
+            .await
+    }
+
+    pub async fn notifier_retrait_seance(
+        &self,
+        email: &str,
+        activite: &str,
+        date: &str,
+        heure: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let adresse: Address = email.trim().parse()?;
+        let corps = format!(
+            "Bonjour,\n\nVous avez été retiré de la séance de {activite} du {date} à {heure}.\n\nSi c’est une erreur, veuillez nous contacter à l’adresse {}.\n\nKineline",
+            self.contact
+        );
+        self.envoyer(&adresse.into(), "Retrait de votre réservation", corps)
             .await
     }
 

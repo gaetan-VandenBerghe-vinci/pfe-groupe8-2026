@@ -841,6 +841,16 @@ async fn ajouter_client_seance(
     ))
 }
 
+#[derive(sqlx::FromRow)]
+struct InscriptionARetirer {
+    ligne_abonnement_id: Option<i32>,
+    abonnement_id: Option<i32>,
+    email: Option<String>,
+    activite: String,
+    date_seance: String,
+    heure_debut: String,
+}
+
 async fn retirer_client_seance(
     State(etat_application): State<AppState>,
     Path(id_inscription): Path<i64>,
@@ -878,11 +888,19 @@ async fn retirer_client_seance(
         return Err(StatusCode::CONFLICT);
     }
 
-    let (ligne_abonnement_id, abonnement_legacy_id): (Option<i32>, Option<i32>) = sqlx::query_as(
-        "SELECT ligne_abonnement_id, abonnement_id
-             FROM inscriptions_seances
-             WHERE inscription_seance_id = $1 AND date_annulation IS NULL
-             FOR UPDATE",
+    let inscription = sqlx::query_as::<_, InscriptionARetirer>(
+        "SELECT i.ligne_abonnement_id, i.abonnement_id,
+                COALESCE(c.email, i.email_invite) AS email,
+                ts.nom AS activite,
+                to_char(s.date, 'DD/MM/YYYY') AS date_seance,
+                to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut
+         FROM inscriptions_seances AS i
+         LEFT JOIN clients AS c ON c.client_id = i.client_id
+         JOIN seances AS s ON s.seance_id = i.seance_id
+         JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+         JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
+         WHERE i.inscription_seance_id = $1 AND i.date_annulation IS NULL
+         FOR UPDATE OF i",
     )
     .bind(id_inscription)
     .fetch_optional(&mut *transaction)
@@ -900,7 +918,7 @@ async fn retirer_client_seance(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let seances_restantes = if let Some(id_ligne_abonnement) = ligne_abonnement_id {
+    let seances_restantes = if let Some(id_ligne_abonnement) = inscription.ligne_abonnement_id {
         Some(
             sqlx::query_scalar::<_, i32>(
                 "UPDATE abonnement_clients
@@ -914,7 +932,7 @@ async fn retirer_client_seance(
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
         )
-    } else if let Some(id_abonnement_legacy) = abonnement_legacy_id {
+    } else if let Some(id_abonnement_legacy) = inscription.abonnement_id {
         Some(
             sqlx::query_scalar::<_, i32>(
                 "UPDATE abonnements_legacy
@@ -936,6 +954,26 @@ async fn retirer_client_seance(
         .commit()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    if let Some(email) = inscription.email {
+        let notifications = etat_application.notifications;
+        tokio::spawn(async move {
+            if let Err(erreur) = notifications
+                .notifier_retrait_seance(
+                    &email,
+                    &inscription.activite,
+                    &inscription.date_seance,
+                    &inscription.heure_debut,
+                )
+                .await
+            {
+                eprintln!(
+                    "Notification de retrait de l’inscription {id_inscription} impossible : {erreur}"
+                );
+            }
+        });
+    }
+
     Ok(Json(InscriptionRetireeGestionnaire { seances_restantes }))
 }
 
