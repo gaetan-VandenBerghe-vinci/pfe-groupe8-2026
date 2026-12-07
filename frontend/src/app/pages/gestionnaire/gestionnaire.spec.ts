@@ -126,7 +126,11 @@ describe('Gestionnaire', () => {
         places_restantes: 3,
       },
     ]);
-    clients.flush([{ client_id: 7, nom: 'Client de test', email: 'client@test.be' }]);
+    clients.flush([
+      { client_id: 7, nom: 'Client de test', email: 'client@test.be' },
+      { client_id: 8, nom: 'Demo participant', email: 'participant@test.be' },
+      { client_id: 9, nom: 'Autre client', email: 'demo@autre.test' },
+    ]);
     await fixture.whenStable();
 
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
@@ -141,12 +145,6 @@ describe('Gestionnaire', () => {
     expect(page.querySelector('.quick-card')).toBeNull();
     expect(page.textContent).not.toContain('Actions rapides');
     expect(page.querySelector('#seance-a-gerer')?.textContent).toContain('14/07/2026');
-    expect(
-      Array.from(
-        page.querySelectorAll<HTMLOptionElement>('#clients-disponibles option'),
-        (option) => option.value,
-      ),
-    ).toContain('Client de test');
     expect(page.textContent).toContain('3 place(s) restante(s)');
     expect(page.querySelectorAll('button:disabled').length).toBeGreaterThan(0);
 
@@ -158,12 +156,22 @@ describe('Gestionnaire', () => {
     expect(page.querySelector('.side-nav .nav-disabled[aria-disabled="true"]')).not.toBeNull();
 
     const rechercheClient = page.querySelector<HTMLInputElement>('#client-a-ajouter')!;
+    rechercheClient.dispatchEvent(new Event('focus'));
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.client-suggestion').length).toBe(3);
+
+    rechercheClient.value = 'demo';
+    rechercheClient.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.client-suggestion').length).toBe(2);
+    expect(page.textContent).toContain('Demo participant');
+    expect(page.textContent).toContain('demo@autre.test');
+
     rechercheClient.value = 'client@test.be';
     rechercheClient.dispatchEvent(new Event('input', { bubbles: true }));
     await fixture.whenStable();
-    expect(page.querySelector<HTMLButtonElement>('.add-client-form button')!.disabled).toBe(false);
-    rechercheClient.value = 'Client de test';
-    rechercheClient.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(page.querySelectorAll('.client-suggestion').length).toBe(1);
+    page.querySelector<HTMLButtonElement>('.client-suggestion')!.click();
     await fixture.whenStable();
     expect(page.querySelector<HTMLButtonElement>('.add-client-form button')!.disabled).toBe(false);
     page

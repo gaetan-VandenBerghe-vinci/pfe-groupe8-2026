@@ -918,6 +918,65 @@
     line-height: 1.4;
   }
 
+  .client-search {
+    position: relative;
+    min-width: 0;
+  }
+
+  .client-suggestions {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + 0.3rem);
+    right: 0;
+    left: 0;
+    display: grid;
+    max-height: 15rem;
+    gap: 0.2rem;
+    overflow-y: auto;
+    padding: 0.35rem;
+    border: 1px solid #d5e1e2;
+    border-radius: 0.65rem;
+    background: #fff;
+    box-shadow: 0 10px 24px rgba(29, 68, 68, 0.14);
+  }
+
+  .client-suggestion {
+    display: grid;
+    gap: 0.15rem;
+    width: 100%;
+    padding: 0.55rem 0.65rem;
+    border: 0;
+    border-radius: 0.4rem;
+    background: transparent;
+    color: #284950;
+    cursor: pointer;
+    text-align: left;
+
+    &:hover,
+    &:focus-visible,
+    &[aria-selected='true'] {
+      outline: none;
+      background: #eaf6f3;
+    }
+
+    strong {
+      font-size: 0.78rem;
+    }
+
+    span {
+      overflow-wrap: anywhere;
+      color: #71878b;
+      font-size: 0.7rem;
+    }
+  }
+
+  .client-no-results {
+    margin: 0;
+    padding: 0.7rem;
+    color: #71878b;
+    font-size: 0.75rem;
+  }
+
   .add-client-form {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

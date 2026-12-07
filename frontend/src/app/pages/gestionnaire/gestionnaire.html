@@ -295,28 +295,59 @@
                       >
                         <div class="manager-field">
                           <label for="client-a-ajouter">Ajouter un client</label>
-                          <input
-                            id="client-a-ajouter"
-                            #champRechercheClient
-                            type="search"
-                            list="clients-disponibles"
-                            autocomplete="off"
-                            placeholder="Nom ou adresse e-mail"
-                            [value]="rechercheClient()"
-                            (input)="changerRechercheClient(champRechercheClient.value)"
-                            [disabled]="
-                              clientsDisponibles().length === 0 ||
-                              chargementInscriptions() ||
-                              operationEnCours()
-                            "
-                            aria-describedby="aide-recherche-client"
-                          />
-                          <datalist id="clients-disponibles">
-                            @for (client of clientsDisponibles(); track client.client_id) {
-                              <option [value]="client.nom" [label]="client.email"></option>
-                              <option [value]="client.email" [label]="client.nom"></option>
+                          <div
+                            class="client-search"
+                            (focusout)="fermerSuggestionsClients($event)"
+                          >
+                            <input
+                              id="client-a-ajouter"
+                              #champRechercheClient
+                              type="search"
+                              role="combobox"
+                              aria-autocomplete="list"
+                              aria-controls="clients-disponibles"
+                              [attr.aria-expanded]="suggestionsClientsOuvertes()"
+                              autocomplete="off"
+                              placeholder="Nom ou adresse e-mail"
+                              [value]="rechercheClient()"
+                              (focus)="ouvrirSuggestionsClients()"
+                              (input)="changerRechercheClient(champRechercheClient.value)"
+                              [disabled]="
+                                clientsDisponibles().length === 0 ||
+                                chargementInscriptions() ||
+                                operationEnCours()
+                              "
+                              aria-describedby="aide-recherche-client"
+                            />
+                            @if (suggestionsClientsOuvertes()) {
+                              <div
+                                class="client-suggestions"
+                                id="clients-disponibles"
+                                role="listbox"
+                                aria-label="Comptes clients disponibles"
+                              >
+                                @if (clientsFiltres().length === 0) {
+                                  <p class="client-no-results">Aucun client correspondant.</p>
+                                } @else {
+                                  @for (client of clientsFiltres(); track client.client_id) {
+                                    <button
+                                      class="client-suggestion"
+                                      type="button"
+                                      role="option"
+                                      [attr.aria-selected]="
+                                        clientSelectionneId() === client.client_id
+                                      "
+                                      (mousedown)="$event.preventDefault()"
+                                      (click)="selectionnerClient(client)"
+                                    >
+                                      <strong>{{ client.nom }}</strong>
+                                      <span>{{ client.email }}</span>
+                                    </button>
+                                  }
+                                }
+                              </div>
                             }
-                          </datalist>
+                          </div>
                           <small class="search-help" id="aide-recherche-client" aria-live="polite">
                             {{ aideRechercheClient() }}
                           </small>

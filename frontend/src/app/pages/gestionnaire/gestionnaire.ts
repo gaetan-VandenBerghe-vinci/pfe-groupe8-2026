@@ -74,6 +74,8 @@ export class Gestionnaire {
   protected readonly clientsRetires = signal<ClientRetireGestionnaire[]>([]);
   protected readonly seanceSelectionneeId = signal<number | null>(null);
   protected readonly rechercheClient = signal('');
+  protected readonly clientChoisiId = signal<number | null>(null);
+  protected readonly suggestionsClientsOuvertes = signal(false);
   protected readonly inscriptionEnConfirmation = signal<number | null>(null);
   protected readonly chargementHistorique = signal(false);
   protected readonly operationReactivationId = signal<number | null>(null);
@@ -93,7 +95,23 @@ export class Gestionnaire {
     const idsInscrits = new Set(this.inscriptions().map((inscription) => inscription.client_id));
     return this.clients().filter((client) => !idsInscrits.has(client.client_id));
   });
+  protected readonly clientsFiltres = computed(() => {
+    const recherche = this.rechercheClient().trim().toLocaleLowerCase();
+    return this.clientsDisponibles().filter(
+      (client) =>
+        !recherche ||
+        client.nom.toLocaleLowerCase().includes(recherche) ||
+        client.email.toLocaleLowerCase().includes(recherche),
+    );
+  });
   protected readonly clientSelectionneId = computed(() => {
+    const idChoisi = this.clientChoisiId();
+    if (idChoisi !== null) {
+      return this.clientsDisponibles().some((client) => client.client_id === idChoisi)
+        ? idChoisi
+        : null;
+    }
+
     const recherche = this.rechercheClient().trim().toLocaleLowerCase();
     if (!recherche) {
       return null;
@@ -111,24 +129,20 @@ export class Gestionnaire {
   protected readonly aideRechercheClient = computed(() => {
     const recherche = this.rechercheClient().trim().toLocaleLowerCase();
     if (!recherche) {
-      return 'Saisissez le nom ou l’adresse e-mail du client.';
+      return 'Tous les clients disponibles sont proposés. Saisissez un nom ou un e-mail pour filtrer.';
     }
 
     const clientsParNom = this.clientsDisponibles().filter(
       (client) => client.nom.trim().toLocaleLowerCase() === recherche,
     );
     if (clientsParNom.length > 1) {
-      return 'Plusieurs clients portent ce nom. Saisissez leur adresse e-mail.';
+      return 'Plusieurs clients portent ce nom. Sélectionnez le bon compte dans la liste.';
     }
     if (this.clientSelectionneId() !== null) {
       return 'Client sélectionné.';
     }
-    return this.clientsDisponibles().some(
-      (client) =>
-        client.nom.toLocaleLowerCase().includes(recherche) ||
-        client.email.toLocaleLowerCase().includes(recherche),
-    )
-      ? 'Choisissez une suggestion et utilisez son nom complet ou son adresse e-mail.'
+    return this.clientsFiltres().length > 0
+      ? 'Sélectionnez un compte dans la liste.'
       : 'Aucun client correspondant.';
   });
 
@@ -185,6 +199,8 @@ export class Gestionnaire {
     const idValide = Number.isInteger(id) && id > 0 ? id : null;
     this.seanceSelectionneeId.set(idValide);
     this.rechercheClient.set('');
+    this.clientChoisiId.set(null);
+    this.suggestionsClientsOuvertes.set(false);
     this.inscriptionEnConfirmation.set(null);
     this.messageSucces.set('');
     this.inscriptions.set([]);
@@ -204,6 +220,30 @@ export class Gestionnaire {
 
   protected changerRechercheClient(recherche: string): void {
     this.rechercheClient.set(recherche);
+    this.clientChoisiId.set(null);
+    this.suggestionsClientsOuvertes.set(true);
+  }
+
+  protected ouvrirSuggestionsClients(): void {
+    this.suggestionsClientsOuvertes.set(true);
+  }
+
+  protected fermerSuggestionsClients(event: FocusEvent): void {
+    if (
+      event.currentTarget instanceof HTMLElement &&
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    ) {
+      return;
+    }
+
+    this.suggestionsClientsOuvertes.set(false);
+  }
+
+  protected selectionnerClient(client: ClientGestionnaire): void {
+    this.clientChoisiId.set(client.client_id);
+    this.rechercheClient.set(client.nom);
+    this.suggestionsClientsOuvertes.set(false);
   }
 
   protected ajouterClient(): void {
@@ -238,6 +278,8 @@ export class Gestionnaire {
         this.operationEnCours.set(false);
         if (!depuisHistorique) {
           this.rechercheClient.set('');
+          this.clientChoisiId.set(null);
+          this.suggestionsClientsOuvertes.set(false);
         }
         this.messageSucces.set(
           resultat.seances_restantes === null
