@@ -34,6 +34,7 @@ pub enum ReservationErreur {
     AbonnementExpire,
     AbonnementEpuise,
     AbonnementInvalide,
+    ReservationAccueil,
     InscriptionIntrouvable,
     AnnulationTropTard,
     ErreurBase(sqlx::Error),
@@ -113,6 +114,11 @@ impl IntoResponse for ReservationErreur {
                 StatusCode::CONFLICT,
                 "abonnement_invalide",
                 "Aucun abonnement actif ne couvre cette activité.",
+            ),
+            Self::ReservationAccueil => (
+                StatusCode::CONFLICT,
+                "reservation_accueil",
+                "Cette activité se réserve uniquement à l'accueil à partir du 1er février 2027.",
             ),
             Self::InscriptionIntrouvable => (
                 StatusCode::NOT_FOUND,
@@ -385,13 +391,32 @@ pub async fn creer_reservation_client(
     Ok((StatusCode::CREATED, Json(reservation)))
 }
 
-async fn reserver_seance(
+pub(super) async fn reserver_seance(
     base_donnees: &PgPool,
     client_id: i32,
     seance_id: i32,
 ) -> Result<ReservationCreee, ReservationErreur> {
     let mut transaction = base_donnees.begin().await?;
     let seance = charger_seance_transaction(&mut transaction, seance_id).await?;
+    let reservation_accueil = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+             SELECT 1
+             FROM seances AS s
+             JOIN creneaux_recurrents AS cr
+               ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+             JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
+             WHERE s.seance_id = $1
+               AND ts.code IN ('aquagym', 'aquapower')
+         )
+         AND (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date >= DATE '2027-02-01'",
+    )
+    .bind(seance_id)
+    .fetch_one(&mut *transaction)
+    .await?;
+    if reservation_accueil {
+        return Err(ReservationErreur::ReservationAccueil);
+    }
+
     let deja_reservee = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (
              SELECT 1
