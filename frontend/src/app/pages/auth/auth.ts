@@ -105,7 +105,14 @@ export class Auth {
     try {
       this.auth.storeSession(response);
       const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-      void this.router.navigateByUrl(this.urlRetourSecurisee(returnUrl));
+      const destination =
+        returnUrl ??
+        (response.user.role === 'gestionnaire'
+          ? '/gestionnaire'
+          : response.user.role === 'etudiant'
+            ? '/etudiant'
+            : '/');
+      void this.router.navigateByUrl(this.urlRetourSecurisee(destination));
     } catch (error: unknown) {
       if (!(error instanceof SessionStorageError)) {
         throw error;

@@ -1,7 +1,16 @@
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, Type};
 
-// Ce qu'on renvoie : une ligne de la table
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "role_utilisateur", rename_all = "snake_case")]
+pub enum Role {
+    #[default]
+    Client,
+    Etudiant,
+    Gestionnaire,
+}
+
 #[derive(Serialize, FromRow)]
 pub struct User {
     #[serde(rename = "id")]
@@ -9,6 +18,7 @@ pub struct User {
     #[serde(rename = "name")]
     pub nom: String,
     pub email: String,
+    pub role: Role,
 }
 
 #[derive(Deserialize)]
@@ -17,6 +27,8 @@ pub struct RegisterRequest {
     pub nom: String,
     pub email: String,
     pub password: String,
+    #[serde(default)]
+    pub role: Role,
 }
 
 #[derive(Deserialize)]

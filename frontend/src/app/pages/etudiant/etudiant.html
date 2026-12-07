@@ -1,0 +1,261 @@
+<main class="student-page">
+  <header class="page-heading">
+    <div>
+      <span class="eyebrow">ESPACE ÉTUDIANT</span>
+      <h1 #titrePage tabindex="-1">Présences aux séances</h1>
+      <p>Consultez les inscrits, notez leur présence et ajoutez une personne sans compte.</p>
+    </div>
+  </header>
+
+  <section class="week-panel" aria-label="Choisir la semaine">
+    <button
+      class="week-button"
+      type="button"
+      aria-label="Semaine précédente"
+      [disabled]="operationEnCours()"
+      (click)="changerSemaine(-1)"
+    >
+      <span aria-hidden="true">←</span> Précédente
+    </button>
+    <h2 aria-live="polite">{{ semaine().libelle }}</h2>
+    <button
+      class="week-button"
+      type="button"
+      aria-label="Semaine suivante"
+      [disabled]="operationEnCours()"
+      (click)="changerSemaine(1)"
+    >
+      Suivante <span aria-hidden="true">→</span>
+    </button>
+  </section>
+
+  <div class="student-layout">
+    <section class="sessions-panel" aria-labelledby="titre-seances">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">PLANNING</span>
+          <h2 id="titre-seances">Séances du jour</h2>
+        </div>
+        @if (etatSeances() === 'charge') {
+          <span class="count-badge">{{ seancesDuJour().length }}</span>
+        }
+      </div>
+
+      @if (etatSeances() === 'charge') {
+        <nav class="day-strip" aria-label="Choisir un jour">
+          @for (jour of joursAvecSeances(); track jour.date) {
+            <button
+              type="button"
+              class="day-button"
+              [class.day-selected]="jour.date === jourSelectionne()"
+              [attr.aria-pressed]="jour.date === jourSelectionne()"
+              [attr.aria-label]="
+                jour.libelle +
+                ' ' +
+                jour.numero +
+                ', ' +
+                jour.nombreSeances +
+                (jour.nombreSeances === 1 ? ' séance' : ' séances')
+              "
+              [disabled]="operationEnCours()"
+              (click)="choisirJour(jour.date)"
+            >
+              <span>{{ jour.libelle.slice(0, 3) }}</span>
+              <strong>{{ jour.numero }}</strong>
+              <small>{{ jour.nombreSeances }}</small>
+            </button>
+          }
+        </nav>
+      }
+
+      @switch (etatSeances()) {
+        @case ('chargement') {
+          <p class="feedback" role="status">Chargement des séances…</p>
+        }
+        @case ('erreur') {
+          <div class="feedback feedback-error">
+            <p role="alert">{{ erreurSeances() }}</p>
+            <button type="button" class="button button-secondary" (click)="reessayerSeances()">
+              Réessayer
+            </button>
+          </div>
+        }
+        @case ('charge') {
+          @if (seancesDuJour().length) {
+            <ul class="session-list">
+              @for (seance of seancesDuJour(); track seance.seance_id) {
+                <li>
+                  <button
+                    type="button"
+                    class="session-card"
+                    [class.session-selected]="seance.seance_id === seanceId()"
+                    [class.session-cancelled]="seance.etat === 'annulee'"
+                    [attr.aria-current]="seance.seance_id === seanceId() ? 'true' : null"
+                    [disabled]="operationEnCours()"
+                    (click)="choisirSeance(seance)"
+                  >
+                    <span class="session-card-top">
+                      <strong>{{ libelleActivite(seance.activite) }}</strong>
+                      @if (seance.etat === 'annulee') {
+                        <span class="session-status cancelled">Annulée</span>
+                      } @else if (seance.etat === 'terminee') {
+                        <span class="session-status">Terminée</span>
+                      } @else {
+                        <span class="session-status upcoming">Planifiée</span>
+                      }
+                    </span>
+                    <time class="session-date" [attr.datetime]="seance.date">
+                      {{ dateFormatee(seance.date) }}
+                    </time>
+                    <span class="session-time">
+                      {{ seance.heure_debut }}–{{ seance.heure_fin }}
+                    </span>
+                    <span class="session-spaces">
+                      {{ seance.places_restantes }} place(s) restante(s)
+                    </span>
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="feedback">Aucune séance pour ce jour.</p>
+          }
+        }
+      }
+    </section>
+
+    <section class="attendance-panel" aria-labelledby="titre-presences">
+      @if (seanceSelectionnee(); as seance) {
+        <div class="section-heading attendance-heading">
+          <div>
+            <span class="eyebrow">FEUILLE DE PRÉSENCE</span>
+            <h2 id="titre-presences">{{ libelleActivite(seance.activite) }}</h2>
+            <p>{{ dateFormatee(seance.date) }} · {{ seance.heure_debut }}–{{ seance.heure_fin }}</p>
+          </div>
+          @if (etatPresences() === 'charge') {
+            <span class="count-badge">{{ presences().length }} inscrit(s)</span>
+          }
+        </div>
+
+        @if (erreurOperation()) {
+          <p class="feedback-error operation-message" role="alert">{{ erreurOperation() }}</p>
+        }
+        @if (messageSucces()) {
+          <p class="feedback-success" role="status">{{ messageSucces() }}</p>
+        }
+
+        @switch (etatPresences()) {
+          @case ('chargement') {
+            <p class="feedback" role="status">Chargement de la liste des inscrits…</p>
+          }
+          @case ('erreur') {
+            <div class="feedback feedback-error">
+              <p role="alert">{{ erreurPresences() }}</p>
+              <button type="button" class="button button-secondary" (click)="reessayerPresences()">
+                Réessayer
+              </button>
+            </div>
+          }
+          @case ('charge') {
+            @if (presences().length) {
+              <ul class="attendance-list">
+                @for (presence of presences(); track presence.inscription_seance_id) {
+                  <li class="attendee">
+                    <div class="attendee-name">
+                      <strong>{{ presence.nom }}</strong>
+                    </div>
+                    <div
+                      class="presence-actions"
+                      role="group"
+                      [attr.aria-label]="'Présence de ' + presence.nom"
+                    >
+                      <button
+                        type="button"
+                        class="presence-button present-button"
+                        [class.active]="presence.present === true"
+                        [attr.aria-pressed]="presence.present === true"
+                        [disabled]="operationEnCours()"
+                        (click)="modifierPresence(presence, true)"
+                      >
+                        Présent
+                      </button>
+                      <button
+                        type="button"
+                        class="presence-button absent-button"
+                        [class.active]="presence.present === false"
+                        [attr.aria-pressed]="presence.present === false"
+                        [disabled]="operationEnCours()"
+                        (click)="modifierPresence(presence, false)"
+                      >
+                        Absent
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="feedback">Aucune inscription pour cette séance.</p>
+            }
+          }
+        }
+
+        <form class="guest-form" [formGroup]="formulaireInvite" (ngSubmit)="inscrireInvite()">
+          <div class="guest-form-copy">
+            <span class="eyebrow">INSCRIPTION MANUELLE</span>
+            <h3>Ajouter une personne sans compte</h3>
+            <p>Son inscription prendra une place dans la séance.</p>
+          </div>
+          <div class="guest-form-controls">
+            <label for="nom-invite">Nom de la personne</label>
+            <div class="guest-input-row">
+              <input
+                id="nom-invite"
+                type="text"
+                formControlName="nom"
+                autocomplete="off"
+                maxlength="100"
+                required
+                [attr.aria-invalid]="
+                  formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched
+                "
+                [attr.aria-describedby]="
+                  formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched
+                    ? 'nom-invite-erreur'
+                    : null
+                "
+              />
+              <button
+                class="button button-primary"
+                type="submit"
+                [disabled]="
+                  operationEnCours() || seance.etat !== 'planifiee' || seance.places_restantes === 0
+                "
+              >
+                {{ operationEnCours() ? 'En cours…' : 'Inscrire' }}
+              </button>
+            </div>
+            @if (formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched) {
+              <p class="field-error" id="nom-invite-erreur">
+                Saisissez un nom de 100 caractères maximum.
+              </p>
+            }
+            @if (seance.etat !== 'planifiee') {
+              <p class="field-hint">
+                L’inscription manuelle est disponible pour les séances planifiées.
+              </p>
+            } @else if (seance.places_restantes === 0) {
+              <p class="field-hint">Cette séance est complète.</p>
+            }
+          </div>
+        </form>
+      } @else if (etatSeances() === 'charge' && seances().length === 0) {
+        <div class="empty-attendance">
+          <h2 id="titre-presences">Choisissez une séance</h2>
+          <p>Les personnes inscrites et leur présence apparaîtront ici.</p>
+        </div>
+      } @else {
+        <p class="feedback" role="status">Sélectionnez une séance pour afficher les inscrits.</p>
+      }
+    </section>
+  </div>
+</main>

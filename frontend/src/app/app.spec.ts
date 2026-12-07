@@ -85,13 +85,79 @@ describe('App', () => {
       access_token: 'demo-token',
       token_type: 'Bearer',
       expires_in: 3600,
-      user: { id: 8, name: 'Test User', email: 'test@example.com' },
+      user: { id: 8, name: 'Test User', email: 'test@example.com', role: 'client' },
     });
     fixture.detectChanges();
 
+    expect(page.querySelector('.user-greeting')?.textContent?.trim()).toBe('Test User');
+    expect(page.querySelector('.user-greeting')?.getAttribute('aria-label')).toBe(
+      'Compte connecté : Test User',
+    );
     expect(page.querySelector('a[href="/reservations"]')?.textContent).toContain(
       'Mes réservations',
     );
+  });
+
+  it('affiche le lien gestionnaire uniquement pour un compte gestionnaire', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+
+    expect(page.querySelector('nav a[href="/gestionnaire"]')).toBeNull();
+
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-gestionnaire',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      user: {
+        id: 9,
+        name: 'Gestionnaire',
+        email: 'gestionnaire@example.test',
+        role: 'gestionnaire',
+      },
+    });
+    fixture.detectChanges();
+
+    expect(page.querySelector('nav a[href="/gestionnaire"]')?.textContent).toContain(
+      'Gestionnaire',
+    );
+  });
+
+  it('protège l’espace étudiant et affiche son lien uniquement au rôle étudiant', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const auth = TestBed.inject(AuthService);
+    const page = fixture.nativeElement as HTMLElement;
+
+    auth.storeSession({
+      access_token: 'jeton-client',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      user: { id: 8, name: 'Client Test', email: 'client@test.test', role: 'client' },
+    });
+    fixture.detectChanges();
+    expect(page.querySelector('nav a[href="/etudiant"]')).toBeNull();
+    await router.navigateByUrl('/etudiant');
+    await fixture.whenStable();
+    expect(router.url).toBe('/');
+
+    auth.storeSession({
+      access_token: 'jeton-etudiant',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      user: { id: 21, name: 'Étudiante Test', email: 'etudiante@test.test', role: 'etudiant' },
+    });
+    fixture.detectChanges();
+    expect(page.querySelector('nav a[href="/etudiant"]')?.textContent).toContain('Espace étudiant');
+
+    await router.navigateByUrl('/etudiant');
+    await fixture.whenStable();
+    TestBed.inject(HttpTestingController)
+      .expectOne('http://localhost:3000/seances?du=2026-03-30&au=2026-04-05')
+      .flush([]);
+    await fixture.whenStable();
+    expect(router.url).toBe('/etudiant');
+    expect(page.querySelector('h1')?.textContent).toContain('Présences aux séances');
   });
 
   it('revient à l’accueil en cliquant sur le logo Kineline', async () => {
@@ -125,7 +191,7 @@ describe('App', () => {
       access_token: 'jeton-de-test',
       token_type: 'Bearer',
       expires_in: 60,
-      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test', role: 'client' },
     });
     const fixture = TestBed.createComponent(App);
     const page = fixture.nativeElement as HTMLElement;
@@ -172,7 +238,6 @@ describe('App', () => {
       '/#aquabike',
       '/#aquapower',
       '/#aquagym',
-      '/gestionnaire',
       '/connexion',
     ]);
     expect(page.querySelector('.nav a[href="/seances/aquabike#contact"]')).toBeNull();
@@ -284,7 +349,7 @@ describe('App', () => {
       access_token: 'jeton-de-test',
       token_type: 'Bearer',
       expires_in: 60,
-      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test', role: 'client' },
     });
     const fixture = TestBed.createComponent(App);
     const page = fixture.nativeElement as HTMLElement;

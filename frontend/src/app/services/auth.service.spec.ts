@@ -102,7 +102,9 @@ describe('AuthService', () => {
     const cleSession = 'kineline.auth-session';
     auth.storeSession(response);
     localStorage.removeItem(cleSession);
-    window.dispatchEvent(new StorageEvent('storage', { key: cleSession, storageArea: localStorage }));
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: cleSession, storageArea: localStorage }),
+    );
 
     expect(auth.isAuthenticated()).toBe(false);
   });
@@ -112,5 +114,5 @@ const response: AuthResponse = {
   access_token: 'valid-test-token',
   token_type: 'Bearer',
   expires_in: 3600,
-  user: { id: 8, name: 'Test User', email: 'test@example.com' },
+  user: { id: 8, name: 'Test User', email: 'test@example.com', role: 'client' },
 };

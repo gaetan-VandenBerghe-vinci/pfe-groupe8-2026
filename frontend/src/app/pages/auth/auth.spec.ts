@@ -71,9 +71,7 @@ describe('Auth', () => {
     expect(JSON.parse(localStorage.getItem('kineline.auth-session') ?? '{}').access_token).toBe(
       authResponse.access_token,
     );
-    expect(navigate).toHaveBeenCalledWith(
-      '/seances/aquabike?seance_id=44&abonnement_id=7',
-    );
+    expect(navigate).toHaveBeenCalledWith('/seances/aquabike?seance_id=44&abonnement_id=7');
   });
 
   it('rejects a registration when password confirmation does not match', () => {
@@ -120,5 +118,5 @@ const authResponse: AuthResponse = {
   access_token: 'registered-token',
   token_type: 'Bearer',
   expires_in: 3600,
-  user: { id: 21, name: 'Test User', email: 'test@example.com' },
+  user: { id: 21, name: 'Test User', email: 'test@example.com', role: 'client' },
 };

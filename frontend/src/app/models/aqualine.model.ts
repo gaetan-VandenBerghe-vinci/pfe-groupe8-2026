@@ -14,6 +14,16 @@ export interface Seance {
   places_restantes: number;
 }
 
+export interface PresenceEtudiant {
+  inscription_seance_id: number;
+  nom: string;
+  present: boolean | null;
+}
+
+export interface InscriptionInviteEtudiantCreee {
+  inscription_seance_id: number;
+}
+
 export interface Reservation {
   inscription_seance_id: number;
   seance_id: number;

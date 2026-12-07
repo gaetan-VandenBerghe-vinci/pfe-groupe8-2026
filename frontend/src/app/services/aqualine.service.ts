@@ -11,11 +11,13 @@ import {
   EtatPaiementAbonnement,
   JourFerie,
   PeriodeFermetureCalendrier,
+  PresenceEtudiant,
   Reservation,
   ReservationAnnulee,
   ReservationCreee,
   ReservationInviteCreee,
   Seance,
+  InscriptionInviteEtudiantCreee,
 } from '../models/aqualine.model';
 import { API_BASE_URL } from './api-url';
 @Injectable({ providedIn: 'root' })
@@ -24,6 +26,37 @@ export class AqualineService {
 
   getSeances(activite: string, du: string, au: string): Observable<Seance[]> {
     return this.http.get<Seance[]>(`${API_BASE_URL}/seances`, { params: { activite, du, au } });
+  }
+
+  listerSeancesEtudiant(du: string, au: string): Observable<Seance[]> {
+    return this.http.get<Seance[]>(`${API_BASE_URL}/seances`, { params: { du, au } });
+  }
+
+  listerPresencesEtudiant(seanceId: number): Observable<PresenceEtudiant[]> {
+    return this.http.get<PresenceEtudiant[]>(
+      `${API_BASE_URL}/etudiant/seances/${seanceId}/presences`,
+    );
+  }
+
+  inscrireInviteEtudiant(
+    seanceId: number,
+    nom: string,
+  ): Observable<InscriptionInviteEtudiantCreee> {
+    return this.http.post<InscriptionInviteEtudiantCreee>(
+      `${API_BASE_URL}/etudiant/seances/${seanceId}/presences`,
+      { nom },
+    );
+  }
+
+  modifierPresenceEtudiant(
+    seanceId: number,
+    inscriptionId: number,
+    present: boolean,
+  ): Observable<void> {
+    return this.http.patch<void>(
+      `${API_BASE_URL}/etudiant/seances/${seanceId}/presences/${inscriptionId}`,
+      { present },
+    );
   }
 
   getSeancesReservables(activite: string, du: string, au: string): Observable<Seance[]> {
@@ -79,9 +112,7 @@ export class AqualineService {
     });
   }
 
-  obtenirEtatPaiementAbonnement(
-    paiementAbonnementId: number,
-  ): Observable<EtatPaiementAbonnement> {
+  obtenirEtatPaiementAbonnement(paiementAbonnementId: number): Observable<EtatPaiementAbonnement> {
     return this.http.get<EtatPaiementAbonnement>(
       `${API_BASE_URL}/abonnements/paiements/${paiementAbonnementId}`,
     );

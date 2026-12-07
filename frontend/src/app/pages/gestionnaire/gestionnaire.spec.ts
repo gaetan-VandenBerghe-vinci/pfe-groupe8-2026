@@ -1,9 +1,10 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
+import { authInterceptor } from '../../services/auth.interceptor';
 import { AuthService } from '../../services/auth.service';
 import { Gestionnaire } from './gestionnaire';
 
@@ -11,8 +12,23 @@ describe('Gestionnaire', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Gestionnaire],
-      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
     }).compileComponents();
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-gestionnaire-de-test',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      user: {
+        id: 8,
+        name: 'Équipe Gestionnaire',
+        email: 'gestionnaire@kineline.test',
+        role: 'gestionnaire',
+      },
+    });
   });
 
   afterEach(() => {
@@ -21,64 +37,37 @@ describe('Gestionnaire', () => {
     vi.useRealTimers();
   });
 
-  it('affiche la connexion quand aucune session gestionnaire n’existe', async () => {
-    const fixture = TestBed.createComponent(Gestionnaire);
-    await fixture.whenStable();
+  it('redirige vers la connexion quand aucun compte n’est connecté', async () => {
+    TestBed.inject(AuthService).logout();
+    const harness = await RouterTestingHarness.create('/gestionnaire/seances');
 
-    TestBed.inject(HttpTestingController)
-      .expectOne('http://localhost:3000/gestionnaire/auth/me')
-      .flush({}, { status: 401, statusText: 'Non autorisé' });
-    await fixture.whenStable();
-
-    expect((fixture.nativeElement as HTMLElement).querySelector('h2')?.textContent).toContain(
-      'Content de vous revoir',
+    expect(TestBed.inject(Router).url).toContain('/connexion');
+    expect(harness.routeNativeElement?.querySelector('h2')?.textContent).toContain(
+      'Ravi de vous revoir',
     );
+    TestBed.inject(HttpTestingController).expectNone('http://localhost:3000/gestionnaire/auth/me');
   });
 
-  it('charge la vue d’ensemble après une authentification réussie', async () => {
+  it('refuse la route gestionnaire à un client connecté', async () => {
     const auth = TestBed.inject(AuthService);
     auth.storeSession({
       access_token: 'jeton-client-de-test',
       token_type: 'Bearer',
       expires_in: 60,
-      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+      user: {
+        id: 8,
+        name: 'Client de test',
+        email: 'client@kineline.test',
+        role: 'client',
+      },
     });
-    const fixture = TestBed.createComponent(Gestionnaire);
-    const http = TestBed.inject(HttpTestingController);
-    await fixture.whenStable();
+    const harness = await RouterTestingHarness.create('/gestionnaire/seances');
 
-    http
-      .expectOne('http://localhost:3000/gestionnaire/auth/me')
-      .flush({}, { status: 401, statusText: 'Non autorisé' });
-    await fixture.whenStable();
-
-    const page = fixture.nativeElement as HTMLElement;
-    page.querySelector<HTMLInputElement>('#gestionnaire-password')!.value = 'mot-de-passe-de-test';
-    page
-      .querySelector<HTMLInputElement>('#gestionnaire-password')!
-      .dispatchEvent(new Event('input'));
-    page
-      .querySelector('form')!
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await fixture.whenStable();
-
-    const connexion = http.expectOne('http://localhost:3000/gestionnaire/auth/login');
-    expect(connexion.request.withCredentials).toBe(true);
-    connexion.flush({
-      admin_id: 1,
-      nom: 'Gestionnaires',
-      prenom: 'Équipe',
-      email: 'gestionnaire@kineline.test',
-    });
-    expect(auth.isAuthenticated()).toBe(false);
-
-    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
-    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
-    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
-    http.expectOne('http://localhost:3000/gestionnaire/abonnements').flush([]);
-    await fixture.whenStable();
-
-    expect(page.querySelector('h1')?.textContent).toContain('Bonjour');
+    expect(TestBed.inject(Router).url).toBe('/');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
+      'Trois façons de bouger',
+    );
+    TestBed.inject(HttpTestingController).expectNone('http://localhost:3000/gestionnaire/auth/me');
   });
 
   it('signale quand la route des périodes n’est pas encore disponible dans le backend', async () => {
@@ -86,12 +75,9 @@ describe('Gestionnaire', () => {
     const http = TestBed.inject(HttpTestingController);
     await harness.fixture.whenStable();
 
-    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
-      admin_id: 1,
-      nom: 'Gestionnaires',
-      prenom: 'Équipe',
-      email: 'gestionnaire@kineline.test',
-    });
+    const profil = http.expectOne('http://localhost:3000/gestionnaire/auth/me');
+    expect(profil.request.headers.get('Authorization')).toBe('Bearer jeton-gestionnaire-de-test');
+    profil.flush(profilGestionnaire);
 
     http
       .expectOne('http://localhost:3000/gestionnaire/fermetures')
@@ -123,26 +109,25 @@ describe('Gestionnaire', () => {
     };
 
     await fixture.whenStable();
-    http.expectOne(`${api}/auth/me`).flush({
-      admin_id: 1,
-      nom: 'Gestionnaires',
-      prenom: 'Équipe',
-      email: 'gestionnaire@kineline.test',
-    });
+    http.expectOne(`${api}/auth/me`).flush(profilGestionnaire);
     http.expectOne(`${api}/clients`).flush([]);
     http.expectOne(`${api}/fermetures`).flush([]);
     http.expectOne(`${api}/seances/annulees`).flush([]);
-    http.expectOne(`${api}/seances`).flush([
-      seance,
-      { ...seance, seance_id: 26, activite: 'Aquagym', date: '2026-12-16' },
-      { ...seance, seance_id: 73, date: '16/12/2026', places_restantes: 0 },
-    ]);
+    http
+      .expectOne(`${api}/seances`)
+      .flush([
+        seance,
+        { ...seance, seance_id: 26, activite: 'Aquagym', date: '2026-12-16' },
+        { ...seance, seance_id: 73, date: '16/12/2026', places_restantes: 0 },
+      ]);
     http.expectOne(`${api}/seances/74/inscriptions`).flush([]);
     http.expectOne(`${api}/seances/74/inscriptions/annulees`).flush([]);
     await fixture.whenStable();
 
     const page = harness.routeNativeElement!;
-    const declencheur = page.querySelector<HTMLButtonElement>('app-selection-seance [aria-haspopup="dialog"]')!;
+    const declencheur = page.querySelector<HTMLButtonElement>(
+      'app-selection-seance [aria-haspopup="dialog"]',
+    )!;
     const calendrier = page.querySelector<HTMLDialogElement>('.calendrier-seances')!;
     calendrier.showModal = () => calendrier.setAttribute('open', '');
     calendrier.close = () => {
@@ -152,10 +137,16 @@ describe('Gestionnaire', () => {
     declencheur.click();
     await fixture.whenStable();
 
-    const precedente = calendrier.querySelector<HTMLButtonElement>('[aria-label="Semaine précédente"]')!;
-    const suivante = calendrier.querySelector<HTMLButtonElement>('[aria-label="Semaine suivante"]')!;
+    const precedente = calendrier.querySelector<HTMLButtonElement>(
+      '[aria-label="Semaine précédente"]',
+    )!;
+    const suivante = calendrier.querySelector<HTMLButtonElement>(
+      '[aria-label="Semaine suivante"]',
+    )!;
     expect(precedente.disabled).toBe(true);
-    expect(calendrier.querySelector('time[aria-current="date"]')?.getAttribute('datetime')).toBe('2026-12-07');
+    expect(calendrier.querySelector('time[aria-current="date"]')?.getAttribute('datetime')).toBe(
+      '2026-12-07',
+    );
     suivante.click();
     await fixture.whenStable();
     expect(calendrier.querySelectorAll('.calendrier-creneau')).toHaveLength(2);
@@ -186,12 +177,7 @@ describe('Gestionnaire', () => {
     const fixture = harness.fixture;
     const http = TestBed.inject(HttpTestingController);
     await fixture.whenStable();
-    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
-      admin_id: 1,
-      nom: 'Gestionnaires',
-      prenom: 'Équipe',
-      email: 'gestionnaire@kineline.test',
-    });
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
 
     const seances = http.expectOne('http://localhost:3000/gestionnaire/seances');
     const clients = http.expectOne('http://localhost:3000/gestionnaire/clients');
@@ -222,9 +208,7 @@ describe('Gestionnaire', () => {
     await fixture.whenStable();
 
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
-    http
-      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
-      .flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees').flush([]);
     await fixture.whenStable();
 
     let page = harness.routeNativeElement!;
@@ -246,9 +230,7 @@ describe('Gestionnaire', () => {
     ).not.toBeNull();
 
     const rechercheClient = page.querySelector<HTMLInputElement>('#client-a-ajouter')!;
-    expect(
-      page.querySelector<HTMLInputElement>('#mode-inscription-credit')!.checked,
-    ).toBe(true);
+    expect(page.querySelector<HTMLInputElement>('#mode-inscription-credit')!.checked).toBe(true);
     rechercheClient.dispatchEvent(new Event('focus'));
     await fixture.whenStable();
     expect(page.querySelectorAll('.client-suggestion').length).toBe(3);
@@ -288,9 +270,7 @@ describe('Gestionnaire', () => {
         abonnement_utilise: false,
       },
     ]);
-    http
-      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
-      .flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
       {
         seance_id: 42,
@@ -316,17 +296,15 @@ describe('Gestionnaire', () => {
     expect(retrait.request.withCredentials).toBe(true);
     retrait.flush({ seances_restantes: 5 });
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
-    http
-      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
-      .flush([
-        {
-          client_id: 7,
-          nom: 'Client de test',
-          email: 'client@test.be',
-          date_retrait: '14/07/2026 09:30',
-          abonnement_utilise: false,
-        },
-      ]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees').flush([
+      {
+        client_id: 7,
+        nom: 'Client de test',
+        email: 'client@test.be',
+        date_retrait: '14/07/2026 09:30',
+        abonnement_utilise: false,
+      },
+    ]);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
       {
         seance_id: 42,
@@ -361,9 +339,7 @@ describe('Gestionnaire', () => {
         abonnement_utilise: false,
       },
     ]);
-    http
-      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
-      .flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
       {
         seance_id: 42,
@@ -387,12 +363,7 @@ describe('Gestionnaire', () => {
     expect(TestBed.inject(Router).url).toBe('/gestionnaire/fermetures');
     page = harness.routeNativeElement!;
 
-    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
-      admin_id: 1,
-      nom: 'Gestionnaires',
-      prenom: 'Équipe',
-      email: 'gestionnaire@kineline.test',
-    });
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
@@ -518,12 +489,7 @@ describe('Gestionnaire', () => {
     const http = TestBed.inject(HttpTestingController);
     await fixture.whenStable();
 
-    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
-      admin_id: 1,
-      nom: 'Gestionnaires',
-      prenom: 'Équipe',
-      email: 'gestionnaire@kineline.test',
-    });
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/clients').flush([
       { client_id: 7, nom: 'Camille Dupont', email: 'camille@test.be' },
@@ -531,9 +497,7 @@ describe('Gestionnaire', () => {
       { client_id: 9, nom: 'Camille Legrand', email: 'legrand@test.be' },
     ]);
     http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
-    const requeteAbonnements = http.expectOne(
-      'http://localhost:3000/gestionnaire/abonnements',
-    );
+    const requeteAbonnements = http.expectOne('http://localhost:3000/gestionnaire/abonnements');
     expect(requeteAbonnements.request.withCredentials).toBe(true);
     requeteAbonnements.flush([
       {
@@ -587,9 +551,11 @@ describe('Gestionnaire', () => {
     );
     expect(page.querySelector('.subscription-summary')?.textContent).toContain('9');
     expect(page.querySelectorAll('tbody tr')).toHaveLength(3);
-    expect(page.querySelector('.side-nav a[routerLink="/gestionnaire/abonnements"]')?.getAttribute(
-      'aria-current',
-    )).toBe('location');
+    expect(
+      page
+        .querySelector('.side-nav a[routerLink="/gestionnaire/abonnements"]')
+        ?.getAttribute('aria-current'),
+    ).toBe('location');
 
     const recherche = page.querySelector<HTMLInputElement>('#recherche-abonnements')!;
     recherche.dispatchEvent(new Event('focus'));
@@ -641,17 +607,17 @@ describe('Gestionnaire', () => {
     ligneCamille.querySelector<HTMLButtonElement>('.subscription-actions button')!.click();
     await fixture.whenStable();
 
-    const formulaireProlongation =
-      page.querySelector<HTMLFormElement>('.subscription-extension-form')!;
-    const quantite = formulaireProlongation.querySelector<HTMLInputElement>('input[type="number"]')!;
+    const formulaireProlongation = page.querySelector<HTMLFormElement>(
+      '.subscription-extension-form',
+    )!;
+    const quantite =
+      formulaireProlongation.querySelector<HTMLInputElement>('input[type="number"]')!;
     const unite = formulaireProlongation.querySelector<HTMLSelectElement>('select')!;
     quantite.value = '2';
     quantite.dispatchEvent(new Event('input', { bubbles: true }));
     unite.value = 'mois';
     unite.dispatchEvent(new Event('change', { bubbles: true }));
-    formulaireProlongation.dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true }),
-    );
+    formulaireProlongation.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await fixture.whenStable();
 
     const prolongation = http.expectOne({
@@ -676,12 +642,7 @@ describe('Gestionnaire', () => {
     const http = TestBed.inject(HttpTestingController);
     await fixture.whenStable();
 
-    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
-      admin_id: 1,
-      nom: 'Gestionnaires',
-      prenom: 'Équipe',
-      email: 'gestionnaire@kineline.test',
-    });
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
     http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/seances/annulees').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
@@ -707,9 +668,7 @@ describe('Gestionnaire', () => {
         abonnement_utilise: false,
       },
     ]);
-    http
-      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
-      .flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees').flush([]);
     await fixture.whenStable();
 
     const page = harness.routeNativeElement!;
@@ -720,24 +679,22 @@ describe('Gestionnaire', () => {
 
     page.querySelector<HTMLButtonElement>('.enrolled-heading button')!.click();
     await fixture.whenStable();
-    http
-      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions')
-      .flush([
-        {
-          inscription_seance_id: 900,
-          client_id: null,
-          nom: 'Invité One shot',
-          email: 'invite@test.be',
-          abonnement_utilise: false,
-        },
-        {
-          inscription_seance_id: 901,
-          client_id: 77,
-          nom: 'Client One shot',
-          email: 'client@test.be',
-          abonnement_utilise: false,
-        },
-      ]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([
+      {
+        inscription_seance_id: 900,
+        client_id: null,
+        nom: 'Invité One shot',
+        email: 'invite@test.be',
+        abonnement_utilise: false,
+      },
+      {
+        inscription_seance_id: 901,
+        client_id: 77,
+        nom: 'Client One shot',
+        email: 'client@test.be',
+        abonnement_utilise: false,
+      },
+    ]);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
       {
         seance_id: 42,
@@ -761,12 +718,7 @@ describe('Gestionnaire', () => {
     const http = TestBed.inject(HttpTestingController);
 
     const chargerPage = async (): Promise<void> => {
-      http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
-        admin_id: 1,
-        nom: 'Gestionnaires',
-        prenom: 'Équipe',
-        email: 'gestionnaire@kineline.test',
-      });
+      http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
       http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
       http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
       http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
@@ -867,12 +819,7 @@ describe('Gestionnaire', () => {
     const http = TestBed.inject(HttpTestingController);
     await fixture.whenStable();
 
-    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
-      admin_id: 1,
-      nom: 'Gestionnaires',
-      prenom: 'Équipe',
-      email: 'gestionnaire@kineline.test',
-    });
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
@@ -937,3 +884,10 @@ describe('Gestionnaire', () => {
     expect(page.textContent).toContain('Les inscriptions annulées ne sont pas restaurées');
   });
 });
+
+const profilGestionnaire = {
+  id: 8,
+  name: 'Équipe Gestionnaire',
+  email: 'gestionnaire@kineline.test',
+  role: 'gestionnaire',
+};
