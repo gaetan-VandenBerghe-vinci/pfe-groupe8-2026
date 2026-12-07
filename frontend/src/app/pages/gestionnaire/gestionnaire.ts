@@ -17,6 +17,7 @@ import {
 
 type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
 type SectionGestionnaire = 'apercu' | 'seances' | 'clients' | 'fermetures';
+type ModeInscriptionClient = 'credit' | 'gratuite';
 
 function dateLocaleVersIso(dateLocale: string): string | null {
   const correspondance = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dateLocale.trim());
@@ -74,6 +75,7 @@ export class Gestionnaire {
   protected readonly clientsRetires = signal<ClientRetireGestionnaire[]>([]);
   protected readonly seanceSelectionneeId = signal<number | null>(null);
   protected readonly rechercheClient = signal('');
+  protected readonly modeInscription = signal<ModeInscriptionClient>('credit');
   protected readonly clientChoisiId = signal<number | null>(null);
   protected readonly suggestionsClientsOuvertes = signal(false);
   protected readonly inscriptionEnConfirmation = signal<number | null>(null);
@@ -199,6 +201,7 @@ export class Gestionnaire {
     const idValide = Number.isInteger(id) && id > 0 ? id : null;
     this.seanceSelectionneeId.set(idValide);
     this.rechercheClient.set('');
+    this.modeInscription.set('credit');
     this.clientChoisiId.set(null);
     this.suggestionsClientsOuvertes.set(false);
     this.inscriptionEnConfirmation.set(null);
@@ -246,6 +249,10 @@ export class Gestionnaire {
     this.suggestionsClientsOuvertes.set(false);
   }
 
+  protected changerModeInscription(mode: ModeInscriptionClient): void {
+    this.modeInscription.set(mode);
+  }
+
   protected ajouterClient(): void {
     const idSeance = this.seanceSelectionneeId();
     const idClient = this.clientSelectionneId();
@@ -253,7 +260,12 @@ export class Gestionnaire {
       return;
     }
 
-    this.enregistrerAjoutClient(idSeance, idClient, false);
+    this.enregistrerAjoutClient(
+      idSeance,
+      idClient,
+      this.modeInscription() === 'credit',
+      false,
+    );
   }
 
   protected reinscrireClient(client: ClientRetireGestionnaire): void {
@@ -262,33 +274,37 @@ export class Gestionnaire {
       return;
     }
 
-    this.enregistrerAjoutClient(idSeance, client.client_id, true);
+    this.enregistrerAjoutClient(
+      idSeance,
+      client.client_id,
+      this.modeInscription() === 'credit',
+      true,
+    );
   }
 
   private enregistrerAjoutClient(
     idSeance: number,
     idClient: number,
+    utiliserCredit: boolean,
     depuisHistorique: boolean,
   ): void {
     this.operationEnCours.set(true);
     this.erreur.set('');
     this.messageSucces.set('');
-    this.api.ajouterClient(idSeance, idClient).subscribe({
+    this.api.ajouterClient(idSeance, idClient, utiliserCredit).subscribe({
       next: (resultat) => {
         this.operationEnCours.set(false);
+        this.modeInscription.set('credit');
         if (!depuisHistorique) {
           this.rechercheClient.set('');
           this.clientChoisiId.set(null);
           this.suggestionsClientsOuvertes.set(false);
         }
+        const clientInscrit = depuisHistorique ? 'Client réinscrit' : 'Client ajouté';
         this.messageSucces.set(
           resultat.seances_restantes === null
-            ? depuisHistorique
-              ? 'Client réinscrit à la séance sans utiliser de crédit.'
-              : 'Client ajouté à la séance sans utiliser de crédit.'
-            : depuisHistorique
-              ? `Client réinscrit. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`
-              : `Client ajouté. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`,
+            ? `${clientInscrit} gratuitement (aucun crédit déduit).`
+            : `${clientInscrit}. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`,
         );
         this.chargerInscriptions(idSeance);
         if (this.sectionActive() === 'seances') {
@@ -618,6 +634,9 @@ export class Gestionnaire {
     }
     if (error.status === 409) {
       return 'Cette action est impossible : séance complète, client déjà inscrit ou séance indisponible.';
+    }
+    if (error.status === 422) {
+      return 'Ce client n’a pas de crédit valide pour cette séance. Choisissez l’inscription gratuite ou vérifiez son abonnement.';
     }
     return 'L’opération n’a pas pu être effectuée. Réessayez.';
   }

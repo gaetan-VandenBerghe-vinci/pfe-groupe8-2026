@@ -156,6 +156,9 @@ describe('Gestionnaire', () => {
     expect(page.querySelector('.side-nav .nav-disabled[aria-disabled="true"]')).not.toBeNull();
 
     const rechercheClient = page.querySelector<HTMLInputElement>('#client-a-ajouter')!;
+    expect(
+      page.querySelector<HTMLInputElement>('#mode-inscription-credit')!.checked,
+    ).toBe(true);
     rechercheClient.dispatchEvent(new Event('focus'));
     await fixture.whenStable();
     expect(page.querySelectorAll('.client-suggestion').length).toBe(3);
@@ -183,9 +186,9 @@ describe('Gestionnaire', () => {
       method: 'POST',
       url: 'http://localhost:3000/gestionnaire/seances/42/inscriptions',
     });
-    expect(ajout.request.body).toEqual({ client_id: 7 });
+    expect(ajout.request.body).toEqual({ client_id: 7, utiliser_credit: true });
     expect(ajout.request.withCredentials).toBe(true);
-    ajout.flush({ inscription_seance_id: 105, seances_restantes: null });
+    ajout.flush({ inscription_seance_id: 105, seances_restantes: 4 });
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([
       {
         inscription_seance_id: 105,
@@ -210,7 +213,7 @@ describe('Gestionnaire', () => {
       },
     ]);
     await fixture.whenStable();
-    expect(page.textContent).toContain('Client ajouté à la séance sans utiliser de crédit.');
+    expect(page.textContent).toContain('Client ajouté. Il reste 4 crédit(s) à son abonnement.');
 
     page.querySelector<HTMLButtonElement>('.withdraw-button')!.click();
     await fixture.whenStable();
@@ -221,7 +224,7 @@ describe('Gestionnaire', () => {
       url: 'http://localhost:3000/gestionnaire/inscriptions/105',
     });
     expect(retrait.request.withCredentials).toBe(true);
-    retrait.flush({ seances_restantes: null });
+    retrait.flush({ seances_restantes: 5 });
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
     http
       .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
@@ -246,17 +249,18 @@ describe('Gestionnaire', () => {
       },
     ]);
     await fixture.whenStable();
-    expect(page.textContent).toContain('Client retiré de la séance.');
+    expect(page.textContent).toContain('Client retiré. Un crédit a été restitué (solde : 5).');
     expect(page.textContent).toContain('Historique des clients retirés (1)');
     expect(page.textContent).toContain('Retiré le 14/07/2026 09:30');
 
+    page.querySelector<HTMLInputElement>('#mode-inscription-gratuite')!.click();
     page.querySelector<HTMLButtonElement>('.readd-button')!.click();
     await fixture.whenStable();
     const reinscription = http.expectOne({
       method: 'POST',
       url: 'http://localhost:3000/gestionnaire/seances/42/inscriptions',
     });
-    expect(reinscription.request.body).toEqual({ client_id: 7 });
+    expect(reinscription.request.body).toEqual({ client_id: 7, utiliser_credit: false });
     reinscription.flush({ inscription_seance_id: 106, seances_restantes: null });
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([
       {
@@ -282,7 +286,7 @@ describe('Gestionnaire', () => {
       },
     ]);
     await fixture.whenStable();
-    expect(page.textContent).toContain('Client réinscrit à la séance sans utiliser de crédit.');
+    expect(page.textContent).toContain('Client réinscrit gratuitement (aucun crédit déduit).');
     expect(page.textContent).toContain('Clients inscrits (1)');
     expect(page.textContent).toContain('Historique des clients retirés (0)');
 

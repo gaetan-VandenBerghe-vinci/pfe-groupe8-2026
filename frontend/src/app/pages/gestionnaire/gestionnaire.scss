@@ -977,6 +977,44 @@
     font-size: 0.75rem;
   }
 
+  .client-entry {
+    display: grid;
+    min-width: 0;
+    gap: 0.7rem;
+  }
+
+  .enrollment-mode {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0.55rem 0.7rem 0.65rem;
+    border: 1px solid #e2ebea;
+    border-radius: 0.6rem;
+
+    legend {
+      padding: 0 0.25rem;
+      color: #35565c;
+      font-size: 0.72rem;
+      font-weight: 750;
+    }
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: #526e72;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+
+    input {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      accent-color: #16818a;
+    }
+  }
+
   .add-client-form {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

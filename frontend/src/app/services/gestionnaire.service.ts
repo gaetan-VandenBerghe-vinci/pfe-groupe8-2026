@@ -140,10 +140,14 @@ export class GestionnaireService {
     );
   }
 
-  ajouterClient(idSeance: number, idClient: number): Observable<InscriptionCreeeGestionnaire> {
+  ajouterClient(
+    idSeance: number,
+    idClient: number,
+    utiliserCredit: boolean,
+  ): Observable<InscriptionCreeeGestionnaire> {
     return this.http.post<InscriptionCreeeGestionnaire>(
       `${this.apiGestionnaireUrl}/seances/${idSeance}/inscriptions`,
-      { client_id: idClient },
+      { client_id: idClient, utiliser_credit: utiliserCredit },
       this.options,
     );
   }

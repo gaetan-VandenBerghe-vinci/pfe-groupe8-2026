@@ -52,6 +52,8 @@ pub struct ClientRetireGestionnaire {
 #[derive(Deserialize)]
 pub struct InscriptionClientGestionnaire {
     pub client_id: i32,
+    #[serde(default)]
+    pub utiliser_credit: Option<bool>,
 }
 
 #[derive(Serialize)]

@@ -762,26 +762,33 @@ async fn ajouter_client_seance(
         return Err(StatusCode::CONFLICT);
     }
 
-    let abonnement = sqlx::query_as::<_, AbonnementDisponibleGestionnaire>(
-        "SELECT ac.ligne_abonnement_id
-         FROM abonnement_clients AS ac
-         JOIN abonnements AS a ON a.abonnement_id = ac.abo_id
-         WHERE ac.client_id = $1
-           AND a.type_sport_id = $2
-           AND ac.statut = 'ACTIF'
-           AND ac.date_debut <= $3
-           AND ac.date_fin >= $3
-           AND ac.nb_seance_restante > 0
-         ORDER BY ac.date_fin, ac.ligne_abonnement_id
-         LIMIT 1
-         FOR UPDATE OF ac",
-    )
-    .bind(requete.client_id)
-    .bind(seance.type_sport_id)
-    .bind(seance.date)
-    .fetch_optional(&mut *transaction)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let abonnement = if requete.utiliser_credit != Some(false) {
+        sqlx::query_as::<_, AbonnementDisponibleGestionnaire>(
+            "SELECT ac.ligne_abonnement_id
+             FROM abonnement_clients AS ac
+             JOIN abonnements AS a ON a.abonnement_id = ac.abo_id
+             WHERE ac.client_id = $1
+               AND a.type_sport_id = $2
+               AND ac.statut = 'ACTIF'
+               AND ac.date_debut <= $3
+               AND ac.date_fin >= $3
+               AND ac.nb_seance_restante > 0
+             ORDER BY ac.date_fin, ac.ligne_abonnement_id
+             LIMIT 1
+             FOR UPDATE OF ac",
+        )
+        .bind(requete.client_id)
+        .bind(seance.type_sport_id)
+        .bind(seance.date)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    } else {
+        None
+    };
+    if requete.utiliser_credit == Some(true) && abonnement.is_none() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
 
     let id_ligne_abonnement = abonnement
         .as_ref()
