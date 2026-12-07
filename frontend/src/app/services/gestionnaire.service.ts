@@ -10,6 +10,38 @@ export interface ProfilGestionnaire {
   email: string;
 }
 
+export type StatutAbonnementGestionnaire =
+  | 'actif'
+  | 'a_venir'
+  | 'epuise'
+  | 'expire'
+  | 'suspendu'
+  | 'en_attente'
+  | 'annule';
+
+export interface AbonnementGestionnaire {
+  source: 'catalogue' | 'legacy';
+  abonnement_id: number;
+  client_id: number;
+  nom: string;
+  email: string;
+  activite: string;
+  seances_total: number;
+  seances_restantes: number;
+  date_debut: string;
+  date_fin: string;
+  statut: StatutAbonnementGestionnaire;
+  jours_restants: number;
+}
+
+export type UniteProlongationAbonnement = 'jours' | 'mois' | 'annees';
+
+export interface ResultatProlongationAbonnement {
+  date_fin: string;
+  statut: StatutAbonnementGestionnaire;
+  jours_restants: number;
+}
+
 export interface SeanceGestionnaire {
   seance_id: number;
   activite: string;
@@ -38,7 +70,7 @@ export interface ClientGestionnaire {
 
 export interface InscriptionGestionnaire {
   inscription_seance_id: number;
-  client_id: number;
+  client_id: number | null;
   nom: string;
   email: string;
   abonnement_utilise: boolean;
@@ -126,6 +158,26 @@ export class GestionnaireService {
     return this.http.get<ClientGestionnaire[]>(`${this.apiGestionnaireUrl}/clients`, this.options);
   }
 
+  listerAbonnements(): Observable<AbonnementGestionnaire[]> {
+    return this.http.get<AbonnementGestionnaire[]>(
+      `${this.apiGestionnaireUrl}/abonnements`,
+      this.options,
+    );
+  }
+
+  prolongerAbonnement(
+    source: AbonnementGestionnaire['source'],
+    idAbonnement: number,
+    quantite: number,
+    unite: UniteProlongationAbonnement,
+  ): Observable<ResultatProlongationAbonnement> {
+    return this.http.put<ResultatProlongationAbonnement>(
+      `${this.apiGestionnaireUrl}/abonnements/${source}/${idAbonnement}/prolonger`,
+      { quantite, unite },
+      this.options,
+    );
+  }
+
   listerInscriptions(idSeance: number): Observable<InscriptionGestionnaire[]> {
     return this.http.get<InscriptionGestionnaire[]>(
       `${this.apiGestionnaireUrl}/seances/${idSeance}/inscriptions`,
@@ -140,10 +192,14 @@ export class GestionnaireService {
     );
   }
 
-  ajouterClient(idSeance: number, idClient: number): Observable<InscriptionCreeeGestionnaire> {
+  ajouterClient(
+    idSeance: number,
+    idClient: number,
+    utiliserCredit: boolean,
+  ): Observable<InscriptionCreeeGestionnaire> {
     return this.http.post<InscriptionCreeeGestionnaire>(
       `${this.apiGestionnaireUrl}/seances/${idSeance}/inscriptions`,
-      { client_id: idClient },
+      { client_id: idClient, utiliser_credit: utiliserCredit },
       this.options,
     );
   }

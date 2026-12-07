@@ -64,6 +64,7 @@ describe('Gestionnaire', () => {
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
     http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/abonnements').flush([]);
     await fixture.whenStable();
 
     expect(page.querySelector('h1')?.textContent).toContain('Bonjour');
@@ -153,9 +154,14 @@ describe('Gestionnaire', () => {
     )!;
     expect(lienSeances.classList.contains('active')).toBe(true);
     expect(lienSeances.getAttribute('aria-current')).toBe('location');
-    expect(page.querySelector('.side-nav .nav-disabled[aria-disabled="true"]')).not.toBeNull();
+    expect(
+      page.querySelector('.side-nav a[routerLink="/gestionnaire/abonnements"]'),
+    ).not.toBeNull();
 
     const rechercheClient = page.querySelector<HTMLInputElement>('#client-a-ajouter')!;
+    expect(
+      page.querySelector<HTMLInputElement>('#mode-inscription-credit')!.checked,
+    ).toBe(true);
     rechercheClient.dispatchEvent(new Event('focus'));
     await fixture.whenStable();
     expect(page.querySelectorAll('.client-suggestion').length).toBe(3);
@@ -183,9 +189,9 @@ describe('Gestionnaire', () => {
       method: 'POST',
       url: 'http://localhost:3000/gestionnaire/seances/42/inscriptions',
     });
-    expect(ajout.request.body).toEqual({ client_id: 7 });
+    expect(ajout.request.body).toEqual({ client_id: 7, utiliser_credit: true });
     expect(ajout.request.withCredentials).toBe(true);
-    ajout.flush({ inscription_seance_id: 105, seances_restantes: null });
+    ajout.flush({ inscription_seance_id: 105, seances_restantes: 4 });
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([
       {
         inscription_seance_id: 105,
@@ -210,7 +216,7 @@ describe('Gestionnaire', () => {
       },
     ]);
     await fixture.whenStable();
-    expect(page.textContent).toContain('Client ajouté à la séance sans utiliser de crédit.');
+    expect(page.textContent).toContain('Client ajouté. Il reste 4 crédit(s) à son abonnement.');
 
     page.querySelector<HTMLButtonElement>('.withdraw-button')!.click();
     await fixture.whenStable();
@@ -221,7 +227,7 @@ describe('Gestionnaire', () => {
       url: 'http://localhost:3000/gestionnaire/inscriptions/105',
     });
     expect(retrait.request.withCredentials).toBe(true);
-    retrait.flush({ seances_restantes: null });
+    retrait.flush({ seances_restantes: 5 });
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([]);
     http
       .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
@@ -246,17 +252,18 @@ describe('Gestionnaire', () => {
       },
     ]);
     await fixture.whenStable();
-    expect(page.textContent).toContain('Client retiré de la séance.');
+    expect(page.textContent).toContain('Client retiré. Un crédit a été restitué (solde : 5).');
     expect(page.textContent).toContain('Historique des clients retirés (1)');
     expect(page.textContent).toContain('Retiré le 14/07/2026 09:30');
 
+    page.querySelector<HTMLInputElement>('#mode-inscription-gratuite')!.click();
     page.querySelector<HTMLButtonElement>('.readd-button')!.click();
     await fixture.whenStable();
     const reinscription = http.expectOne({
       method: 'POST',
       url: 'http://localhost:3000/gestionnaire/seances/42/inscriptions',
     });
-    expect(reinscription.request.body).toEqual({ client_id: 7 });
+    expect(reinscription.request.body).toEqual({ client_id: 7, utiliser_credit: false });
     reinscription.flush({ inscription_seance_id: 106, seances_restantes: null });
     http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([
       {
@@ -282,7 +289,7 @@ describe('Gestionnaire', () => {
       },
     ]);
     await fixture.whenStable();
-    expect(page.textContent).toContain('Client réinscrit à la séance sans utiliser de crédit.');
+    expect(page.textContent).toContain('Client réinscrit gratuitement (aucun crédit déduit).');
     expect(page.textContent).toContain('Clients inscrits (1)');
     expect(page.textContent).toContain('Historique des clients retirés (0)');
 
@@ -418,6 +425,249 @@ describe('Gestionnaire', () => {
     expect(page.textContent).toContain('Période supprimée.');
   });
 
+  it('consulte et filtre les abonnements des clients', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/abonnements');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
+      admin_id: 1,
+      nom: 'Gestionnaires',
+      prenom: 'Équipe',
+      email: 'gestionnaire@kineline.test',
+    });
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([
+      { client_id: 7, nom: 'Camille Dupont', email: 'camille@test.be' },
+      { client_id: 8, nom: 'Max Martin', email: 'max@test.be' },
+      { client_id: 9, nom: 'Camille Legrand', email: 'legrand@test.be' },
+    ]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    const requeteAbonnements = http.expectOne(
+      'http://localhost:3000/gestionnaire/abonnements',
+    );
+    expect(requeteAbonnements.request.withCredentials).toBe(true);
+    requeteAbonnements.flush([
+      {
+        source: 'catalogue',
+        abonnement_id: 1,
+        client_id: 7,
+        nom: 'Camille Dupont',
+        email: 'camille@test.be',
+        activite: 'Aquagym',
+        seances_total: 10,
+        seances_restantes: 6,
+        date_debut: '2026-12-01',
+        date_fin: '2026-12-12',
+        statut: 'actif',
+        jours_restants: 5,
+      },
+      {
+        source: 'catalogue',
+        abonnement_id: 2,
+        client_id: 8,
+        nom: 'Max Martin',
+        email: 'max@test.be',
+        activite: 'Aquabike',
+        seances_total: 10,
+        seances_restantes: 3,
+        date_debut: '2026-11-01',
+        date_fin: '2027-01-01',
+        statut: 'actif',
+        jours_restants: 25,
+      },
+      {
+        source: 'legacy',
+        abonnement_id: 3,
+        client_id: 9,
+        nom: 'Camille Legrand',
+        email: 'legrand@test.be',
+        activite: 'Aquabike',
+        seances_total: 20,
+        seances_restantes: 0,
+        date_debut: '2026-01-01',
+        date_fin: '2026-10-01',
+        statut: 'expire',
+        jours_restants: -67,
+      },
+    ]);
+    await fixture.whenStable();
+
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('#titre-abonnements')?.textContent).toContain(
+      'Abonnements des clients',
+    );
+    expect(page.querySelector('.subscription-summary')?.textContent).toContain('9');
+    expect(page.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(page.querySelector('.side-nav a[routerLink="/gestionnaire/abonnements"]')?.getAttribute(
+      'aria-current',
+    )).toBe('location');
+
+    const recherche = page.querySelector<HTMLInputElement>('#recherche-abonnements')!;
+    recherche.dispatchEvent(new Event('focus'));
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.subscription-client-suggestion')).toHaveLength(3);
+
+    recherche.value = 'camille';
+    recherche.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.subscription-client-suggestion')).toHaveLength(2);
+    expect(page.textContent).toContain('camille@test.be');
+    expect(page.textContent).toContain('legrand@test.be');
+
+    recherche.value = 'camille@test.be';
+    recherche.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(page.querySelectorAll('.subscription-client-suggestion')).toHaveLength(1);
+    page.querySelector<HTMLButtonElement>('.subscription-client-suggestion')!.click();
+    await fixture.whenStable();
+    expect(page.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(page.textContent).toContain('Camille Dupont');
+
+    recherche.value = '';
+    recherche.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    const statut = page.querySelector<HTMLSelectElement>('#filtre-statut-abonnements')!;
+    statut.value = 'expire';
+    statut.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+    expect(page.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(page.textContent).toContain('Expiré');
+
+    const activite = page.querySelector<HTMLSelectElement>('#filtre-activite-abonnements')!;
+    activite.value = 'Aquabike';
+    activite.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+    expect(page.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(page.textContent).toContain('Camille Legrand');
+
+    statut.value = 'tous';
+    statut.dispatchEvent(new Event('change', { bubbles: true }));
+    activite.value = 'toutes';
+    activite.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+
+    const ligneCamille = Array.from(page.querySelectorAll('tbody tr')).find((ligne) =>
+      ligne.textContent?.includes('Camille Dupont'),
+    )!;
+    ligneCamille.querySelector<HTMLButtonElement>('.subscription-actions button')!.click();
+    await fixture.whenStable();
+
+    const formulaireProlongation =
+      page.querySelector<HTMLFormElement>('.subscription-extension-form')!;
+    const quantite = formulaireProlongation.querySelector<HTMLInputElement>('input[type="number"]')!;
+    const unite = formulaireProlongation.querySelector<HTMLSelectElement>('select')!;
+    quantite.value = '2';
+    quantite.dispatchEvent(new Event('input', { bubbles: true }));
+    unite.value = 'mois';
+    unite.dispatchEvent(new Event('change', { bubbles: true }));
+    formulaireProlongation.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true }),
+    );
+    await fixture.whenStable();
+
+    const prolongation = http.expectOne({
+      method: 'PUT',
+      url: 'http://localhost:3000/gestionnaire/abonnements/catalogue/1/prolonger',
+    });
+    expect(prolongation.request.body).toEqual({ quantite: 2, unite: 'mois' });
+    expect(prolongation.request.withCredentials).toBe(true);
+    prolongation.flush({
+      date_fin: '2027-02-12',
+      statut: 'actif',
+      jours_restants: 67,
+    });
+    await fixture.whenStable();
+    expect(page.textContent).toContain('abonnement prolongé jusqu’au 12/02/2027');
+    expect(page.textContent).toContain('au 12/02/2027');
+  });
+
+  it('affiche les réservations invité sans abonnement dans la liste de la séance', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/seances');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
+      admin_id: 1,
+      nom: 'Gestionnaires',
+      prenom: 'Équipe',
+      email: 'gestionnaire@kineline.test',
+    });
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/annulees').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
+      {
+        seance_id: 42,
+        activite: 'Aquabike',
+        date: '14/07/2026',
+        heure_debut: '10:00',
+        heure_fin: '11:00',
+        places_max: 10,
+        places_restantes: 9,
+      },
+    ]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([
+      {
+        inscription_seance_id: 900,
+        client_id: null,
+        nom: 'Invité One shot',
+        email: 'invite@test.be',
+        abonnement_utilise: false,
+      },
+    ]);
+    http
+      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
+      .flush([]);
+    await fixture.whenStable();
+
+    const page = harness.routeNativeElement!;
+    expect(page.textContent).toContain('Clients inscrits (1)');
+    expect(page.textContent).toContain('Invité One shot');
+    expect(page.textContent).toContain('invite@test.be');
+    expect(page.textContent).toContain('Invité · sans abonnement');
+
+    page.querySelector<HTMLButtonElement>('.enrolled-heading button')!.click();
+    await fixture.whenStable();
+    http
+      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions')
+      .flush([
+        {
+          inscription_seance_id: 900,
+          client_id: null,
+          nom: 'Invité One shot',
+          email: 'invite@test.be',
+          abonnement_utilise: false,
+        },
+        {
+          inscription_seance_id: 901,
+          client_id: 77,
+          nom: 'Client One shot',
+          email: 'client@test.be',
+          abonnement_utilise: false,
+        },
+      ]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
+      {
+        seance_id: 42,
+        activite: 'Aquabike',
+        date: '14/07/2026',
+        heure_debut: '10:00',
+        heure_fin: '11:00',
+        places_max: 10,
+        places_restantes: 8,
+      },
+    ]);
+    await fixture.whenStable();
+
+    expect(page.textContent).toContain('Clients inscrits (2)');
+    expect(page.textContent).toContain('Client One shot');
+  });
+
   it('navigue vers chaque page dédiée depuis la navigation latérale', async () => {
     const harness = await RouterTestingHarness.create('/gestionnaire');
     const fixture = harness.fixture;
@@ -433,6 +683,12 @@ describe('Gestionnaire', () => {
       http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
       http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
       http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+      if (
+        TestBed.inject(Router).url === '/gestionnaire' ||
+        TestBed.inject(Router).url === '/gestionnaire/abonnements'
+      ) {
+        http.expectOne('http://localhost:3000/gestionnaire/abonnements').flush([]);
+      }
       if (TestBed.inject(Router).url === '/gestionnaire/seances') {
         http.expectOne('http://localhost:3000/gestionnaire/seances/annulees').flush([]);
       }
@@ -455,6 +711,7 @@ describe('Gestionnaire', () => {
     const destinations = [
       ['/gestionnaire/seances', 'Les prochaines séances'],
       ['/gestionnaire/clients', 'Clients'],
+      ['/gestionnaire/abonnements', 'Abonnements des clients'],
       ['/gestionnaire/fermetures', 'Périodes de congé et de fermeture'],
       ['/gestionnaire', 'Bonjour'],
     ];

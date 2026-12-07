@@ -16,9 +16,10 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
     models::gestionnaire::{
-        ClientGestionnaire, ClientRetireGestionnaire, InscriptionClientGestionnaire,
-        InscriptionCreeeGestionnaire, InscriptionGestionnaire, InscriptionRetireeGestionnaire,
-        PeriodeFermetureGestionnaire, PeriodeFermetureRequete, ResultatFermetureGestionnaire,
+        AbonnementGestionnaire, AbonnementProlongeGestionnaire, ClientGestionnaire,
+        ClientRetireGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
+        InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
+        PeriodeFermetureRequete, ProlongerAbonnementRequete, ResultatFermetureGestionnaire,
         SeanceAnnuleeGestionnaire, SeanceGestionnaire,
     },
     services::notifications::ServiceNotifications,
@@ -85,6 +86,11 @@ pub fn routes_gestionnaire() -> Router<AppState> {
         .route(
             "/seances/{seance_id}/reactiver",
             put(reactiver_seance_gestionnaire),
+        )
+        .route("/abonnements", get(lister_abonnements_gestionnaire))
+        .route(
+            "/abonnements/{source}/{abonnement_id}/prolonger",
+            put(prolonger_abonnement_gestionnaire),
         )
         .route("/clients", get(lister_clients_gestionnaire))
         .route(
@@ -282,6 +288,159 @@ async fn lister_clients_gestionnaire(
     Ok(Json(clients))
 }
 
+async fn lister_abonnements_gestionnaire(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<Vec<AbonnementGestionnaire>>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let abonnements = sqlx::query_as::<_, AbonnementGestionnaire>(
+        "SELECT source,
+                abonnement_id,
+                client_id,
+                nom,
+                email,
+                activite,
+                seances_total,
+                seances_restantes,
+                date_debut,
+                date_fin,
+                statut,
+                jours_restants
+         FROM (
+             SELECT 'catalogue'::text AS source,
+                    ac.ligne_abonnement_id::bigint AS abonnement_id,
+                    c.client_id,
+                    c.nom,
+                    c.email,
+                    ts.nom AS activite,
+                    a.nombre_seance AS seances_total,
+                    ac.nb_seance_restante AS seances_restantes,
+                    ac.date_debut,
+                    ac.date_fin,
+                    CASE
+                        WHEN ac.statut = 'ANNULE' THEN 'annule'
+                        WHEN ac.statut = 'SUSPENDU' THEN 'suspendu'
+                        WHEN ac.statut = 'EN_ATTENTE' THEN 'en_attente'
+                        WHEN ac.date_fin < CURRENT_DATE THEN 'expire'
+                        WHEN ac.nb_seance_restante = 0 OR ac.statut = 'TERMINE' THEN 'epuise'
+                        WHEN ac.date_debut > CURRENT_DATE THEN 'a_venir'
+                        ELSE 'actif'
+                    END AS statut,
+                    (ac.date_fin - CURRENT_DATE)::integer AS jours_restants
+             FROM abonnement_clients AS ac
+             JOIN clients AS c ON c.client_id = ac.client_id
+             JOIN abonnements AS a ON a.abonnement_id = ac.abo_id
+             JOIN type_sports AS ts ON ts.type_sport_id = a.type_sport_id
+
+             UNION ALL
+
+             SELECT 'legacy'::text AS source,
+                    al.abonnement_id::bigint AS abonnement_id,
+                    c.client_id,
+                    c.nom,
+                    c.email,
+                    ts.nom AS activite,
+                    al.seances_total,
+                    al.seances_restantes,
+                    al.date_debut,
+                    al.date_fin,
+                    CASE
+                        WHEN al.etat = 'en_attente' THEN 'en_attente'
+                        WHEN al.date_fin < CURRENT_DATE OR al.etat = 'expire' THEN 'expire'
+                        WHEN al.seances_restantes = 0 OR al.etat = 'epuise' THEN 'epuise'
+                        WHEN al.date_debut > CURRENT_DATE THEN 'a_venir'
+                        ELSE 'actif'
+                    END AS statut,
+                    (al.date_fin - CURRENT_DATE)::integer AS jours_restants
+             FROM abonnements_legacy AS al
+             JOIN clients AS c ON c.client_id = al.client_id
+             JOIN type_sports AS ts ON ts.type_sport_id = al.type_sport_id
+         ) AS abonnements
+         ORDER BY date_fin ASC, nom ASC, source ASC, abonnement_id DESC",
+    )
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok(Json(abonnements))
+}
+
+async fn prolonger_abonnement_gestionnaire(
+    State(etat_application): State<AppState>,
+    Path((source, id_abonnement)): Path<(String, i64)>,
+    entetes: HeaderMap,
+    Json(requete): Json<ProlongerAbonnementRequete>,
+) -> Result<Json<AbonnementProlongeGestionnaire>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    if id_abonnement <= 0
+        || requete.quantite <= 0
+        || requete.quantite > requete.unite.limite_quantite()
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let unite = requete.unite.valeur_sql();
+    let resultat = match source.as_str() {
+        "catalogue" => sqlx::query_as::<_, AbonnementProlongeGestionnaire>(
+            "UPDATE abonnement_clients
+                 SET date_fin = CASE $3
+                         WHEN 'jours' THEN GREATEST(date_fin, CURRENT_DATE) + $2
+                         WHEN 'mois' THEN (
+                             GREATEST(date_fin, CURRENT_DATE) + make_interval(months => $2)
+                         )::date
+                         WHEN 'annees' THEN (
+                             GREATEST(date_fin, CURRENT_DATE) + make_interval(years => $2)
+                         )::date
+                     END,
+                     statut = 'ACTIF'
+                 WHERE ligne_abonnement_id = $1
+                   AND nb_seance_restante > 0
+                   AND statut = 'ACTIF'
+                 RETURNING date_fin,
+                           CASE WHEN date_debut > CURRENT_DATE
+                                THEN 'a_venir' ELSE 'actif' END AS statut,
+                           (date_fin - CURRENT_DATE)::integer AS jours_restants",
+        )
+        .bind(id_abonnement)
+        .bind(requete.quantite)
+        .bind(unite)
+        .fetch_optional(&etat_application.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        "legacy" => sqlx::query_as::<_, AbonnementProlongeGestionnaire>(
+            "UPDATE abonnements_legacy
+                 SET date_fin = CASE $3
+                         WHEN 'jours' THEN GREATEST(date_fin, CURRENT_DATE) + $2
+                         WHEN 'mois' THEN (
+                             GREATEST(date_fin, CURRENT_DATE) + make_interval(months => $2)
+                         )::date
+                         WHEN 'annees' THEN (
+                             GREATEST(date_fin, CURRENT_DATE) + make_interval(years => $2)
+                         )::date
+                     END,
+                     etat = 'actif'
+                 WHERE abonnement_id = $1
+                   AND seances_restantes > 0
+                   AND etat IN ('actif', 'expire')
+                 RETURNING date_fin,
+                           CASE WHEN date_debut > CURRENT_DATE
+                                THEN 'a_venir' ELSE 'actif' END AS statut,
+                           (date_fin - CURRENT_DATE)::integer AS jours_restants",
+        )
+        .bind(id_abonnement)
+        .bind(requete.quantite)
+        .bind(unite)
+        .fetch_optional(&etat_application.db)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+
+    resultat.map(Json).ok_or(StatusCode::CONFLICT)
+}
+
 async fn lister_inscriptions_seance(
     State(etat_application): State<AppState>,
     Path(id_seance): Path<i32>,
@@ -291,15 +450,15 @@ async fn lister_inscriptions_seance(
 
     let inscriptions = sqlx::query_as::<_, InscriptionGestionnaire>(
         "SELECT i.inscription_seance_id,
-                c.client_id,
-                c.nom,
-                c.email,
+                i.client_id,
+                COALESCE(c.nom, i.nom_invite) AS nom,
+                COALESCE(c.email, i.email_invite) AS email,
                 (i.ligne_abonnement_id IS NOT NULL OR i.abonnement_id IS NOT NULL)
                     AS abonnement_utilise
          FROM inscriptions_seances AS i
-         JOIN clients AS c ON c.client_id = i.client_id
+         LEFT JOIN clients AS c ON c.client_id = i.client_id
          WHERE i.seance_id = $1 AND i.date_annulation IS NULL
-         ORDER BY c.nom, c.email",
+         ORDER BY COALESCE(c.nom, i.nom_invite), COALESCE(c.email, i.email_invite)",
     )
     .bind(id_seance)
     .fetch_all(&etat_application.db)
@@ -762,26 +921,33 @@ async fn ajouter_client_seance(
         return Err(StatusCode::CONFLICT);
     }
 
-    let abonnement = sqlx::query_as::<_, AbonnementDisponibleGestionnaire>(
-        "SELECT ac.ligne_abonnement_id
-         FROM abonnement_clients AS ac
-         JOIN abonnements AS a ON a.abonnement_id = ac.abo_id
-         WHERE ac.client_id = $1
-           AND a.type_sport_id = $2
-           AND ac.statut = 'ACTIF'
-           AND ac.date_debut <= $3
-           AND ac.date_fin >= $3
-           AND ac.nb_seance_restante > 0
-         ORDER BY ac.date_fin, ac.ligne_abonnement_id
-         LIMIT 1
-         FOR UPDATE OF ac",
-    )
-    .bind(requete.client_id)
-    .bind(seance.type_sport_id)
-    .bind(seance.date)
-    .fetch_optional(&mut *transaction)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let abonnement = if requete.utiliser_credit != Some(false) {
+        sqlx::query_as::<_, AbonnementDisponibleGestionnaire>(
+            "SELECT ac.ligne_abonnement_id
+             FROM abonnement_clients AS ac
+             JOIN abonnements AS a ON a.abonnement_id = ac.abo_id
+             WHERE ac.client_id = $1
+               AND a.type_sport_id = $2
+               AND ac.statut = 'ACTIF'
+               AND ac.date_debut <= $3
+               AND ac.date_fin >= $3
+               AND ac.nb_seance_restante > 0
+             ORDER BY ac.date_fin, ac.ligne_abonnement_id
+             LIMIT 1
+             FOR UPDATE OF ac",
+        )
+        .bind(requete.client_id)
+        .bind(seance.type_sport_id)
+        .bind(seance.date)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    } else {
+        None
+    };
+    if requete.utiliser_credit == Some(true) && abonnement.is_none() {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
 
     let id_ligne_abonnement = abonnement
         .as_ref()

@@ -3,6 +3,61 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 #[derive(Serialize, FromRow)]
+pub struct AbonnementGestionnaire {
+    pub source: String,
+    pub abonnement_id: i64,
+    pub client_id: i32,
+    pub nom: String,
+    pub email: String,
+    pub activite: String,
+    pub seances_total: i32,
+    pub seances_restantes: i32,
+    pub date_debut: NaiveDate,
+    pub date_fin: NaiveDate,
+    pub statut: String,
+    pub jours_restants: i32,
+}
+
+#[derive(Deserialize)]
+pub struct ProlongerAbonnementRequete {
+    pub quantite: i32,
+    pub unite: UniteProlongationAbonnement,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UniteProlongationAbonnement {
+    Jours,
+    Mois,
+    Annees,
+}
+
+impl UniteProlongationAbonnement {
+    pub fn limite_quantite(&self) -> i32 {
+        match self {
+            Self::Jours => 3650,
+            Self::Mois => 120,
+            Self::Annees => 10,
+        }
+    }
+
+    pub fn valeur_sql(&self) -> &'static str {
+        match self {
+            Self::Jours => "jours",
+            Self::Mois => "mois",
+            Self::Annees => "annees",
+        }
+    }
+}
+
+#[derive(Serialize, FromRow)]
+pub struct AbonnementProlongeGestionnaire {
+    pub date_fin: NaiveDate,
+    pub statut: String,
+    pub jours_restants: i32,
+}
+
+#[derive(Serialize, FromRow)]
 pub struct SeanceGestionnaire {
     pub seance_id: i32,
     pub activite: String,
@@ -34,7 +89,7 @@ pub struct ClientGestionnaire {
 #[derive(Serialize, FromRow)]
 pub struct InscriptionGestionnaire {
     pub inscription_seance_id: i64,
-    pub client_id: i32,
+    pub client_id: Option<i32>,
     pub nom: String,
     pub email: String,
     pub abonnement_utilise: bool,
@@ -52,6 +107,8 @@ pub struct ClientRetireGestionnaire {
 #[derive(Deserialize)]
 pub struct InscriptionClientGestionnaire {
     pub client_id: i32,
+    #[serde(default)]
+    pub utiliser_credit: Option<bool>,
 }
 
 #[derive(Serialize)]

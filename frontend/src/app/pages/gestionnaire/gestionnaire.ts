@@ -6,17 +6,23 @@ import { forkJoin } from 'rxjs';
 import {
   ClientGestionnaire,
   ClientRetireGestionnaire,
+  AbonnementGestionnaire,
   GestionnaireService,
   InscriptionGestionnaire,
   PeriodeFermetureGestionnaire,
   ProfilGestionnaire,
+  ResultatProlongationAbonnement,
   ResultatFermetureGestionnaire,
   SeanceAnnuleeGestionnaire,
   SeanceGestionnaire,
+  StatutAbonnementGestionnaire,
+  UniteProlongationAbonnement,
 } from '../../services/gestionnaire.service';
 
 type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
-type SectionGestionnaire = 'apercu' | 'seances' | 'clients' | 'fermetures';
+type SectionGestionnaire = 'apercu' | 'seances' | 'clients' | 'abonnements' | 'fermetures';
+type ModeInscriptionClient = 'credit' | 'gratuite';
+type FiltreStatutAbonnement = 'tous' | StatutAbonnementGestionnaire;
 
 function dateLocaleVersIso(dateLocale: string): string | null {
   const correspondance = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dateLocale.trim());
@@ -70,10 +76,23 @@ export class Gestionnaire {
   protected readonly seances = signal<SeanceGestionnaire[]>([]);
   protected readonly seancesAnnulees = signal<SeanceAnnuleeGestionnaire[]>([]);
   protected readonly clients = signal<ClientGestionnaire[]>([]);
+  protected readonly abonnements = signal<AbonnementGestionnaire[]>([]);
+  protected readonly chargementAbonnements = signal(false);
+  protected readonly erreurAbonnements = signal('');
+  protected readonly rechercheAbonnement = signal('');
+  protected readonly clientAbonnementChoisiId = signal<number | null>(null);
+  protected readonly suggestionsAbonnementsOuvertes = signal(false);
+  protected readonly filtreStatutAbonnement = signal<FiltreStatutAbonnement>('tous');
+  protected readonly filtreActiviteAbonnement = signal('toutes');
+  protected readonly abonnementEnProlongation = signal<string | null>(null);
+  protected readonly prolongationEnCours = signal<string | null>(null);
+  protected readonly erreurProlongation = signal('');
+  protected readonly messageProlongation = signal('');
   protected readonly inscriptions = signal<InscriptionGestionnaire[]>([]);
   protected readonly clientsRetires = signal<ClientRetireGestionnaire[]>([]);
   protected readonly seanceSelectionneeId = signal<number | null>(null);
   protected readonly rechercheClient = signal('');
+  protected readonly modeInscription = signal<ModeInscriptionClient>('credit');
   protected readonly clientChoisiId = signal<number | null>(null);
   protected readonly suggestionsClientsOuvertes = signal(false);
   protected readonly inscriptionEnConfirmation = signal<number | null>(null);
@@ -91,6 +110,64 @@ export class Gestionnaire {
   protected readonly seanceSelectionnee = computed(
     () => this.seances().find((seance) => seance.seance_id === this.seanceSelectionneeId()) ?? null,
   );
+  protected readonly abonnementsActifs = computed(() =>
+    this.abonnements().filter((abonnement) => abonnement.statut === 'actif'),
+  );
+  protected readonly creditsDisponiblesAbonnements = computed(() =>
+    this.abonnementsActifs().reduce(
+      (total, abonnement) => total + abonnement.seances_restantes,
+      0,
+    ),
+  );
+  protected readonly abonnementsAEcheanceProche = computed(() =>
+    this.abonnementsActifs().filter(
+      (abonnement) => abonnement.jours_restants >= 0 && abonnement.jours_restants <= 7,
+    ),
+  );
+  protected readonly activitesAbonnements = computed(() =>
+    [...new Set(this.abonnements().map((abonnement) => abonnement.activite))].sort((a, b) =>
+      a.localeCompare(b, 'fr'),
+    ),
+  );
+  protected readonly abonnementsFiltres = computed(() => {
+    const clientId = this.clientAbonnementChoisiId();
+    const statut = this.filtreStatutAbonnement();
+    const activite = this.filtreActiviteAbonnement();
+    return this.abonnements().filter(
+      (abonnement) =>
+        (clientId === null || abonnement.client_id === clientId) &&
+        (statut === 'tous' || abonnement.statut === statut) &&
+        (activite === 'toutes' || abonnement.activite === activite),
+    );
+  });
+  protected readonly clientsFiltresAbonnements = computed(() => {
+    const recherche = this.rechercheAbonnement().trim().toLocaleLowerCase();
+    return this.clients().filter(
+      (client) =>
+        !recherche ||
+        client.nom.toLocaleLowerCase().includes(recherche) ||
+        client.email.toLocaleLowerCase().includes(recherche),
+    );
+  });
+  protected readonly aideRechercheAbonnement = computed(() => {
+    const recherche = this.rechercheAbonnement().trim().toLocaleLowerCase();
+    if (!recherche) {
+      return 'Tous les clients sont proposés. Saisissez un nom ou un e-mail pour filtrer.';
+    }
+
+    const clientsParNom = this.clients().filter(
+      (client) => client.nom.trim().toLocaleLowerCase() === recherche,
+    );
+    if (clientsParNom.length > 1) {
+      return 'Plusieurs clients portent ce nom. Sélectionnez le bon compte dans la liste.';
+    }
+    if (this.clientAbonnementChoisiId() !== null) {
+      return 'Client sélectionné.';
+    }
+    return this.clientsFiltresAbonnements().length > 0
+      ? 'Sélectionnez un compte dans la liste.'
+      : 'Aucun client correspondant.';
+  });
   protected readonly clientsDisponibles = computed(() => {
     const idsInscrits = new Set(this.inscriptions().map((inscription) => inscription.client_id));
     return this.clients().filter((client) => !idsInscrits.has(client.client_id));
@@ -199,6 +276,7 @@ export class Gestionnaire {
     const idValide = Number.isInteger(id) && id > 0 ? id : null;
     this.seanceSelectionneeId.set(idValide);
     this.rechercheClient.set('');
+    this.modeInscription.set('credit');
     this.clientChoisiId.set(null);
     this.suggestionsClientsOuvertes.set(false);
     this.inscriptionEnConfirmation.set(null);
@@ -216,6 +294,16 @@ export class Gestionnaire {
       this.chargementInscriptions.set(false);
       this.chargementHistoriqueClients.set(false);
     }
+  }
+
+  protected actualiserInscriptions(): void {
+    const idSeance = this.seanceSelectionneeId();
+    if (idSeance === null || this.chargementInscriptions()) {
+      return;
+    }
+
+    this.chargerInscriptions(idSeance);
+    this.rafraichirPlacesSeance();
   }
 
   protected changerRechercheClient(recherche: string): void {
@@ -246,6 +334,10 @@ export class Gestionnaire {
     this.suggestionsClientsOuvertes.set(false);
   }
 
+  protected changerModeInscription(mode: ModeInscriptionClient): void {
+    this.modeInscription.set(mode);
+  }
+
   protected ajouterClient(): void {
     const idSeance = this.seanceSelectionneeId();
     const idClient = this.clientSelectionneId();
@@ -253,7 +345,12 @@ export class Gestionnaire {
       return;
     }
 
-    this.enregistrerAjoutClient(idSeance, idClient, false);
+    this.enregistrerAjoutClient(
+      idSeance,
+      idClient,
+      this.modeInscription() === 'credit',
+      false,
+    );
   }
 
   protected reinscrireClient(client: ClientRetireGestionnaire): void {
@@ -262,33 +359,37 @@ export class Gestionnaire {
       return;
     }
 
-    this.enregistrerAjoutClient(idSeance, client.client_id, true);
+    this.enregistrerAjoutClient(
+      idSeance,
+      client.client_id,
+      this.modeInscription() === 'credit',
+      true,
+    );
   }
 
   private enregistrerAjoutClient(
     idSeance: number,
     idClient: number,
+    utiliserCredit: boolean,
     depuisHistorique: boolean,
   ): void {
     this.operationEnCours.set(true);
     this.erreur.set('');
     this.messageSucces.set('');
-    this.api.ajouterClient(idSeance, idClient).subscribe({
+    this.api.ajouterClient(idSeance, idClient, utiliserCredit).subscribe({
       next: (resultat) => {
         this.operationEnCours.set(false);
+        this.modeInscription.set('credit');
         if (!depuisHistorique) {
           this.rechercheClient.set('');
           this.clientChoisiId.set(null);
           this.suggestionsClientsOuvertes.set(false);
         }
+        const clientInscrit = depuisHistorique ? 'Client réinscrit' : 'Client ajouté';
         this.messageSucces.set(
           resultat.seances_restantes === null
-            ? depuisHistorique
-              ? 'Client réinscrit à la séance sans utiliser de crédit.'
-              : 'Client ajouté à la séance sans utiliser de crédit.'
-            : depuisHistorique
-              ? `Client réinscrit. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`
-              : `Client ajouté. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`,
+            ? `${clientInscrit} gratuitement (aucun crédit déduit).`
+            : `${clientInscrit}. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`,
         );
         this.chargerInscriptions(idSeance);
         if (this.sectionActive() === 'seances') {
@@ -505,12 +606,163 @@ export class Gestionnaire {
     return this.formulaire;
   }
 
+  protected changerRechercheAbonnement(recherche: string): void {
+    this.rechercheAbonnement.set(recherche);
+    this.clientAbonnementChoisiId.set(null);
+    this.suggestionsAbonnementsOuvertes.set(true);
+  }
+
+  protected ouvrirSuggestionsAbonnements(): void {
+    this.suggestionsAbonnementsOuvertes.set(true);
+  }
+
+  protected fermerSuggestionsAbonnements(event: FocusEvent): void {
+    if (
+      event.currentTarget instanceof HTMLElement &&
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    ) {
+      return;
+    }
+
+    this.suggestionsAbonnementsOuvertes.set(false);
+  }
+
+  protected selectionnerClientAbonnement(client: ClientGestionnaire): void {
+    this.clientAbonnementChoisiId.set(client.client_id);
+    this.rechercheAbonnement.set(client.nom);
+    this.suggestionsAbonnementsOuvertes.set(false);
+  }
+
+  protected filtrerAbonnementsParActivite(activite: string): void {
+    this.filtreActiviteAbonnement.set(activite);
+  }
+
+  protected reessayerAbonnements(): void {
+    this.chargerAbonnements();
+  }
+
+  protected filtrerAbonnementsParStatut(statut: string): void {
+    switch (statut) {
+      case 'tous':
+      case 'actif':
+      case 'a_venir':
+      case 'epuise':
+      case 'expire':
+      case 'suspendu':
+      case 'en_attente':
+      case 'annule':
+        this.filtreStatutAbonnement.set(statut);
+        break;
+      default:
+        this.filtreStatutAbonnement.set('tous');
+    }
+  }
+
+  protected libelleStatutAbonnement(statut: StatutAbonnementGestionnaire): string {
+    switch (statut) {
+      case 'actif':
+        return 'Actif';
+      case 'a_venir':
+        return 'À venir';
+      case 'epuise':
+        return 'Épuisé';
+      case 'expire':
+        return 'Expiré';
+      case 'suspendu':
+        return 'Suspendu';
+      case 'en_attente':
+        return 'En attente';
+      case 'annule':
+        return 'Annulé';
+    }
+  }
+
+  protected cleAbonnement(abonnement: AbonnementGestionnaire): string {
+    return `${abonnement.source}-${abonnement.abonnement_id}`;
+  }
+
+  protected peutProlongerAbonnement(abonnement: AbonnementGestionnaire): boolean {
+    return (
+      abonnement.seances_restantes > 0 &&
+      ['actif', 'a_venir', 'expire'].includes(abonnement.statut)
+    );
+  }
+
+  protected limiteProlongation(unite: string): number {
+    switch (unite) {
+      case 'jours':
+        return 3650;
+      case 'mois':
+        return 120;
+      case 'annees':
+        return 10;
+      default:
+        return 0;
+    }
+  }
+
+  protected ouvrirProlongation(abonnement: AbonnementGestionnaire): void {
+    this.abonnementEnProlongation.set(this.cleAbonnement(abonnement));
+    this.erreurProlongation.set('');
+    this.messageProlongation.set('');
+  }
+
+  protected fermerProlongation(): void {
+    this.abonnementEnProlongation.set(null);
+    this.erreurProlongation.set('');
+  }
+
+  protected prolongerAbonnement(
+    abonnement: AbonnementGestionnaire,
+    quantiteSaisie: string,
+    uniteSaisie: string,
+  ): void {
+    const quantite = Number(quantiteSaisie);
+    const limite = this.limiteProlongation(uniteSaisie);
+    if (!Number.isSafeInteger(quantite) || quantite < 1 || quantite > limite) {
+      this.erreurProlongation.set(
+        'Saisissez une durée entière valide : 1 à 3650 jours, 1 à 120 mois ou 1 à 10 ans.',
+      );
+      return;
+    }
+
+    let unite: UniteProlongationAbonnement;
+    switch (uniteSaisie) {
+      case 'jours':
+      case 'mois':
+      case 'annees':
+        unite = uniteSaisie;
+        break;
+      default:
+        this.erreurProlongation.set('Choisissez une unité de durée valide.');
+        return;
+    }
+
+    const cle = this.cleAbonnement(abonnement);
+    this.prolongationEnCours.set(cle);
+    this.erreurProlongation.set('');
+    this.messageProlongation.set('');
+    this.api
+      .prolongerAbonnement(abonnement.source, abonnement.abonnement_id, quantite, unite)
+      .subscribe({
+        next: (resultat) => this.prolongationEnregistree(abonnement, cle, resultat),
+        error: (error: HttpErrorResponse) => {
+          this.prolongationEnCours.set(null);
+          this.erreurProlongation.set(this.messageErreurProlongation(error));
+        },
+      });
+  }
+
   private chargerDonneesGestionnaire(): void {
     this.chargementGestionnaire.set(true);
     this.erreur.set('');
     this.chargerPeriodesFermeture();
     if (this.sectionActive() === 'seances') {
       this.chargerHistoriqueSeances();
+    }
+    if (this.sectionActive() === 'apercu' || this.sectionActive() === 'abonnements') {
+      this.chargerAbonnements();
     }
     forkJoin({
       seances: this.api.listerSeances(),
@@ -556,10 +808,82 @@ export class Gestionnaire {
 
   private lireSectionRoute(): SectionGestionnaire {
     const chemin = this.route.snapshot.url[0]?.path;
-    if (chemin === 'seances' || chemin === 'clients' || chemin === 'fermetures') {
+    if (
+      chemin === 'seances' ||
+      chemin === 'clients' ||
+      chemin === 'abonnements' ||
+      chemin === 'fermetures'
+    ) {
       return chemin;
     }
     return 'apercu';
+  }
+
+  private chargerAbonnements(): void {
+    this.chargementAbonnements.set(true);
+    this.erreurAbonnements.set('');
+    this.api.listerAbonnements().subscribe({
+      next: (abonnements) => {
+        this.abonnements.set(abonnements);
+        this.chargementAbonnements.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.chargementAbonnements.set(false);
+        this.erreurAbonnements.set(
+          error.status === 401
+            ? 'Votre session gestionnaire a expiré. Reconnectez-vous.'
+            : 'Impossible de charger les abonnements. Réessayez.',
+        );
+      },
+    });
+  }
+
+  private prolongationEnregistree(
+    abonnement: AbonnementGestionnaire,
+    cle: string,
+    resultat: ResultatProlongationAbonnement,
+  ): void {
+    this.abonnements.update((abonnements) =>
+      abonnements
+        .map((item) =>
+          this.cleAbonnement(item) === cle
+            ? {
+                ...item,
+                date_fin: resultat.date_fin,
+                statut: resultat.statut,
+                jours_restants: resultat.jours_restants,
+              }
+            : item,
+        )
+        .sort(
+          (a, b) =>
+            a.date_fin.localeCompare(b.date_fin) ||
+            a.nom.localeCompare(b.nom, 'fr') ||
+            a.source.localeCompare(b.source),
+        ),
+    );
+    this.prolongationEnCours.set(null);
+    this.abonnementEnProlongation.set(null);
+    this.messageProlongation.set(
+      `${abonnement.nom} · ${abonnement.activite} : abonnement prolongé jusqu’au ` +
+        `${this.formaterDatePeriode(resultat.date_fin)}.`,
+    );
+  }
+
+  private messageErreurProlongation(error: HttpErrorResponse): string {
+    if (error.status === 401) {
+      return 'Votre session gestionnaire a expiré. Reconnectez-vous.';
+    }
+    if (error.status === 400) {
+      return 'La durée saisie est invalide ou dépasse la limite autorisée.';
+    }
+    if (error.status === 404) {
+      return 'Cet abonnement n’existe plus. Actualisez la page.';
+    }
+    if (error.status === 409) {
+      return 'Cet abonnement ne peut pas être prolongé : vérifiez qu’il reste des crédits et qu’il n’est ni suspendu ni annulé.';
+    }
+    return 'La prolongation de l’abonnement a échoué. Réessayez.';
   }
 
   private chargerInscriptions(idSeance: number): void {
@@ -618,6 +942,9 @@ export class Gestionnaire {
     }
     if (error.status === 409) {
       return 'Cette action est impossible : séance complète, client déjà inscrit ou séance indisponible.';
+    }
+    if (error.status === 422) {
+      return 'Ce client n’a pas de crédit valide pour cette séance. Choisissez l’inscription gratuite ou vérifiez son abonnement.';
     }
     return 'L’opération n’a pas pu être effectuée. Réessayez.';
   }
