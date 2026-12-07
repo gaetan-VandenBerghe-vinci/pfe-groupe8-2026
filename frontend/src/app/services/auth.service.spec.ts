@@ -80,6 +80,32 @@ describe('AuthService', () => {
     expect(apiRequestFinished).toBe(true);
     expect(externalRequestFinished).toBe(true);
   });
+
+  it('closes the manager session before returning a successful client login', () => {
+    let activeSession: AuthResponse | undefined;
+    auth.login({ email: 'test@example.com', password: 'mot-de-passe-de-test' }).subscribe({
+      next: (session) => (activeSession = session),
+    });
+    http.expectOne(`${API_BASE_URL}/auth/login`).flush(response);
+    expect(activeSession).toBeUndefined();
+
+    const deconnexion = http.expectOne({
+      method: 'POST',
+      url: `${API_BASE_URL}/gestionnaire/auth/logout`,
+    });
+    expect(deconnexion.request.withCredentials).toBe(true);
+    deconnexion.flush(null, { status: 204, statusText: 'No Content' });
+    expect(activeSession).toEqual(response);
+  });
+
+  it('reflects client logout triggered in another tab', () => {
+    const cleSession = 'kineline.auth-session';
+    auth.storeSession(response);
+    localStorage.removeItem(cleSession);
+    window.dispatchEvent(new StorageEvent('storage', { key: cleSession, storageArea: localStorage }));
+
+    expect(auth.isAuthenticated()).toBe(false);
+  });
 });
 
 const response: AuthResponse = {

@@ -59,6 +59,21 @@ describe('App', () => {
     expect(compiled.querySelector('.nav a[href="/#contact"]')).toBeNull();
   });
 
+  it('replie le menu des activités lors d’un clic extérieur', async () => {
+    const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/connexion');
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const menu = page.querySelector<HTMLDetailsElement>('.activity-menu')!;
+    menu.querySelector('summary')!.click();
+    expect(menu.open).toBe(true);
+    menu.querySelector<HTMLElement>('.activity-submenu')!.click();
+    expect(menu.open).toBe(true);
+    page.querySelector<HTMLElement>('.topbar')!.click();
+    expect(menu.open).toBe(false);
+  });
+
   it('affiche Mes réservations uniquement lorsque le client est connecté', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
@@ -124,6 +139,9 @@ describe('App', () => {
     });
     expect(requete.request.headers.get('Authorization')).toBe('Bearer jeton-de-test');
     requete.flush([]);
+    TestBed.inject(HttpTestingController)
+      .expectOne('http://localhost:3000/reservations/liste-attente')
+      .flush([]);
     await fixture.whenStable();
 
     expect(page.querySelector('nav a[href="/reservations"]')?.textContent).toBe('Mes réservations');
@@ -212,9 +230,8 @@ describe('App', () => {
     expect(page.querySelector('.day ul')?.textContent).toContain('Annulée');
     expect(page.querySelector('.day ul')?.textContent).not.toContain('00:00');
     expect(page.querySelector<HTMLButtonElement>('.session-actions button')?.disabled).toBe(false);
-    expect(page.querySelectorAll<HTMLButtonElement>('.session-actions button')[1].disabled).toBe(
-      true,
-    );
+    expect(page.querySelectorAll('.session-actions button')).toHaveLength(1);
+    expect(page.querySelector('.day ul')?.textContent).toContain('Complet');
     const [precedente, suivante] = page.querySelectorAll<HTMLButtonElement>('.week-actions button');
     expect(precedente.getAttribute('aria-disabled')).toBe('true');
 
@@ -260,6 +277,71 @@ describe('App', () => {
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/#aquagym');
     expect(page.querySelectorAll('footer#contact')).toHaveLength(1);
+  });
+
+  it('demande au client sans crédit d’accepter le prix avant de rejoindre la file', async () => {
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-de-test',
+      token_type: 'Bearer',
+      expires_in: 60,
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test' },
+    });
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    const http = TestBed.inject(HttpTestingController);
+    const api = 'http://localhost:3000';
+    const semaine = 'du=2026-03-30&au=2026-04-05';
+    const seance: Seance = {
+      seance_id: 12,
+      activite: 'aquabike',
+      date: '2026-04-03',
+      heure_debut: '18:30',
+      heure_fin: '19:15',
+      etat: 'planifiee',
+      places_max: 1,
+      places_restantes: 0,
+      motif_annulation: null,
+    };
+    const chargerPlanning = (attentes: { seance_id: number }[]) => {
+      http.expectOne(`${api}/reservations/seances?activite=aquabike&${semaine}`).flush([seance]);
+      http.expectOne(`${api}/seances/jours-feries?${semaine}`).flush([]);
+      http.expectOne(`${api}/seances/fermetures?${semaine}`).flush([]);
+      http.expectOne(`${api}/reservations`).flush([]);
+      http.expectOne(`${api}/reservations/liste-attente`).flush(attentes);
+    };
+
+    await TestBed.inject(Router).navigateByUrl('/seances/aquabike');
+    await fixture.whenStable();
+    chargerPlanning([]);
+    await fixture.whenStable();
+    const dialogue = page.querySelector('dialog')!;
+    dialogue.showModal = () => dialogue.setAttribute('open', '');
+    page.querySelector<HTMLButtonElement>('.session-actions button')!.click();
+    http.expectOne(`${api}/reservations/credits?seance_id=12`).flush({
+      abonnement_valide: false,
+      seances_restantes: 0,
+      code_erreur: 'abonnement_absent',
+      tarif_unitaire_centimes: 1700,
+    });
+    await fixture.whenStable();
+
+    const accord = dialogue.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const joindre = dialogue.querySelector<HTMLButtonElement>('.dialog-actions button:last-child')!;
+    expect(joindre.disabled).toBe(true);
+    expect(dialogue.textContent).toContain('17,00');
+
+    accord.click();
+    await fixture.whenStable();
+    expect(joindre.disabled).toBe(false);
+    joindre.click();
+    const demande = http.expectOne({ method: 'POST', url: `${api}/reservations/liste-attente/12` });
+    expect(demande.request.body).toEqual({ tarif_accepte_centimes: 1700 });
+    demande.flush(null, { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+    chargerPlanning([{ seance_id: seance.seance_id }]);
+    await fixture.whenStable();
+    expect(dialogue.textContent).toContain('Vous êtes sur la liste d’attente.');
+    expect(page.querySelector('.session-actions')?.textContent).toContain('En liste d’attente');
   });
 
   it('réserve comme invité puis confirme séparément une annulation depuis son lien', async () => {

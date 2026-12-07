@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgPool, Postgres, QueryBuilder, Transaction};
 
-use super::auth::is_valid_email;
+use super::{auth::is_valid_email, liste_attente};
 use crate::{
     auth::authenticated_client_id,
     models::{
@@ -34,6 +34,11 @@ pub enum ReservationErreur {
     SeanceAnnulee,
     SeancePassee,
     SeanceComplete,
+    SeanceDisponible,
+    DejaEnAttente,
+    AttenteIntrouvable,
+    TarifUnitaireRequis,
+    TarifUnitaireModifie,
     PeriodeFermeture,
     DejaReservee,
     AbonnementAbsent,
@@ -94,6 +99,31 @@ impl IntoResponse for ReservationErreur {
                 StatusCode::CONFLICT,
                 "seance_complete",
                 "Cette séance est complète.",
+            ),
+            Self::SeanceDisponible => (
+                StatusCode::CONFLICT,
+                "seance_disponible",
+                "Une place est disponible. Vous pouvez réserver la séance directement.",
+            ),
+            Self::DejaEnAttente => (
+                StatusCode::CONFLICT,
+                "deja_en_attente",
+                "Vous êtes déjà sur la liste d’attente de cette séance.",
+            ),
+            Self::AttenteIntrouvable => (
+                StatusCode::NOT_FOUND,
+                "attente_introuvable",
+                "Votre demande ne figure plus dans la liste d’attente.",
+            ),
+            Self::TarifUnitaireRequis => (
+                StatusCode::CONFLICT,
+                "tarif_unitaire_requis",
+                "Acceptez le tarif à l’unité ou utilisez un abonnement valable pour cette séance.",
+            ),
+            Self::TarifUnitaireModifie => (
+                StatusCode::CONFLICT,
+                "tarif_unitaire_modifie",
+                "Le tarif à l’unité a changé. Vérifiez le nouveau prix avant de confirmer.",
             ),
             Self::PeriodeFermeture => (
                 StatusCode::CONFLICT,
@@ -179,19 +209,19 @@ pub struct FiltreCredits {
 }
 
 #[derive(FromRow)]
-struct SeanceAReserver {
-    seance_id: i32,
-    type_sport_id: i32,
-    date: NaiveDate,
-    places_max: i32,
+pub(super) struct SeanceAReserver {
+    pub(super) seance_id: i32,
+    pub(super) type_sport_id: i32,
+    pub(super) date: NaiveDate,
+    pub(super) places_max: i32,
     etat: String,
     est_future: bool,
     periode_fermeture: bool,
 }
 
 #[derive(FromRow)]
-struct AbonnementDisponible {
-    ligne_abonnement_id: i32,
+pub(super) struct AbonnementDisponible {
+    pub(super) ligne_abonnement_id: i32,
     nb_seance_restante: i32,
 }
 
@@ -364,7 +394,8 @@ pub async fn lister_reservations_client(
                 to_char(
                     i.date_inscription AT TIME ZONE 'Europe/Brussels',
                     'YYYY-MM-DD HH24:MI'
-                ) AS inscrite_le
+                ) AS inscrite_le,
+                i.prix_unitaire_centimes
          FROM inscriptions_seances AS i
          JOIN seances AS s ON s.seance_id = i.seance_id
          JOIN creneaux_recurrents AS cr
@@ -416,7 +447,21 @@ pub async fn obtenir_credits_reservation(
         abonnement_valide,
         seances_restantes,
         code_erreur,
+        tarif_unitaire_centimes: lire_tarif_unitaire(&state.db, seance.type_sport_id).await?,
     }))
+}
+
+pub(super) async fn lire_tarif_unitaire<'e>(
+    executeur: impl sqlx::PgExecutor<'e>,
+    type_sport_id: i32,
+) -> Result<Option<i32>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT (prix * 100)::integer FROM abonnements
+         WHERE type_sport_id = $1 AND nombre_seance = 1 AND duree = 1",
+    )
+    .bind(type_sport_id)
+    .fetch_optional(executeur)
+    .await
 }
 
 pub async fn creer_reservation_client(
@@ -455,35 +500,17 @@ pub(super) async fn reserver_seance(
         return Err(erreur_abonnement(&diagnostic));
     };
 
-    let seances_restantes = sqlx::query_scalar::<_, i32>(
-        "UPDATE abonnement_clients
-         SET nb_seance_restante = nb_seance_restante - 1,
-             statut = CASE WHEN nb_seance_restante = 1 THEN 'TERMINE' ELSE statut END
-         WHERE ligne_abonnement_id = $1 AND nb_seance_restante > 0
-         RETURNING nb_seance_restante",
-    )
-    .bind(abonnement.ligne_abonnement_id)
-    .fetch_optional(&mut *transaction)
-    .await?
-    .ok_or(ReservationErreur::AbonnementEpuise)?;
+    let seances_restantes =
+        debiter_credit(&mut transaction, abonnement.ligne_abonnement_id).await?;
 
-    let inscription_seance_id = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO inscriptions_seances (
-             seance_id,
-             client_id,
-             ligne_abonnement_id,
-             status_paiement,
-             client_reservant_id
-         )
-         VALUES ($1, $2, $3, 'non_requis', $2)
-         RETURNING inscription_seance_id",
+    let inscription_seance_id = inserer_inscription_client(
+        &mut transaction,
+        seance.seance_id,
+        client_id,
+        Some(abonnement.ligne_abonnement_id),
+        None,
     )
-    .bind(seance.seance_id)
-    .bind(client_id)
-    .bind(abonnement.ligne_abonnement_id)
-    .fetch_one(&mut *transaction)
-    .await
-    .map_err(erreur_inscription)?;
+    .await?;
 
     transaction.commit().await?;
     Ok(ReservationCreee {
@@ -491,6 +518,57 @@ pub(super) async fn reserver_seance(
         seance_id: seance.seance_id,
         seances_restantes,
     })
+}
+
+pub(super) async fn debiter_credit(
+    transaction: &mut Transaction<'_, Postgres>,
+    ligne_abonnement_id: i32,
+) -> Result<i32, ReservationErreur> {
+    sqlx::query_scalar::<_, i32>(
+        "UPDATE abonnement_clients
+         SET nb_seance_restante = nb_seance_restante - 1,
+             statut = CASE WHEN nb_seance_restante = 1 THEN 'TERMINE' ELSE statut END
+         WHERE ligne_abonnement_id = $1 AND nb_seance_restante > 0
+         RETURNING nb_seance_restante",
+    )
+    .bind(ligne_abonnement_id)
+    .fetch_optional(&mut **transaction)
+    .await?
+    .ok_or(ReservationErreur::AbonnementEpuise)
+}
+
+pub(super) async fn inserer_inscription_client(
+    transaction: &mut Transaction<'_, Postgres>,
+    seance_id: i32,
+    client_id: i32,
+    ligne_abonnement_id: Option<i32>,
+    prix_unitaire_centimes: Option<i32>,
+) -> Result<i64, ReservationErreur> {
+    let status_paiement = if prix_unitaire_centimes.is_some() {
+        Some("en_attente_comptoir")
+    } else {
+        ligne_abonnement_id.map(|_| "non_requis")
+    };
+    sqlx::query_scalar::<_, i64>(
+        "INSERT INTO inscriptions_seances (
+             seance_id,
+             client_id,
+             ligne_abonnement_id,
+             status_paiement,
+             prix_unitaire_centimes,
+             client_reservant_id
+         )
+         VALUES ($1, $2, $3, $4, $5, $2)
+         RETURNING inscription_seance_id",
+    )
+    .bind(seance_id)
+    .bind(client_id)
+    .bind(ligne_abonnement_id)
+    .bind(status_paiement)
+    .bind(prix_unitaire_centimes)
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(erreur_inscription)
 }
 
 pub async fn creer_reservation_sans_abonnement(
@@ -521,15 +599,7 @@ pub async fn creer_reservation_sans_abonnement(
         return Err(ReservationErreur::AbonnementUtilisable);
     }
 
-    sqlx::query(
-        "INSERT INTO inscriptions_seances (seance_id, client_id, client_reservant_id, status_paiement)
-         VALUES ($1, $2, $2, NULL)",
-    )
-    .bind(seance.seance_id)
-    .bind(client_id)
-    .execute(&mut *transaction)
-    .await
-    .map_err(erreur_inscription)?;
+    inserer_inscription_client(&mut transaction, seance.seance_id, client_id, None, None).await?;
     transaction.commit().await?;
     Ok(StatusCode::CREATED)
 }
@@ -612,16 +682,7 @@ async fn preparer_reservation(
     participant: Participant<'_>,
 ) -> Result<SeanceAReserver, ReservationErreur> {
     let seance = charger_seance_transaction(transaction, seance_id).await?;
-    let reservation_accueil = sqlx::query_scalar::<_, bool>(
-        "SELECT code IN ('aquagym', 'aquapower')
-           AND (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date >= DATE '2027-02-01'
-         FROM type_sports
-         WHERE type_sport_id = $1",
-    )
-    .bind(seance.type_sport_id)
-    .fetch_one(&mut **transaction)
-    .await?;
-    if reservation_accueil {
+    if !reservation_en_ligne_autorisee(transaction, seance.type_sport_id).await? {
         return Err(ReservationErreur::ReservationAccueil);
     }
 
@@ -648,6 +709,21 @@ async fn preparer_reservation(
         places_prises,
     )?;
     Ok(seance)
+}
+
+pub(super) async fn reservation_en_ligne_autorisee(
+    transaction: &mut Transaction<'_, Postgres>,
+    type_sport_id: i32,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT code NOT IN ('aquagym', 'aquapower')
+           OR (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date < DATE '2027-02-01'
+         FROM type_sports
+         WHERE type_sport_id = $1",
+    )
+    .bind(type_sport_id)
+    .fetch_one(&mut **transaction)
+    .await
 }
 
 fn erreur_inscription(erreur: sqlx::Error) -> ReservationErreur {
@@ -815,6 +891,13 @@ async fn finaliser_annulation(
     .execute(&mut *transaction)
     .await?;
 
+    liste_attente::verrouiller_credits_promotion(
+        &mut transaction,
+        inscription.seance_id,
+        inscription.ligne_abonnement_id,
+    )
+    .await?;
+
     let seances_restantes = if let Some(ligne_abonnement_id) = inscription.ligne_abonnement_id {
         Some(
             sqlx::query_scalar::<_, i32>(
@@ -845,8 +928,11 @@ async fn finaliser_annulation(
         None
     };
 
-    transaction.commit().await?;
     let seance_id = inscription.seance_id;
+    let notifications =
+        liste_attente::promouvoir_clients(&state.db, &mut transaction, seance_id).await?;
+    transaction.commit().await?;
+    liste_attente::envoyer_notifications(&state.notifications, notifications);
     if let Err(erreur) = state
         .notifications
         .notifier_annulation_reservation(
@@ -892,7 +978,7 @@ async fn charger_seance(
     .ok_or(ReservationErreur::SeanceIntrouvable)
 }
 
-async fn charger_seance_transaction(
+pub(super) async fn charger_seance_transaction(
     transaction: &mut Transaction<'_, Postgres>,
     seance_id: i32,
 ) -> Result<SeanceAReserver, ReservationErreur> {
@@ -919,7 +1005,7 @@ async fn charger_seance_transaction(
     .ok_or(ReservationErreur::SeanceIntrouvable)
 }
 
-fn verifier_reservabilite(seance: &SeanceAReserver) -> Result<(), ReservationErreur> {
+pub(super) fn verifier_reservabilite(seance: &SeanceAReserver) -> Result<(), ReservationErreur> {
     if seance.etat == "cancelled" {
         return Err(ReservationErreur::SeanceAnnulee);
     }
@@ -932,7 +1018,7 @@ fn verifier_reservabilite(seance: &SeanceAReserver) -> Result<(), ReservationErr
     Ok(())
 }
 
-async fn chercher_abonnement_disponible(
+pub(super) async fn chercher_abonnement_disponible(
     base_donnees: &PgPool,
     client_id: i32,
     type_sport_id: i32,

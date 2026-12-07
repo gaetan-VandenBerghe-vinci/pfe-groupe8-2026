@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashSet},
     env,
 };
 
@@ -22,7 +22,7 @@ use crate::{
         PeriodeFermetureRequete, ProlongerAbonnementRequete, ResultatFermetureGestionnaire,
         SeanceAnnuleeGestionnaire, SeanceGestionnaire,
     },
-    services::notifications::ServiceNotifications,
+    services::{liste_attente, notifications::ServiceNotifications},
     state::AppState,
 };
 
@@ -650,6 +650,7 @@ fn valider_periode_fermeture(
 #[derive(sqlx::FromRow)]
 struct InscriptionAnnuleeFermeture {
     seance_id: i32,
+    etait_en_attente: bool,
     ligne_abonnement_id: Option<i32>,
     abonnement_id: Option<i32>,
     email: String,
@@ -764,13 +765,21 @@ async fn annuler_seances_periode(
              SET date_annulation = statement_timestamp()
              WHERE seance_id = ANY($1) AND date_annulation IS NULL
              RETURNING seance_id, client_id, email_invite, ligne_abonnement_id, abonnement_id
+         ), attentes_supprimees AS (
+             DELETE FROM liste_attente_seances
+             WHERE seance_id = ANY($1)
+             RETURNING seance_id, client_id
+         ), personnes_concernees AS (
+             SELECT *, false AS etait_en_attente FROM inscriptions_annulees
+             UNION ALL
+             SELECT seance_id, client_id, NULL, NULL, NULL, true FROM attentes_supprimees
          )
-         SELECT i.seance_id, i.ligne_abonnement_id, i.abonnement_id,
+         SELECT i.seance_id, i.etait_en_attente, i.ligne_abonnement_id, i.abonnement_id,
                 COALESCE(c.email, i.email_invite) AS email,
                 ts.nom AS activite,
                 to_char(s.date, 'DD/MM/YYYY') AS date_seance,
                 to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut
-         FROM inscriptions_annulees AS i
+         FROM personnes_concernees AS i
          LEFT JOIN clients AS c ON c.client_id = i.client_id
          JOIN seances AS s ON s.seance_id = i.seance_id
          JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
@@ -781,8 +790,8 @@ async fn annuler_seances_periode(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    let mut credits_abonnement = HashMap::<i32, i32>::new();
-    let mut credits_abonnement_legacy = HashMap::<i32, i32>::new();
+    let mut credits_abonnement = BTreeMap::<i32, i32>::new();
+    let mut credits_abonnement_legacy = BTreeMap::<i32, i32>::new();
     let mut nombre_credits_restitues = 0;
     for inscription in &inscriptions {
         if let Some(id_ligne_abonnement) = inscription.ligne_abonnement_id {
@@ -833,7 +842,7 @@ async fn annuler_seances_periode(
     Ok((
         ResultatFermetureGestionnaire {
             seances_annulees: seances.len(),
-            inscriptions_annulees: inscriptions.len(),
+            inscriptions_annulees: inscriptions.iter().filter(|i| !i.etait_en_attente).count(),
             credits_restitues: nombre_credits_restitues,
         },
         inscriptions,
@@ -1084,6 +1093,14 @@ async fn retirer_client_seance(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    liste_attente::verrouiller_credits_promotion(
+        &mut transaction,
+        id_seance,
+        inscription.ligne_abonnement_id,
+    )
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
     let seances_restantes = if let Some(id_ligne_abonnement) = inscription.ligne_abonnement_id {
         Some(
             sqlx::query_scalar::<_, i32>(
@@ -1116,11 +1133,24 @@ async fn retirer_client_seance(
         None
     };
 
+    let notifications_attente = liste_attente::promouvoir_clients(
+        &etat_application.db,
+        &mut transaction,
+        id_seance,
+    )
+    .await
+    .map_err(|erreur| {
+        eprintln!(
+            "Échec de la promotion en liste d’attente pour la séance {id_seance} : {erreur:?}"
+        );
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
     transaction
         .commit()
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
+    liste_attente::envoyer_notifications(&etat_application.notifications, notifications_attente);
     if let Some(email) = inscription.email {
         let notifications = etat_application.notifications;
         tokio::spawn(async move {

@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AnnulationInvite,
+  AttenteSeance,
   CoordonneesInvite,
   CreditsReservation,
   ActiviteCatalogue,
@@ -45,6 +46,20 @@ export class AqualineService {
 
   obtenirMesReservations(): Observable<Reservation[]> {
     return this.http.get<Reservation[]>(`${API_BASE_URL}/reservations`);
+  }
+
+  obtenirMesAttentes(): Observable<AttenteSeance[]> {
+    return this.http.get<AttenteSeance[]>(`${API_BASE_URL}/reservations/liste-attente`);
+  }
+
+  rejoindreListeAttente(seanceId: number, tarifAccepteCentimes: number | null): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/reservations/liste-attente/${seanceId}`, {
+      tarif_accepte_centimes: tarifAccepteCentimes,
+    });
+  }
+
+  quitterListeAttente(seanceId: number): Observable<void> {
+    return this.http.delete<void>(`${API_BASE_URL}/reservations/liste-attente/${seanceId}`);
   }
 
   obtenirCreditsReservation(seanceId: number): Observable<CreditsReservation> {

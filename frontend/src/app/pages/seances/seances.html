@@ -80,22 +80,22 @@
                             <span>{{ textes.annulee }}</span>
                           } @else {
                             <div class="session-actions">
-                              <button
-                                type="button"
-                                [disabled]="
-                                  resultat.seancesReservees.has(seance.seance_id) ||
-                                  seance.places_restantes === 0
-                                "
-                                (click)="ouvrirConfirmation(seance)"
-                              >
-                                @if (resultat.seancesReservees.has(seance.seance_id)) {
-                                  {{ textes.dejaReservee }}
-                                } @else if (seance.places_restantes === 0) {
-                                  {{ textes.complete }}
-                                } @else {
-                                  {{ connecte() ? textes.reserver : textes.reserverSansAbonnement }}
+                              @if (resultat.seancesReservees.has(seance.seance_id)) {
+                                <span>{{ textes.dejaReservee }}</span>
+                              } @else if (resultat.seancesEnAttente.has(seance.seance_id)) {
+                                <span>{{ textes.enAttente }}</span>
+                              } @else if (seance.places_restantes === 0) {
+                                <span>{{ textes.complete }}</span>
+                                @if (connecte() && reservationsEnLigneAutorisees()) {
+                                  <button type="button" (click)="ouvrirConfirmation(seance)">
+                                    {{ textes.rejoindreAttente }}
+                                  </button>
                                 }
-                              </button>
+                              } @else {
+                                <button type="button" (click)="ouvrirConfirmation(seance)">
+                                  {{ connecte() ? textes.reserver : textes.reserverSansAbonnement }}
+                                </button>
+                              }
                               <span class="places-restantes">
                                 {{ textes.placesRestantes }} : {{ seance.places_restantes }}
                               </span>
@@ -129,7 +129,13 @@
   (close)="dialogueFerme()"
 >
   <header class="dialog-header">
-    <h2 id="booking-title">{{ textes.confirmerTitre }}</h2>
+    <h2 id="booking-title">
+      {{
+        seanceSelectionnee()?.places_restantes === 0
+          ? textes.rejoindreAttente
+          : textes.confirmerTitre
+      }}
+    </h2>
     <button
       type="button"
       class="dialog-close"
@@ -159,6 +165,39 @@
     @switch (etatConfirmation.etat) {
       @case ('chargement') {
         <p class="dialog-message" role="status">{{ textes.chargement }}</p>
+      }
+      @case ('attente') {
+        <p class="dialog-message">{{ textes.explicationAttente }}</p>
+        @let tarif = etatConfirmation.credits.tarif_unitaire_centimes;
+        @if (tarif !== null) {
+          <label class="attente-tarif">
+            <input type="checkbox" [formControl]="accordTarifUnitaire" />
+            <span>{{ textes.accordTarifAttente }} {{ formaterCentimes(tarif) }}.</span>
+          </label>
+        } @else if (!etatConfirmation.credits.abonnement_valide) {
+          <p class="dialog-error" role="alert">{{ textes.tarifAttenteIndisponible }}</p>
+        }
+        <footer class="dialog-actions">
+          <button type="button" class="secondary" (click)="fermerConfirmation()">
+            {{ textes.fermer }}
+          </button>
+          <button
+            type="button"
+            [disabled]="
+              !etatConfirmation.credits.abonnement_valide &&
+              (tarif === null || !accordTarifUnitaire.value)
+            "
+            (click)="rejoindreListeAttente()"
+          >
+            {{ textes.rejoindreAttente }}
+          </button>
+        </footer>
+      }
+      @case ('attente-confirmee') {
+        <p class="dialog-success" role="status">{{ textes.attenteConfirmee }}</p>
+        <footer class="dialog-actions">
+          <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
+        </footer>
       }
       @case ('pret') {
         <p class="credits-count">

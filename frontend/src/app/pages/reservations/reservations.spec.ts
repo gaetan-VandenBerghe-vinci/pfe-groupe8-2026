@@ -30,6 +30,7 @@ describe('Reservations', () => {
     await fixture.whenStable();
 
     const http = TestBed.inject(HttpTestingController);
+    http.expectOne('http://localhost:3000/reservations/liste-attente').flush([]);
     http.expectOne('http://localhost:3000/reservations').flush([
       {
         inscription_seance_id: 23,
@@ -56,7 +57,9 @@ describe('Reservations', () => {
   it('redirige vers la connexion quand la session est refusée par le serveur', async () => {
     const fixture = TestBed.createComponent(Reservations);
     await fixture.whenStable();
-    TestBed.inject(HttpTestingController)
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('http://localhost:3000/reservations/liste-attente').flush([]);
+    http
       .expectOne('http://localhost:3000/reservations')
       .flush({}, { status: 401, statusText: 'Unauthorized' });
     await fixture.whenStable();
@@ -70,6 +73,7 @@ describe('Reservations', () => {
     await fixture.whenStable();
 
     const http = TestBed.inject(HttpTestingController);
+    http.expectOne('http://localhost:3000/reservations/liste-attente').flush([]);
     http.expectOne('http://localhost:3000/reservations').flush([
       {
         inscription_seance_id: 23,
@@ -116,10 +120,42 @@ describe('Reservations', () => {
     await fixture.whenStable();
     expect(dialogue.open).toBe(false);
     http.expectOne('http://localhost:3000/reservations').flush([]);
+    http.expectOne('http://localhost:3000/reservations/liste-attente').flush([]);
     await fixture.whenStable();
 
     expect(page.textContent).toContain('Réservation annulée.');
     expect(page.querySelector('.reservation')).toBeNull();
     expect(page.textContent).toContain('Vous n’avez pas encore de réservation.');
+  });
+
+  it('permet de quitter la liste d’attente depuis Mes réservations', async () => {
+    const fixture = TestBed.createComponent(Reservations);
+    const http = TestBed.inject(HttpTestingController);
+    const api = 'http://localhost:3000/reservations';
+    await fixture.whenStable();
+    http.expectOne(api).flush([]);
+    http.expectOne(`${api}/liste-attente`).flush([
+      {
+        seance_id: 12,
+        activite: 'aquabike',
+        date: '2026-12-07',
+        heure_debut: '18:30',
+        heure_fin: '19:15',
+      },
+    ]);
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLButtonElement>('.liste-attente button')!.click();
+    http
+      .expectOne({ method: 'DELETE', url: `${api}/liste-attente/12` })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    http.expectOne(api).flush([]);
+    http.expectOne(`${api}/liste-attente`).flush([]);
+    await fixture.whenStable();
+
+    expect(page.querySelector('.liste-attente')).toBeNull();
+    expect(page.textContent).toContain('Vous avez quitté la liste d’attente.');
   });
 });

@@ -1,0 +1,124 @@
+<div class="selection-seance">
+  @if (selection(); as seance) {
+    <div class="seance-courante" aria-live="polite">
+      <strong>{{ seance.activite }}</strong>
+      <span>{{ formaterDate(seance.date) }} · {{ seance.heure_debut }}–{{ seance.heure_fin }}</span>
+    </div>
+  }
+  <button
+    #declencheur
+    type="button"
+    class="button button-outline"
+    aria-haspopup="dialog"
+    [disabled]="indisponible()"
+    (click)="ouvrirCalendrier()"
+  >
+    {{ selection() ? 'Changer de séance' : 'Choisir une séance' }}
+  </button>
+</div>
+
+<dialog
+  #dialogue
+  class="calendrier-seances"
+  aria-labelledby="titre-choix-seance"
+  (click)="fermerSurFond($event)"
+  (close)="rendreFocus()"
+>
+  <div class="calendrier-contenu">
+    <header class="calendrier-entete">
+      <h2 id="titre-choix-seance">Choisir une séance</h2>
+      <button
+        type="button"
+        class="button button-outline fermer-calendrier"
+        aria-label="Fermer le calendrier"
+        (click)="fermerCalendrier()"
+        autofocus
+      >
+        ×
+      </button>
+    </header>
+
+    <div class="calendrier-outils">
+      <label class="filtre-activite">
+        Activité
+        <select #filtre [value]="activite()" (change)="activite.set(filtre.value)">
+          <option value="">Toutes les activités</option>
+          @for (nom of activites(); track nom) {
+            <option [value]="nom">{{ nom }}</option>
+          }
+        </select>
+      </label>
+
+      <div class="navigation-semaine">
+        <button
+          type="button"
+          class="button button-outline"
+          aria-label="Semaine précédente"
+          [disabled]="decalage() === 0"
+          (click)="changerSemaine(-1)"
+        >
+          <span aria-hidden="true">←</span>
+        </button>
+        <p class="semaine-libelle" aria-live="polite">{{ semaine().libelle }}</p>
+        <button
+          type="button"
+          class="button button-outline"
+          aria-label="Semaine suivante"
+          [disabled]="!peutAvancer()"
+          (click)="changerSemaine(1)"
+        >
+          <span aria-hidden="true">→</span>
+        </button>
+      </div>
+    </div>
+
+    @if (semaineVide()) {
+      <p class="semaine-vide" role="status">Aucune séance pour cette semaine.</p>
+    } @else {
+      <div class="calendrier-semaine">
+        @for (jour of jours(); track jour.date) {
+          <section class="calendrier-jour" [class.jour-vide]="!jour.seances.length">
+            <h3 [class.aujourdhui]="jour.aujourdhui">
+              <time
+                [attr.datetime]="jour.date"
+                [attr.aria-current]="jour.aujourdhui ? 'date' : null"
+              >
+                {{ jour.libelle }} <strong>{{ jour.numero }}</strong>
+              </time>
+            </h3>
+            @if (jour.seances.length) {
+              <ul>
+                @for (seance of jour.seances; track seance.seance_id) {
+                  @let selectionnee = seance.seance_id === selection()?.seance_id;
+                  <li>
+                    <button
+                      type="button"
+                      class="calendrier-creneau"
+                      [class.selectionne]="selectionnee"
+                      [attr.aria-current]="selectionnee ? 'true' : null"
+                      (click)="choisirSeance(seance)"
+                    >
+                      <strong>{{ seance.activite }}</strong>
+                      <span class="creneau-horaire"
+                        >{{ seance.heure_debut }}–{{ seance.heure_fin }}</span
+                      >
+                      <small [class.complet]="seance.places_restantes === 0">
+                        @if (seance.places_restantes === 0) {
+                          Complet
+                        } @else if (seance.places_restantes === 1) {
+                          1 place libre
+                        } @else {
+                          {{ seance.places_restantes }} places libres
+                        }
+                      </small>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        }
+      </div>
+    }
+  </div>
+</dialog>
