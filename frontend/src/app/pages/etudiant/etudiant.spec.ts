@@ -42,17 +42,24 @@ describe('Etudiant', () => {
 
     const seances = http.expectOne(`${api}/seances?du=2026-03-30&au=2026-04-05`);
     expect(seances.request.headers.get('Authorization')).toBe('Bearer jeton-etudiant');
+    const seanceVendredi = {
+      seance_id: 12,
+      activite: 'aquabike',
+      date: '2026-04-03',
+      heure_debut: '18:30',
+      heure_fin: '19:15',
+      etat: 'planifiee' as const,
+      motif_annulation: null,
+      places_max: 16,
+      places_restantes: 15,
+    };
     seances.flush([
+      seanceVendredi,
       {
-        seance_id: 12,
-        activite: 'aquabike',
-        date: '2026-04-03',
-        heure_debut: '18:30',
-        heure_fin: '19:15',
-        etat: 'planifiee',
-        motif_annulation: null,
-        places_max: 16,
-        places_restantes: 15,
+        ...seanceVendredi,
+        seance_id: 13,
+        activite: 'aquagym',
+        date: '2026-04-04',
       },
     ]);
     http
@@ -63,6 +70,24 @@ describe('Etudiant', () => {
     expect(page.querySelector('h1')?.textContent).toContain('Présences aux séances');
     expect(page.querySelector('.attendee-name')?.textContent).toContain('Camille Client');
     expect(page.querySelector('.session-card')?.textContent).toContain('Aquabike');
+    expect(page.querySelectorAll('.session-card')).toHaveLength(1);
+
+    const dayButtons = page.querySelectorAll<HTMLButtonElement>('.day-button');
+    expect(dayButtons).toHaveLength(7);
+    expect(dayButtons[4].getAttribute('aria-pressed')).toBe('true');
+    dayButtons[5].click();
+    http
+      .expectOne(`${api}/etudiant/seances/13/presences`)
+      .flush([{ inscription_seance_id: 40, nom: 'Autre inscrite', present: null }]);
+    await fixture.whenStable();
+    expect(page.querySelector('.session-card')?.textContent).toContain('Aquagym');
+    expect(page.querySelector('.attendee-name')?.textContent).toContain('Autre inscrite');
+
+    dayButtons[4].click();
+    http
+      .expectOne(`${api}/etudiant/seances/12/presences`)
+      .flush([{ inscription_seance_id: 30, nom: 'Camille Client', present: null }]);
+    await fixture.whenStable();
 
     page.querySelector<HTMLButtonElement>('.present-button')!.click();
     const pointage = http.expectOne({

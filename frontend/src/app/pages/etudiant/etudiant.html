@@ -34,12 +34,39 @@
       <div class="section-heading">
         <div>
           <span class="eyebrow">PLANNING</span>
-          <h2 id="titre-seances">Séances de la semaine</h2>
+          <h2 id="titre-seances">Séances du jour</h2>
         </div>
-        @if (etatSeances() === 'charge' && seances().length) {
-          <span class="count-badge">{{ seances().length }}</span>
+        @if (etatSeances() === 'charge') {
+          <span class="count-badge">{{ seancesDuJour().length }}</span>
         }
       </div>
+
+      @if (etatSeances() === 'charge') {
+        <nav class="day-strip" aria-label="Choisir un jour">
+          @for (jour of joursAvecSeances(); track jour.date) {
+            <button
+              type="button"
+              class="day-button"
+              [class.day-selected]="jour.date === jourSelectionne()"
+              [attr.aria-pressed]="jour.date === jourSelectionne()"
+              [attr.aria-label]="
+                jour.libelle +
+                ' ' +
+                jour.numero +
+                ', ' +
+                jour.nombreSeances +
+                (jour.nombreSeances === 1 ? ' séance' : ' séances')
+              "
+              [disabled]="operationEnCours()"
+              (click)="choisirJour(jour.date)"
+            >
+              <span>{{ jour.libelle.slice(0, 3) }}</span>
+              <strong>{{ jour.numero }}</strong>
+              <small>{{ jour.nombreSeances }}</small>
+            </button>
+          }
+        </nav>
+      }
 
       @switch (etatSeances()) {
         @case ('chargement') {
@@ -54,9 +81,9 @@
           </div>
         }
         @case ('charge') {
-          @if (seances().length) {
+          @if (seancesDuJour().length) {
             <ul class="session-list">
-              @for (seance of seances(); track seance.seance_id) {
+              @for (seance of seancesDuJour(); track seance.seance_id) {
                 <li>
                   <button
                     type="button"
@@ -91,7 +118,7 @@
               }
             </ul>
           } @else {
-            <p class="feedback">Aucune séance cette semaine.</p>
+            <p class="feedback">Aucune séance pour ce jour.</p>
           }
         }
       }

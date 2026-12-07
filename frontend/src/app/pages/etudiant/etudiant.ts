@@ -38,6 +38,7 @@ export class Etudiant {
   protected readonly decalage = signal(0);
   protected readonly seances = signal<Seance[]>([]);
   protected readonly seanceId = signal<number | null>(null);
+  protected readonly jourSelectionne = signal<string | null>(null);
   protected readonly presences = signal<PresenceEtudiant[]>([]);
   protected readonly etatSeances = signal<'chargement' | 'charge' | 'erreur'>('chargement');
   protected readonly etatPresences = signal<'chargement' | 'charge' | 'erreur'>('charge');
@@ -49,6 +50,15 @@ export class Etudiant {
 
   protected readonly semaine = computed(() =>
     construireSemaine(maintenantABruxelles().date, this.decalage()),
+  );
+  protected readonly joursAvecSeances = computed(() =>
+    this.semaine().jours.map((jour) => ({
+      ...jour,
+      nombreSeances: this.seances().filter((seance) => seance.date === jour.date).length,
+    })),
+  );
+  protected readonly seancesDuJour = computed(() =>
+    this.seances().filter((seance) => seance.date === this.jourSelectionne()),
   );
   protected readonly seanceSelectionnee = computed(
     () => this.seances().find((seance) => seance.seance_id === this.seanceId()) ?? null,
@@ -70,8 +80,29 @@ export class Etudiant {
   protected changerSemaine(delta: -1 | 1): void {
     this.decalage.update((value) => value + delta);
     this.seanceId.set(null);
+    this.jourSelectionne.set(null);
     this.presences.set([]);
     this.chargerSeances();
+  }
+
+  protected choisirJour(date: string): void {
+    if (this.operationEnCours() || this.jourSelectionne() === date) return;
+
+    this.jourSelectionne.set(date);
+    const seance =
+      this.seancesDuJour().find((item) => item.etat === 'planifiee') ??
+      this.seancesDuJour()[0] ??
+      null;
+    this.seanceId.set(seance?.seance_id ?? null);
+    this.presences.set([]);
+    this.erreurOperation.set(null);
+    this.messageSucces.set(null);
+    if (seance) {
+      this.chargerPresences(seance.seance_id);
+    } else {
+      this.etatPresences.set('charge');
+      this.erreurPresences.set(null);
+    }
   }
 
   protected choisirSeance(seance: Seance): void {
@@ -186,6 +217,11 @@ export class Etudiant {
             seances.find((seance) => seance.etat === 'planifiee') ??
             seances[0] ??
             null;
+          this.jourSelectionne.set(
+            prochaineSeance?.date ??
+              this.semaine().jours.find((jour) => jour.aujourdhui)?.date ??
+              this.semaine().du,
+          );
           this.seanceId.set(prochaineSeance?.seance_id ?? null);
           if (prochaineSeance) {
             this.chargerPresences(prochaineSeance.seance_id);
