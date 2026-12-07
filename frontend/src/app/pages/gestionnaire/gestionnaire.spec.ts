@@ -776,6 +776,32 @@ describe('Gestionnaire', () => {
       ) {
         http.expectOne('http://localhost:3000/gestionnaire/abonnements').flush([]);
       }
+      if (TestBed.inject(Router).url === '/gestionnaire/statistiques') {
+        http.expectOne('http://localhost:3000/gestionnaire/statistiques').flush({
+          periode_debut: '2026-01-01',
+          periode_fin: '2026-03-31',
+          seances_totales: 12,
+          seances_annulees: 2,
+          taux_annulation: 16.7,
+          reservations: 6,
+          places_totales: 60,
+          taux_remplissage: 10,
+          clients_total: 3,
+          clients_actifs: 2,
+          clients_inactifs: 1,
+          taux_inactivite: 33.3,
+          activites: [
+            {
+              activite: 'Aquagym',
+              seances_planifiees: 10,
+              seances_annulees: 2,
+              reservations: 6,
+              places_totales: 60,
+              taux_remplissage: 10,
+            },
+          ],
+        });
+      }
       if (TestBed.inject(Router).url === '/gestionnaire/seances') {
         http.expectOne('http://localhost:3000/gestionnaire/seances/annulees').flush([]);
       }
@@ -799,6 +825,7 @@ describe('Gestionnaire', () => {
       ['/gestionnaire/seances', 'Les prochaines séances'],
       ['/gestionnaire/clients', 'Clients'],
       ['/gestionnaire/abonnements', 'Abonnements des clients'],
+      ['/gestionnaire/statistiques', 'Statistiques des séances'],
       ['/gestionnaire/fermetures', 'Périodes de congé et de fermeture'],
       ['/gestionnaire', 'Bonjour'],
     ];
@@ -822,6 +849,11 @@ describe('Gestionnaire', () => {
         expect(page.querySelector('.empty-state')?.textContent).toContain(
           'Aucun client disponible',
         );
+      }
+      if (url === '/gestionnaire/statistiques') {
+        expect(page.querySelector('.analytics-table-wrap')?.textContent).toContain('Aquagym');
+        expect(page.textContent).toContain('Comptes sans réservation récente');
+        expect(page.textContent).toContain('01/01/2026');
       }
       expect(
         page.querySelector(`.side-nav a[routerLink="${url}"]`)?.getAttribute('aria-current'),

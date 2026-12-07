@@ -20,7 +20,8 @@ use crate::{
         ClientRetireGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
         InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
         PeriodeFermetureRequete, ProlongerAbonnementRequete, ResultatFermetureGestionnaire,
-        SeanceAnnuleeGestionnaire, SeanceGestionnaire,
+        SeanceAnnuleeGestionnaire, SeanceGestionnaire, StatistiquesActiviteBrutes,
+        StatistiquesActiviteGestionnaire, StatistiquesGestionnaire,
     },
     services::{liste_attente, notifications::ServiceNotifications},
     state::AppState,
@@ -88,6 +89,7 @@ pub fn routes_gestionnaire() -> Router<AppState> {
             put(reactiver_seance_gestionnaire),
         )
         .route("/abonnements", get(lister_abonnements_gestionnaire))
+        .route("/statistiques", get(lister_statistiques_gestionnaire))
         .route(
             "/abonnements/{source}/{abonnement_id}/prolonger",
             put(prolonger_abonnement_gestionnaire),
@@ -286,6 +288,132 @@ async fn lister_clients_gestionnaire(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(clients))
+}
+
+async fn lister_statistiques_gestionnaire(
+    State(etat_application): State<AppState>,
+    entetes: HeaderMap,
+) -> Result<Json<StatistiquesGestionnaire>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db).await?;
+
+    let (periode_debut, periode_fin): (NaiveDate, NaiveDate) =
+        sqlx::query_as("SELECT CURRENT_DATE - 89, CURRENT_DATE")
+            .fetch_one(&etat_application.db)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let activites_brutes = sqlx::query_as::<_, StatistiquesActiviteBrutes>(
+        "WITH seances_periode AS (
+             SELECT s.seance_id, s.etat, s.places_max, cr.type_sport_id
+             FROM seances AS s
+             JOIN creneaux_recurrents AS cr
+               ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+             WHERE s.date BETWEEN $1 AND $2
+         ),
+         inscriptions_par_seance AS (
+             SELECT i.seance_id,
+                    COUNT(*) FILTER (WHERE i.date_annulation IS NULL)::bigint AS reservations
+             FROM inscriptions_seances AS i
+             JOIN seances_periode AS s ON s.seance_id = i.seance_id
+             GROUP BY i.seance_id
+         )
+         SELECT ts.nom AS activite,
+                COUNT(*) FILTER (WHERE s.etat = 'scheduled')::bigint AS seances_planifiees,
+                COUNT(*) FILTER (WHERE s.etat = 'cancelled')::bigint AS seances_annulees,
+                COALESCE(
+                    SUM(CASE WHEN s.etat = 'scheduled'
+                             THEN COALESCE(i.reservations, 0) ELSE 0 END),
+                    0
+                )::bigint AS reservations,
+                COALESCE(
+                    SUM(CASE WHEN s.etat = 'scheduled' THEN s.places_max ELSE 0 END),
+                    0
+                )::bigint AS places_totales
+         FROM seances_periode AS s
+         JOIN type_sports AS ts ON ts.type_sport_id = s.type_sport_id
+         LEFT JOIN inscriptions_par_seance AS i ON i.seance_id = s.seance_id
+         GROUP BY ts.type_sport_id, ts.nom
+         ORDER BY ts.nom",
+    )
+    .bind(periode_debut)
+    .bind(periode_fin)
+    .fetch_all(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let comptes = sqlx::query_as::<_, (i64, i64)>(
+        "WITH clients_ayant_reserve AS (
+             SELECT DISTINCT i.client_id
+             FROM inscriptions_seances AS i
+             JOIN seances AS s ON s.seance_id = i.seance_id
+             WHERE i.client_id IS NOT NULL
+               AND i.date_annulation IS NULL
+               AND s.etat = 'scheduled'
+               AND s.date BETWEEN $1 AND $2
+         )
+         SELECT COUNT(*)::bigint,
+                COUNT(*) FILTER (WHERE car.client_id IS NOT NULL)::bigint
+         FROM clients AS c
+         LEFT JOIN clients_ayant_reserve AS car ON car.client_id = c.client_id",
+    )
+    .bind(periode_debut)
+    .bind(periode_fin)
+    .fetch_one(&etat_application.db)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let activites: Vec<StatistiquesActiviteGestionnaire> = activites_brutes
+        .into_iter()
+        .map(|activite| StatistiquesActiviteGestionnaire {
+            taux_remplissage: pourcentage(activite.reservations, activite.places_totales),
+            activite: activite.activite,
+            seances_planifiees: activite.seances_planifiees,
+            seances_annulees: activite.seances_annulees,
+            reservations: activite.reservations,
+            places_totales: activite.places_totales,
+        })
+        .collect();
+
+    let seances_annulees = activites
+        .iter()
+        .map(|activite| activite.seances_annulees)
+        .sum();
+    let seances_totales = activites
+        .iter()
+        .map(|activite| activite.seances_planifiees + activite.seances_annulees)
+        .sum();
+    let reservations = activites.iter().map(|activite| activite.reservations).sum();
+    let places_totales = activites
+        .iter()
+        .map(|activite| activite.places_totales)
+        .sum();
+    let clients_total = comptes.0;
+    let clients_actifs = comptes.1;
+    let clients_inactifs = clients_total - clients_actifs;
+
+    Ok(Json(StatistiquesGestionnaire {
+        periode_debut,
+        periode_fin,
+        seances_totales,
+        seances_annulees,
+        taux_annulation: pourcentage(seances_annulees, seances_totales),
+        reservations,
+        places_totales,
+        taux_remplissage: pourcentage(reservations, places_totales),
+        clients_total,
+        clients_actifs,
+        clients_inactifs,
+        taux_inactivite: pourcentage(clients_inactifs, clients_total),
+        activites,
+    }))
+}
+
+fn pourcentage(partie: i64, total: i64) -> f64 {
+    if total == 0 {
+        0.0
+    } else {
+        partie as f64 / total as f64 * 100.0
+    }
 }
 
 async fn lister_abonnements_gestionnaire(
@@ -1295,7 +1423,7 @@ pub async fn deconnexion(
 mod tests {
     use super::{
         ancien_cookie_session_efface, cookie_session, cookie_session_efface, jeton_cookie,
-        peut_reactiver_seance, valider_periode_fermeture,
+        peut_reactiver_seance, pourcentage, valider_periode_fermeture,
     };
     use crate::models::gestionnaire::PeriodeFermetureRequete;
     use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -1328,6 +1456,12 @@ mod tests {
                 .unwrap()
                 .contains("Path=/gestionnaire; Max-Age=0")
         );
+    }
+
+    #[test]
+    fn calcule_les_pourcentages_sans_division_par_zero() {
+        assert_eq!(pourcentage(1, 4), 25.0);
+        assert_eq!(pourcentage(0, 0), 0.0);
     }
 
     #[test]

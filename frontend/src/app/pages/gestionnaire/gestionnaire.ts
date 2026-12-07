@@ -17,13 +17,20 @@ import {
   ResultatFermetureGestionnaire,
   SeanceAnnuleeGestionnaire,
   SeanceGestionnaire,
+  StatistiquesGestionnaire,
   StatutAbonnementGestionnaire,
   UniteProlongationAbonnement,
 } from '../../services/gestionnaire.service';
 import { SelectionSeance } from './selection-seance';
 
 type EtatGestionnaire = 'verification' | 'connexion' | 'tableau' | 'erreur';
-type SectionGestionnaire = 'apercu' | 'seances' | 'clients' | 'abonnements' | 'fermetures';
+type SectionGestionnaire =
+  | 'apercu'
+  | 'seances'
+  | 'clients'
+  | 'abonnements'
+  | 'statistiques'
+  | 'fermetures';
 type ModeInscriptionClient = 'credit' | 'gratuite';
 type FiltreStatutAbonnement = 'tous' | StatutAbonnementGestionnaire;
 
@@ -62,8 +69,11 @@ export class Gestionnaire {
   protected readonly seancesAnnulees = signal<SeanceAnnuleeGestionnaire[]>([]);
   protected readonly clients = signal<ClientGestionnaire[]>([]);
   protected readonly abonnements = signal<AbonnementGestionnaire[]>([]);
+  protected readonly statistiques = signal<StatistiquesGestionnaire | null>(null);
   protected readonly chargementAbonnements = signal(false);
+  protected readonly chargementStatistiques = signal(false);
   protected readonly erreurAbonnements = signal('');
+  protected readonly erreurStatistiques = signal('');
   protected readonly rechercheAbonnement = signal('');
   protected readonly clientAbonnementChoisiId = signal<number | null>(null);
   protected readonly suggestionsAbonnementsOuvertes = signal(false);
@@ -743,6 +753,9 @@ export class Gestionnaire {
     if (this.sectionActive() === 'apercu' || this.sectionActive() === 'abonnements') {
       this.chargerAbonnements();
     }
+    if (this.sectionActive() === 'statistiques') {
+      this.chargerStatistiques();
+    }
     forkJoin({
       seances: this.api.listerSeances(),
       clients: this.api.listerClients(),
@@ -791,11 +804,47 @@ export class Gestionnaire {
       chemin === 'seances' ||
       chemin === 'clients' ||
       chemin === 'abonnements' ||
+      chemin === 'statistiques' ||
       chemin === 'fermetures'
     ) {
       return chemin;
     }
     return 'apercu';
+  }
+
+  protected reessayerStatistiques(): void {
+    this.chargerStatistiques();
+  }
+
+  protected formaterDateStatistiques(dateIso: string): string {
+    const [annee, mois, jour] = dateIso.split('-');
+    return `${jour}/${mois}/${annee}`;
+  }
+
+  protected formaterPourcentage(valeur: number): string {
+    return `${new Intl.NumberFormat('fr-BE', {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format(valeur)} %`;
+  }
+
+  private chargerStatistiques(): void {
+    this.chargementStatistiques.set(true);
+    this.erreurStatistiques.set('');
+    this.api.listerStatistiques().subscribe({
+      next: (statistiques) => {
+        this.statistiques.set(statistiques);
+        this.chargementStatistiques.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.chargementStatistiques.set(false);
+        this.erreurStatistiques.set(
+          error.status === 401
+            ? 'Votre session gestionnaire a expiré. Reconnectez-vous.'
+            : 'Impossible de charger les statistiques. Vérifiez le backend et réessayez.',
+        );
+      },
+    });
   }
 
   private chargerAbonnements(): void {
