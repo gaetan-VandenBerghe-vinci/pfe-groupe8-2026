@@ -50,15 +50,22 @@ describe('Auth', () => {
     setField(host, '#register-confirm-password', 'correct horse');
     submitForm(host);
 
-    const request = TestBed.inject(HttpTestingController).expectOne(
-      'http://localhost:3000/auth/register',
-    );
+    const http = TestBed.inject(HttpTestingController);
+    const request = http.expectOne('http://localhost:3000/auth/register');
     expect(request.request.body).toEqual({
       name: 'Test User',
       email: 'test@example.com',
       password: 'correct horse',
     });
     request.flush(authResponse);
+
+    expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
+    const deconnexionGestionnaire = http.expectOne({
+      method: 'POST',
+      url: 'http://localhost:3000/gestionnaire/auth/logout',
+    });
+    expect(deconnexionGestionnaire.request.withCredentials).toBe(true);
+    deconnexionGestionnaire.flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
 
     expect(JSON.parse(localStorage.getItem('kineline.auth-session') ?? '{}').access_token).toBe(

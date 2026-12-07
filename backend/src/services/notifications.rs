@@ -144,6 +144,46 @@ impl ServiceNotifications {
             .await
     }
 
+    pub async fn confirmer_reservation_liste_attente(
+        &self,
+        email: &str,
+        activite: &str,
+        date: &str,
+        horaire: &str,
+        tarif_centimes: Option<i32>,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let adresse: Address = email.trim().parse()?;
+        let paiement = match tarif_centimes {
+            Some(centimes) => format!(
+                "Le montant de {},{:02} € est à régler sur place.",
+                centimes / 100,
+                centimes % 100
+            ),
+            None => "Un crédit de votre abonnement a été utilisé.".to_owned(),
+        };
+        let url = self.url_frontend.trim_end_matches('/');
+        let corps = format!(
+            "Bonjour,\n\nUne place s’est libérée. Votre réservation pour {activite} le {date} à {horaire} est confirmée.\n\n{paiement}\n\nMes réservations : {url}/reservations\n\nKineline"
+        );
+        self.envoyer(&adresse.into(), "Votre place est confirmée", corps)
+            .await
+    }
+
+    pub async fn notifier_credit_indisponible_liste_attente(
+        &self,
+        email: &str,
+        activite: &str,
+        date: &str,
+        horaire: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let adresse: Address = email.trim().parse()?;
+        let corps = format!(
+            "Bonjour,\n\nUne place s’est libérée pour {activite} le {date} à {horaire}. Aucun crédit utilisable ni accord pour le tarif à l’unité n’était disponible à ce moment. Votre demande a donc été retirée de la liste d’attente et la place a été libérée pour la personne suivante.\n\nKineline"
+        );
+        self.envoyer(&adresse.into(), "Votre demande en liste d’attente", corps)
+            .await
+    }
+
     async fn envoyer(
         &self,
         destinataire: &Mailbox,

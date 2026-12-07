@@ -276,22 +276,12 @@
                 } @else {
                   <div class="enrollment-manager">
                     <div class="enrollment-controls">
-                      <div class="manager-field">
-                        <label for="seance-a-gerer">Séance</label>
-                        <select
-                          id="seance-a-gerer"
-                          #seanceSelection
-                          [value]="seanceSelectionneeId()"
-                          (change)="changerSeance(seanceSelection.value)"
-                        >
-                          @for (seance of seances(); track seance.seance_id) {
-                            <option [value]="seance.seance_id">
-                              {{ formaterDatePeriode(seance.date) }} · {{ seance.heure_debut }} —
-                              {{ seance.heure_fin }} · {{ seance.activite }}
-                            </option>
-                          }
-                        </select>
-                      </div>
+                      <app-selection-seance
+                        [seances]="seances()"
+                        [selection]="seanceSelectionnee()"
+                        [indisponible]="operationEnCours()"
+                        (seanceChoisie)="changerSeance($event)"
+                      />
 
                       @if (seanceSelectionnee(); as seance) {
                         <p class="places-summary" aria-live="polite">

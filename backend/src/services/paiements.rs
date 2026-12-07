@@ -825,7 +825,13 @@ fn code_erreur_reservation(error: &ReservationErreur) -> &'static str {
         ReservationErreur::NonAuthentifie => "auth_requise",
         ReservationErreur::FiltresInvalides => "requete_invalide",
         ReservationErreur::AnnulationTropTard => "annulation_trop_tard",
-        ReservationErreur::ErreurBase(_) | ReservationErreur::ErreurJeton => "erreur_interne",
+        ReservationErreur::ErreurBase(_)
+        | ReservationErreur::ErreurJeton
+        | ReservationErreur::SeanceDisponible
+        | ReservationErreur::DejaEnAttente
+        | ReservationErreur::AttenteIntrouvable
+        | ReservationErreur::TarifUnitaireRequis
+        | ReservationErreur::TarifUnitaireModifie => "erreur_interne",
     }
 }
 

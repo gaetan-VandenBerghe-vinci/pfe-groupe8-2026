@@ -26,12 +26,22 @@ export interface Reservation {
   reservation_annulee: boolean;
   annulation_possible: boolean;
   inscrite_le: string;
+  prix_unitaire_centimes: number | null;
+}
+
+export interface AttenteSeance {
+  seance_id: number;
+  activite: string;
+  date: string;
+  heure_debut: string;
+  heure_fin: string;
 }
 
 export interface CreditsReservation {
   abonnement_valide: boolean;
   seances_restantes: number;
   code_erreur: string | null;
+  tarif_unitaire_centimes: number | null;
 }
 
 export interface FormuleAbonnement {

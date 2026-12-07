@@ -12,8 +12,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, finalize, map, of, startWith, switchMap } from 'rxjs';
-import { Reservation } from '../../models/aqualine.model';
+import { catchError, finalize, forkJoin, map, of, startWith, switchMap } from 'rxjs';
+import { AttenteSeance, Reservation } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
 import { obtenirTextesReservation, texteErreurReservation } from '../seances/reservation-textes';
@@ -29,8 +29,12 @@ const formateurDateFrancais = new Intl.DateTimeFormat('fr-BE', {
   timeZone: 'UTC',
 });
 
+const formateurPrix = new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR' });
+
 type EtatPageReservations =
-  { etat: 'chargement' } | { etat: 'erreur' } | { etat: 'charge'; reservations: Reservation[] };
+  | { etat: 'chargement' }
+  | { etat: 'erreur' }
+  | { etat: 'charge'; reservations: Reservation[]; attentes: AttenteSeance[] };
 
 @Component({
   selector: 'app-reservations',
@@ -53,7 +57,8 @@ export class Reservations {
   );
   protected readonly annulationEnCours = signal<number | null>(null);
   protected readonly reservationAAnnuler = signal<Reservation | null>(null);
-  protected readonly messageAnnulation = signal<{ texte: string; erreur: boolean } | null>(null);
+  protected readonly messageAction = signal<{ texte: string; erreur: boolean } | null>(null);
+  protected readonly retraitAttenteEnCours = signal(false);
   protected readonly textes = obtenirTextesReservation();
 
   protected readonly page = toSignal<EtatPageReservations, EtatPageReservations>(
@@ -64,8 +69,11 @@ export class Reservations {
           return of({ etat: 'chargement' } as const);
         }
 
-        return this.aqualine.obtenirMesReservations().pipe(
-          map((reservations) => ({ etat: 'charge', reservations }) as const),
+        return forkJoin({
+          reservations: this.aqualine.obtenirMesReservations(),
+          attentes: this.aqualine.obtenirMesAttentes(),
+        }).pipe(
+          map(({ reservations, attentes }) => ({ etat: 'charge', reservations, attentes }) as const),
           catchError((erreur: HttpErrorResponse) => {
             if (erreur.status === 401) {
               this.auth.logout();
@@ -89,6 +97,10 @@ export class Reservations {
 
   protected dateFormatee(date: string): string {
     return formateurDateFrancais.format(new Date(`${date}T00:00:00Z`));
+  }
+
+  protected prixFormate(centimes: number): string {
+    return formateurPrix.format(centimes / 100);
   }
 
   protected statut(reservation: Reservation): string {
@@ -125,7 +137,7 @@ export class Reservations {
     if (!reservation || this.annulationEnCours() !== null) return;
 
     this.annulationEnCours.set(reservation.seance_id);
-    this.messageAnnulation.set(null);
+    this.messageAction.set(null);
     this.fermerDialogueAnnulation();
     this.titrePage().nativeElement.focus({ preventScroll: true });
     this.aqualine
@@ -136,7 +148,7 @@ export class Reservations {
       )
       .subscribe({
         next: () => {
-          this.messageAnnulation.set({ texte: this.textes.annulationSucces, erreur: false });
+          this.messageAction.set({ texte: this.textes.annulationSucces, erreur: false });
           this.actualisation.update((value) => value + 1);
         },
         error: (erreur: HttpErrorResponse) => {
@@ -144,11 +156,45 @@ export class Reservations {
             this.auth.logout();
             return;
           }
-          this.messageAnnulation.set({
+          this.messageAction.set({
             texte: texteErreurReservation(this.codeErreur(erreur)),
             erreur: true,
           });
           if (erreur.status === 404 || erreur.status === 409) {
+            this.actualisation.update((value) => value + 1);
+          }
+        },
+      });
+  }
+
+  protected quitterAttente(seanceId: number): void {
+    if (this.retraitAttenteEnCours()) return;
+
+    this.retraitAttenteEnCours.set(true);
+    this.messageAction.set(null);
+    this.aqualine
+      .quitterListeAttente(seanceId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.retraitAttenteEnCours.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          this.messageAction.set({ texte: this.textes.attenteQuittee, erreur: false });
+          this.titrePage().nativeElement.focus({ preventScroll: true });
+          this.actualisation.update((value) => value + 1);
+        },
+        error: (erreur: HttpErrorResponse) => {
+          if (erreur.status === 401) {
+            this.auth.logout();
+            return;
+          }
+          this.messageAction.set({
+            texte: texteErreurReservation(this.codeErreur(erreur)),
+            erreur: true,
+          });
+          if (erreur.status === 404) {
+            this.titrePage().nativeElement.focus({ preventScroll: true });
             this.actualisation.update((value) => value + 1);
           }
         },
