@@ -1,7 +1,7 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { AuthResponse } from '../../models/auth.model';
 import { authInterceptor } from '../../services/auth.interceptor';
 import { AuthService } from '../../services/auth.service';
@@ -14,6 +14,16 @@ describe('Auth', () => {
       imports: [Auth],
       providers: [
         provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              queryParamMap: convertToParamMap({
+                returnUrl: '/seances/aquabike?seance_id=44&abonnement_id=7',
+              }),
+            },
+          },
+        },
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
       ],
@@ -54,7 +64,9 @@ describe('Auth', () => {
     expect(JSON.parse(localStorage.getItem('kineline.auth-session') ?? '{}').access_token).toBe(
       authResponse.access_token,
     );
-    expect(navigate).toHaveBeenCalledWith('/');
+    expect(navigate).toHaveBeenCalledWith(
+      '/seances/aquabike?seance_id=44&abonnement_id=7',
+    );
   });
 
   it('rejects a registration when password confirmation does not match', () => {

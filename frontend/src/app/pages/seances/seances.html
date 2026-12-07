@@ -147,7 +147,7 @@
     @let etatConfirmation = confirmation();
     @switch (etatConfirmation.etat) {
       @case ('chargement') {
-        <p class="dialog-message" role="status">{{ textes.chargerCredits }}</p>
+        <p class="dialog-message" role="status">{{ textes.chargement }}</p>
       }
       @case ('pret') {
         <p class="credits-count">
@@ -168,11 +168,66 @@
           </button>
         </footer>
       }
+      @case ('choix') {
+        <p class="dialog-message">{{ textes.aucunAbonnementValide }}</p>
+        @if (connexionRequise()) {
+          <p class="dialog-message login-required">{{ textes.seConnecterAbonnement }}</p>
+        }
+        @if (!reservationsEnLigneAutorisees()) {
+          <p class="dialog-error" role="status">{{ textes.activitesAccueil }}</p>
+        }
+        @if (etatConfirmation.formules.length) {
+          <fieldset>
+            <legend>{{ textes.choixAbonnement }}</legend>
+            <ul>
+              @for (formule of etatConfirmation.formules; track formule.abonnement_id) {
+                <li>
+                  <label>
+                    <input
+                      type="radio"
+                      name="abonnement"
+                      [value]="formule.abonnement_id"
+                      [checked]="etatConfirmation.formuleId === formule.abonnement_id"
+                      [disabled]="!reservationsEnLigneAutorisees()"
+                      (change)="choisirFormule(formule.abonnement_id)"
+                    />
+                    <strong>{{ formule.nombre_seance }} {{ textes.seances }}</strong>
+                    <br />
+                    <span>{{ textes.validite }} : {{ dureeFormatee(formule) }}</span>
+                    <br />
+                    <strong>{{ prixFormate(formule) }}</strong>
+                  </label>
+                </li>
+              }
+            </ul>
+          </fieldset>
+        } @else {
+          <p class="dialog-message">{{ textes.formuleIndisponible }}</p>
+        }
+        <p class="dialog-message">{{ textes.paiementMollie }}</p>
+        <p class="dialog-message reception-note">{{ textes.combineAccueil }}</p>
+        <footer class="dialog-actions">
+          <button type="button" class="secondary" (click)="fermerConfirmation()">
+            {{ textes.fermer }}
+          </button>
+          <button
+            type="button"
+            [disabled]="!peutAcheterFormule()"
+            (click)="continuerVersPaiement()"
+          >
+            @if (connexionRequise()) {
+              {{ textes.seConnecterAbonnement }}
+            } @else {
+              {{ textes.continuerPaiement }}
+            }
+          </button>
+        </footer>
+      }
       @case ('envoi') {
         <p class="dialog-message" role="status">{{ textes.chargement }}</p>
       }
       @case ('succes') {
-        <p class="dialog-success" role="status">{{ textes.succes }}</p>
+        <p class="dialog-success" role="status">{{ etatConfirmation.message }}</p>
         <footer class="dialog-actions">
           <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
         </footer>
