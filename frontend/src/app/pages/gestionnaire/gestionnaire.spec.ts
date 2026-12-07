@@ -583,6 +583,91 @@ describe('Gestionnaire', () => {
     expect(page.textContent).toContain('au 12/02/2027');
   });
 
+  it('affiche les réservations invité sans abonnement dans la liste de la séance', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/seances');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush({
+      admin_id: 1,
+      nom: 'Gestionnaires',
+      prenom: 'Équipe',
+      email: 'gestionnaire@kineline.test',
+    });
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/annulees').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
+      {
+        seance_id: 42,
+        activite: 'Aquabike',
+        date: '14/07/2026',
+        heure_debut: '10:00',
+        heure_fin: '11:00',
+        places_max: 10,
+        places_restantes: 9,
+      },
+    ]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions').flush([
+      {
+        inscription_seance_id: 900,
+        client_id: null,
+        nom: 'Invité One shot',
+        email: 'invite@test.be',
+        abonnement_utilise: false,
+      },
+    ]);
+    http
+      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions/annulees')
+      .flush([]);
+    await fixture.whenStable();
+
+    const page = harness.routeNativeElement!;
+    expect(page.textContent).toContain('Clients inscrits (1)');
+    expect(page.textContent).toContain('Invité One shot');
+    expect(page.textContent).toContain('invite@test.be');
+    expect(page.textContent).toContain('Invité · sans abonnement');
+
+    page.querySelector<HTMLButtonElement>('.enrolled-heading button')!.click();
+    await fixture.whenStable();
+    http
+      .expectOne('http://localhost:3000/gestionnaire/seances/42/inscriptions')
+      .flush([
+        {
+          inscription_seance_id: 900,
+          client_id: null,
+          nom: 'Invité One shot',
+          email: 'invite@test.be',
+          abonnement_utilise: false,
+        },
+        {
+          inscription_seance_id: 901,
+          client_id: 77,
+          nom: 'Client One shot',
+          email: 'client@test.be',
+          abonnement_utilise: false,
+        },
+      ]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([
+      {
+        seance_id: 42,
+        activite: 'Aquabike',
+        date: '14/07/2026',
+        heure_debut: '10:00',
+        heure_fin: '11:00',
+        places_max: 10,
+        places_restantes: 8,
+      },
+    ]);
+    await fixture.whenStable();
+
+    expect(page.textContent).toContain('Clients inscrits (2)');
+    expect(page.textContent).toContain('Client One shot');
+  });
+
   it('navigue vers chaque page dédiée depuis la navigation latérale', async () => {
     const harness = await RouterTestingHarness.create('/gestionnaire');
     const fixture = harness.fixture;

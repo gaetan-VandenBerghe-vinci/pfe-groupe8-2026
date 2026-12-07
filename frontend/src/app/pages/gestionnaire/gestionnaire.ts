@@ -296,6 +296,16 @@ export class Gestionnaire {
     }
   }
 
+  protected actualiserInscriptions(): void {
+    const idSeance = this.seanceSelectionneeId();
+    if (idSeance === null || this.chargementInscriptions()) {
+      return;
+    }
+
+    this.chargerInscriptions(idSeance);
+    this.rafraichirPlacesSeance();
+  }
+
   protected changerRechercheClient(recherche: string): void {
     this.rechercheClient.set(recherche);
     this.clientChoisiId.set(null);

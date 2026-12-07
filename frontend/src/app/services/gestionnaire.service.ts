@@ -70,7 +70,7 @@ export interface ClientGestionnaire {
 
 export interface InscriptionGestionnaire {
   inscription_seance_id: number;
-  client_id: number;
+  client_id: number | null;
   nom: string;
   email: string;
   abonnement_utilise: boolean;

@@ -89,7 +89,7 @@ pub struct ClientGestionnaire {
 #[derive(Serialize, FromRow)]
 pub struct InscriptionGestionnaire {
     pub inscription_seance_id: i64,
-    pub client_id: i32,
+    pub client_id: Option<i32>,
     pub nom: String,
     pub email: String,
     pub abonnement_utilise: bool,

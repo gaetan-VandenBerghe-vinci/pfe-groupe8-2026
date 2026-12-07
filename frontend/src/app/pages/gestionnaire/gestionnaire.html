@@ -411,7 +411,17 @@
                       }
 
                       <div class="enrolled-clients">
-                        <h2>Clients inscrits ({{ inscriptions().length }})</h2>
+                        <div class="enrolled-heading">
+                          <h2>Clients inscrits ({{ inscriptions().length }})</h2>
+                          <button
+                            class="button button-quiet"
+                            type="button"
+                            [disabled]="chargementInscriptions()"
+                            (click)="actualiserInscriptions()"
+                          >
+                            {{ chargementInscriptions() ? 'Actualisation…' : 'Actualiser' }}
+                          </button>
+                        </div>
                         @if (chargementInscriptions()) {
                           <p class="no-enrollments" role="status">
                             Chargement des inscriptions…
@@ -429,11 +439,13 @@
                                   <strong>{{ inscription.nom }}</strong>
                                   <span>{{ inscription.email }}</span>
                                   <small>
-                                    {{
-                                      inscription.abonnement_utilise
-                                        ? 'Crédit d’abonnement'
-                                        : 'Sans crédit'
-                                    }}
+                                    @if (inscription.client_id === null) {
+                                      Invité · sans abonnement
+                                    } @else if (inscription.abonnement_utilise) {
+                                      Crédit d’abonnement
+                                    } @else {
+                                      Sans crédit
+                                    }
                                   </small>
                                 </div>
                                 @if (
