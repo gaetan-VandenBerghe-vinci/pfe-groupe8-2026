@@ -346,8 +346,7 @@ pub async fn lister_reservations_client(
                 END AS etat,
                 s.motif_annulation,
                 i.date_annulation IS NOT NULL AS reservation_annulee,
-                i.date_annulation IS NULL
-                    AND s.heure_debut > CURRENT_TIMESTAMP
+                s.heure_debut > CURRENT_TIMESTAMP
                     AND CASE
                         WHEN ts.code = 'aquagym'
                          AND (s.heure_debut AT TIME ZONE 'Europe/Brussels')::time < TIME '12:00'
@@ -365,10 +364,10 @@ pub async fn lister_reservations_client(
          JOIN creneaux_recurrents AS cr
            ON cr.creneau_recurrent_id = s.creneau_recurrent_id
          JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
-         WHERE i.client_reservant_id = $1
+         WHERE i.client_reservant_id = $1 AND i.date_annulation IS NULL
          ORDER BY
              CASE
-                 WHEN i.date_annulation IS NULL AND s.heure_fin >= CURRENT_TIMESTAMP THEN 0
+                 WHEN s.heure_fin >= CURRENT_TIMESTAMP THEN 0
                  ELSE 1
              END,
              s.heure_debut",

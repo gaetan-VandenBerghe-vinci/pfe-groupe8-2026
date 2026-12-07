@@ -118,6 +118,8 @@ describe('Reservations', () => {
     http.expectOne('http://localhost:3000/reservations').flush([]);
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.textContent).toContain('Réservation annulée.');
+    expect(page.textContent).toContain('Réservation annulée.');
+    expect(page.querySelector('.reservation')).toBeNull();
+    expect(page.textContent).toContain('Vous n’avez pas encore de réservation.');
   });
 });
