@@ -17,8 +17,11 @@ export interface Seance {
 export interface PresenceEtudiant {
   inscription_seance_id: number;
   nom: string;
-  present: boolean | null;
+  present: boolean;
+  paiement_effectue: boolean;
 }
+
+export type ModifierPresenceEtudiant = { present: boolean } | { paiement_effectue: true };
 
 export interface InscriptionInviteEtudiantCreee {
   inscription_seance_id: number;
@@ -37,6 +40,7 @@ export interface Reservation {
   annulation_possible: boolean;
   inscrite_le: string;
   prix_unitaire_centimes: number | null;
+  nom_accompagnant?: string | null;
 }
 
 export interface AttenteSeance {
@@ -113,14 +117,33 @@ export interface CoordonneesInvite {
   email: string;
 }
 
-export interface ReservationInviteCreee {
+export interface AccompagnantReservation {
+  nom: string;
+  tarif_unitaire_centimes: number;
+}
+
+export interface ReservationUnitaireCreee {
+  inscription_seance_id: number;
+  jeton_annulation?: string;
+}
+
+export interface ReservationInviteCreee extends ReservationUnitaireCreee {
   email_envoye: boolean;
+  jeton_annulation: string;
 }
 
 export interface AnnulationInvite {
   activite: string;
   date_seance: string;
   heure_debut: string;
+  annulation_possible: boolean;
+  reservation_annulee: boolean;
+  participants?: ParticipantAnnulationInvite[];
+}
+
+export interface ParticipantAnnulationInvite {
+  inscription_seance_id: number;
+  nom: string;
   annulation_possible: boolean;
   reservation_annulee: boolean;
 }

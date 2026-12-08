@@ -33,12 +33,18 @@ describe('Etudiant', () => {
     vi.useRealTimers();
   });
 
-  it('charge les présences, permet le pointage et inscrit un invité sans compte', async () => {
+  it('charge les inscrits, enregistre leur présence et leur paiement et inscrit un invité', async () => {
     const fixture = TestBed.createComponent(Etudiant);
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
     const http = TestBed.inject(HttpTestingController);
     const api = 'http://localhost:3000';
+    const camille = {
+      inscription_seance_id: 30,
+      nom: 'Camille Client',
+      present: false,
+      paiement_effectue: false,
+    };
 
     const seances = http.expectOne(`${api}/seances?du=2026-03-30&au=2026-04-05`);
     expect(seances.request.headers.get('Authorization')).toBe('Bearer jeton-etudiant');
@@ -62,13 +68,12 @@ describe('Etudiant', () => {
         date: '2026-04-04',
       },
     ]);
-    http
-      .expectOne(`${api}/etudiant/seances/12/presences`)
-      .flush([{ inscription_seance_id: 30, nom: 'Camille Client', present: null }]);
+    http.expectOne(`${api}/etudiant/seances/12/presences`).flush([camille]);
     await fixture.whenStable();
 
     expect(page.querySelector('h1')?.textContent).toContain('Présences aux séances');
     expect(page.querySelector('.attendee-name')?.textContent).toContain('Camille Client');
+    expect(page.querySelector('.absent-button')?.getAttribute('aria-pressed')).toBe('true');
     expect(page.querySelector('.session-card')?.textContent).toContain('Aquabike');
     expect(page.querySelectorAll('.session-card')).toHaveLength(1);
 
@@ -76,17 +81,17 @@ describe('Etudiant', () => {
     expect(dayButtons).toHaveLength(7);
     expect(dayButtons[4].getAttribute('aria-pressed')).toBe('true');
     dayButtons[5].click();
-    http
-      .expectOne(`${api}/etudiant/seances/13/presences`)
-      .flush([{ inscription_seance_id: 40, nom: 'Autre inscrite', present: null }]);
+    http.expectOne(`${api}/etudiant/seances/13/presences`).flush([
+      { inscription_seance_id: 40, nom: 'Autre inscrite', present: false, paiement_effectue: true },
+    ]);
     await fixture.whenStable();
     expect(page.querySelector('.session-card')?.textContent).toContain('Aquagym');
     expect(page.querySelector('.attendee-name')?.textContent).toContain('Autre inscrite');
+    expect(page.querySelector('.payment-confirmed')?.textContent).toContain('Payé');
+    expect(page.querySelector('.payment-button')).toBeNull();
 
     dayButtons[4].click();
-    http
-      .expectOne(`${api}/etudiant/seances/12/presences`)
-      .flush([{ inscription_seance_id: 30, nom: 'Camille Client', present: null }]);
+    http.expectOne(`${api}/etudiant/seances/12/presences`).flush([camille]);
     await fixture.whenStable();
 
     page.querySelector<HTMLButtonElement>('.present-button')!.click();
@@ -96,11 +101,22 @@ describe('Etudiant', () => {
     });
     expect(pointage.request.body).toEqual({ present: true });
     pointage.flush(null, { status: 204, statusText: 'No Content' });
-    http
-      .expectOne(`${api}/etudiant/seances/12/presences`)
-      .flush([{ inscription_seance_id: 30, nom: 'Camille Client', present: true }]);
+    http.expectOne(`${api}/etudiant/seances/12/presences`).flush([{ ...camille, present: true }]);
     await fixture.whenStable();
     expect(page.querySelector('.present-button')?.getAttribute('aria-pressed')).toBe('true');
+
+    page.querySelector<HTMLButtonElement>('.payment-button')!.click();
+    const paiement = http.expectOne({
+      method: 'PATCH',
+      url: `${api}/etudiant/seances/12/presences/30`,
+    });
+    expect(paiement.request.body).toEqual({ paiement_effectue: true });
+    paiement.flush(null, { status: 204, statusText: 'No Content' });
+    const camilleEnRegle = { ...camille, present: true, paiement_effectue: true };
+    http.expectOne(`${api}/etudiant/seances/12/presences`).flush([camilleEnRegle]);
+    await fixture.whenStable();
+    expect(page.querySelector('.present-button')?.getAttribute('aria-pressed')).toBe('true');
+    expect(page.querySelector('.payment-confirmed')?.textContent).toContain('Payé');
 
     const champNom = page.querySelector<HTMLInputElement>('#nom-invite')!;
     champNom.value = 'Alex Sans Compte';
@@ -113,8 +129,8 @@ describe('Etudiant', () => {
     expect(inscription.request.body).toEqual({ nom: 'Alex Sans Compte' });
     inscription.flush({ inscription_seance_id: 31 }, { status: 201, statusText: 'Created' });
     http.expectOne(`${api}/etudiant/seances/12/presences`).flush([
-      { inscription_seance_id: 30, nom: 'Camille Client', present: true },
-      { inscription_seance_id: 31, nom: 'Alex Sans Compte', present: null },
+      camilleEnRegle,
+      { inscription_seance_id: 31, nom: 'Alex Sans Compte', present: false, paiement_effectue: false },
     ]);
     await fixture.whenStable();
 

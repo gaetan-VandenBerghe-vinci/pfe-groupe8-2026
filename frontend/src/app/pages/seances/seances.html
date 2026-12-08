@@ -162,6 +162,13 @@
     </div>
 
     @let etatConfirmation = confirmation();
+    @if (tarifDuoDisponible() !== null) {
+      <div class="duo-option">
+        <button type="button" class="secondary" (click)="ouvrirDuo()">
+          {{ textes.reserverDuo }}
+        </button>
+      </div>
+    }
     @switch (etatConfirmation.etat) {
       @case ('chargement') {
         <p class="dialog-message" role="status">{{ textes.chargement }}</p>
@@ -230,30 +237,7 @@
           [formGroup]="formulaireInvite"
           (ngSubmit)="confirmerReservationInvite()"
         >
-          <label for="guest-name">{{ textes.nomInvite }}</label>
-          <input
-            id="guest-name"
-            type="text"
-            autocomplete="name"
-            formControlName="nom"
-            maxlength="100"
-            required
-          />
-          @if (formulaireInvite.controls.nom.touched && formulaireInvite.controls.nom.invalid) {
-            <p class="field-error" role="alert">{{ textes.nomInviteInvalide }}</p>
-          }
-          <label for="guest-email">{{ textes.emailInvite }}</label>
-          <input
-            id="guest-email"
-            type="email"
-            autocomplete="email"
-            formControlName="email"
-            maxlength="254"
-            required
-          />
-          @if (formulaireInvite.controls.email.touched && formulaireInvite.controls.email.invalid) {
-            <p class="field-error" role="alert">{{ textes.emailInviteInvalide }}</p>
-          }
+          <ng-container [ngTemplateOutlet]="coordonneesInvite" />
           @if (etatConfirmation.erreur; as code) {
             <p class="field-error" role="alert">{{ erreurReservation(code) }}</p>
           }
@@ -269,6 +253,74 @@
             </button>
           </footer>
         </form>
+      }
+      @case ('duo') {
+        <form class="guest-form" [formGroup]="formulaireInvite" (ngSubmit)="confirmerDuo()">
+          <h3 #titreDuo tabindex="-1">{{ textes.reserverDuo }}</h3>
+          @if (!connecte()) {
+            <ng-container [ngTemplateOutlet]="coordonneesInvite" />
+          }
+          <label for="accompagnant-name">{{ textes.nomAccompagnant }}</label>
+          <input
+            id="accompagnant-name"
+            type="text"
+            [formControl]="nomAccompagnant"
+            maxlength="100"
+            required
+            [attr.aria-invalid]="nomAccompagnant.touched && nomAccompagnant.invalid ? 'true' : null"
+            [attr.aria-describedby]="
+              nomAccompagnant.touched && nomAccompagnant.invalid ? 'accompagnant-name-error' : null
+            "
+          />
+          @if (nomAccompagnant.touched && nomAccompagnant.invalid) {
+            <p class="field-error" id="accompagnant-name-error" role="alert">
+              {{ textes.nomAccompagnantInvalide }}
+            </p>
+          }
+          <div class="duo-montants">
+            @if (etatConfirmation.utiliserCredit) {
+              <p>{{ textes.placeTitulaireCredit }}</p>
+            }
+            <p>{{ textes.placeAccompagnant }} : {{ formaterCentimes(etatConfirmation.tarif) }}</p>
+            <p>
+              <strong>{{ textes.montantSurPlace }}</strong> :
+              {{
+                formaterCentimes(etatConfirmation.tarif * (etatConfirmation.utiliserCredit ? 1 : 2))
+              }}
+            </p>
+          </div>
+          @if (etatConfirmation.erreur; as code) {
+            <p class="field-error" role="alert">{{ erreurReservation(code) }}</p>
+          }
+          <footer class="dialog-actions">
+            <button type="button" class="secondary" (click)="revenirReservationSimple()">
+              {{ textes.retourReservationSimple }}
+            </button>
+            <button type="submit" [disabled]="seance.places_restantes < 2">
+              {{ textes.confirmer }}
+            </button>
+          </footer>
+        </form>
+      }
+      @case ('duo-confirme') {
+        <div class="guest-form">
+          <h3 #titreDuo class="dialog-success" tabindex="-1">{{ textes.duoConfirme }}</h3>
+          @if (etatConfirmation.creditUtilise) {
+            <p>{{ textes.placeTitulaireCredit }}</p>
+          }
+          <p>{{ textes.montantSurPlace }} : {{ formaterCentimes(etatConfirmation.montant) }}</p>
+          @if (etatConfirmation.email; as email) {
+            <p>{{ email.email_envoye ? textes.emailDuoEnvoye : textes.emailDuoNonEnvoye }}</p>
+            @if (email.jeton_annulation; as jeton) {
+              <a routerLink="/annulation-reservation" [fragment]="jeton">{{ textes.gererDuo }}</a>
+            }
+          } @else {
+            <a routerLink="/reservations">{{ textes.gererDuo }}</a>
+          }
+          <footer class="dialog-actions">
+            <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
+          </footer>
+        </div>
       }
       @case ('choix') {
         <p class="dialog-message">{{ textes.aucunAbonnementValide }}</p>
@@ -354,3 +406,30 @@
     }
   }
 </dialog>
+
+<ng-template #coordonneesInvite>
+  <label for="guest-name">{{ textes.nomInvite }}</label>
+  <input
+    id="guest-name"
+    type="text"
+    autocomplete="name"
+    [formControl]="formulaireInvite.controls.nom"
+    maxlength="100"
+    required
+  />
+  @if (formulaireInvite.controls.nom.touched && formulaireInvite.controls.nom.invalid) {
+    <p class="field-error" role="alert">{{ textes.nomInviteInvalide }}</p>
+  }
+  <label for="guest-email">{{ textes.emailInvite }}</label>
+  <input
+    id="guest-email"
+    type="email"
+    autocomplete="email"
+    [formControl]="formulaireInvite.controls.email"
+    maxlength="254"
+    required
+  />
+  @if (formulaireInvite.controls.email.touched && formulaireInvite.controls.email.invalid) {
+    <p class="field-error" role="alert">{{ textes.emailInviteInvalide }}</p>
+  }
+</ng-template>

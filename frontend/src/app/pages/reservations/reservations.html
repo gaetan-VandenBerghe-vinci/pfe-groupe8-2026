@@ -33,6 +33,9 @@
                 <time [attr.datetime]="reservation.date">{{ dateFormatee(reservation.date) }}</time>
                 · {{ reservation.heure_debut }}–{{ reservation.heure_fin }}
               </p>
+              @if (reservation.nom_accompagnant; as nom) {
+                <p class="session-time">Place de {{ nom }}</p>
+              }
               @if (reservation.motif_annulation) {
                 <p class="cancellation-reason">{{ reservation.motif_annulation }}</p>
               }
@@ -52,6 +55,7 @@
                   [disabled]="annulationEnCours() !== null"
                   [attr.aria-label]="
                     textes.annulerReservation +
+                    (reservation.nom_accompagnant ? ' · ' + reservation.nom_accompagnant : '') +
                     ' · ' +
                     nomActivite(reservation.activite) +
                     ' · ' +
@@ -61,7 +65,7 @@
                   "
                   (click)="demanderAnnulation(reservation)"
                 >
-                  @if (annulationEnCours() === reservation.seance_id) {
+                  @if (annulationEnCours() === reservation.inscription_seance_id) {
                     {{ textes.annulationEnCours }}
                   } @else {
                     {{ textes.annulerReservation }}
@@ -124,6 +128,9 @@
           · <time [attr.datetime]="reservation.date">{{ dateFormatee(reservation.date) }}</time> ·
           {{ reservation.heure_debut }}–{{ reservation.heure_fin }}
         </p>
+        @if (reservation.nom_accompagnant; as nom) {
+          <p>Place de {{ nom }}</p>
+        }
       }
     </div>
     <div class="annulation-actions">

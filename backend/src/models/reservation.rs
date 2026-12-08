@@ -16,6 +16,8 @@ pub struct Reservation {
     pub annulation_possible: bool,
     pub inscrite_le: String,
     pub prix_unitaire_centimes: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nom_accompagnant: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -28,16 +30,44 @@ pub struct CreateReservationInvite {
     pub seance_id: i32,
     pub nom: String,
     pub email: String,
+    pub accompagnant: Option<AccompagnantReservation>,
+}
+
+#[derive(Deserialize)]
+pub struct AccompagnantReservation {
+    pub nom: String,
+    pub tarif_unitaire_centimes: i32,
+}
+
+#[derive(Deserialize)]
+pub struct CreateReservationDuo {
+    pub seance_id: i32,
+    pub utiliser_credit: bool,
+    pub accompagnant: AccompagnantReservation,
 }
 
 #[derive(Deserialize)]
 pub struct LienAnnulationInvite {
     pub jeton: String,
+    pub inscription_seance_id: Option<i64>,
 }
 
 #[derive(Serialize)]
 pub struct ReservationInviteCreee {
+    pub inscription_seance_id: i64,
     pub email_envoye: bool,
+    pub jeton_annulation: String,
+}
+
+#[derive(Serialize)]
+pub struct ReservationUnitaireCreee {
+    pub inscription_seance_id: i64,
+}
+
+#[derive(Deserialize)]
+pub struct SimulerPaiementReservationRequest {
+    pub inscription_seance_id: i64,
+    pub jeton: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -45,6 +75,16 @@ pub struct AnnulationInvite {
     pub activite: String,
     pub date_seance: String,
     pub heure_debut: String,
+    pub annulation_possible: bool,
+    pub reservation_annulee: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub participants: Vec<ParticipantAnnulationInvite>,
+}
+
+#[derive(Serialize)]
+pub struct ParticipantAnnulationInvite {
+    pub inscription_seance_id: i64,
+    pub nom: String,
     pub annulation_possible: bool,
     pub reservation_annulee: bool,
 }

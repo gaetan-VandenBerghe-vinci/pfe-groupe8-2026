@@ -57,6 +57,9 @@ Depuis la racine du dépôt, exécute les fichiers une seule fois, dans cet ordr
 15. `14_autoriser_gestionnaires_clients.sql`
 16. `15_type_enum_roles.sql`
 17. `16_presences_etudiants.sql`
+18. `17_informations_personnelles_clients.sql`
+19. `18_reservations_duo.sql`
+20. `19_paiement_presences.sql`
 
 La boucle suivante applique les fichiers dans l'ordre numérique grâce à leurs préfixes :
 
@@ -75,11 +78,10 @@ crée l'espace gestionnaire.
 enregistrés dans une table de suivi et plusieurs commandes créent des objets sans
 `IF NOT EXISTS`. Le renommage et la réorganisation des fichiers ne nécessitent aucune
 action sur une base qui possède déjà le schéma final. Pour une base partiellement migrée,
-vérifie son schéma avant d'appliquer un script individuel.
-Pour une base déjà migrée jusqu'à la version 12, applique les migrations 13 à 16.
-Pour une base déjà migrée jusqu'à la version 13, applique les migrations 14 à 16.
-Pour une base déjà migrée jusqu'à la version 14, applique les migrations 15 et 16.
-Pour une base déjà migrée jusqu'à la version 15, applique uniquement la migration 16.
+vérifie son schéma et applique les fichiers manquants de la liste dans l’ordre.
+Une base déjà migrée jusqu’à la version 17 a besoin de `18_reservations_duo.sql` pour la
+réservation à deux et l’affichage des réservations.
+La feuille de présence et la confirmation des paiements utilisent `19_paiement_presences.sql`.
 
 Pour une base déjà initialisée, applique aussi une seule fois la migration du mode de
 paiement des abonnements. Depuis PowerShell, à la racine du dépôt :

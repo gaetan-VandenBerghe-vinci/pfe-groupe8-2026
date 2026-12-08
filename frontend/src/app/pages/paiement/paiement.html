@@ -9,7 +9,9 @@
         <button type="button" class="secondary" (click)="payer('cash_comptoir')">
           Payer sur place
         </button>
-        <button type="button" (click)="payer('en_ligne')">Payer en ligne</button>
+        @if (paiement.type === 'abonnement' || paiement.inscriptionId !== null) {
+          <button type="button" (click)="payer('en_ligne')">Payer en ligne</button>
+        }
       </div>
       <p class="notice">Le paiement en ligne est simulé pour le moment.</p>
     } @else if (etat() === 'envoi') {

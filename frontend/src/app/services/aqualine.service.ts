@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AccompagnantReservation,
   AnnulationInvite,
   AttenteSeance,
   CoordonneesInvite,
@@ -11,6 +12,7 @@ import {
   EtatPaiementAbonnement,
   JourFerie,
   ModePaiement,
+  ModifierPresenceEtudiant,
   MonAbonnement,
   PeriodeFermetureCalendrier,
   PresenceEtudiant,
@@ -18,6 +20,7 @@ import {
   ReservationAnnulee,
   ReservationCreee,
   ReservationInviteCreee,
+  ReservationUnitaireCreee,
   Seance,
   SouscriptionAbonnementDemo,
   InscriptionInviteEtudiantCreee,
@@ -54,11 +57,11 @@ export class AqualineService {
   modifierPresenceEtudiant(
     seanceId: number,
     inscriptionId: number,
-    present: boolean,
+    modification: ModifierPresenceEtudiant,
   ): Observable<void> {
     return this.http.patch<void>(
       `${API_BASE_URL}/etudiant/seances/${seanceId}/presences/${inscriptionId}`,
-      { present },
+      modification,
     );
   }
 
@@ -127,6 +130,13 @@ export class AqualineService {
     });
   }
 
+  simulerPaiementReservation(inscriptionId: number, jeton?: string): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/reservations/paiement/simulation`, {
+      inscription_seance_id: inscriptionId,
+      ...(jeton ? { jeton } : {}),
+    });
+  }
+
   obtenirEtatPaiementAbonnement(paiementAbonnementId: number): Observable<EtatPaiementAbonnement> {
     return this.http.get<EtatPaiementAbonnement>(
       `${API_BASE_URL}/abonnements/paiements/${paiementAbonnementId}`,
@@ -155,8 +165,8 @@ export class AqualineService {
     });
   }
 
-  reserverSansAbonnement(seanceId: number): Observable<void> {
-    return this.http.post<void>(`${API_BASE_URL}/reservations/sans-abonnement`, {
+  reserverSansAbonnement(seanceId: number): Observable<ReservationUnitaireCreee> {
+    return this.http.post<ReservationUnitaireCreee>(`${API_BASE_URL}/reservations/sans-abonnement`, {
       seance_id: seanceId,
     });
   }
@@ -164,10 +174,24 @@ export class AqualineService {
   reserverCommeInvite(
     seanceId: number,
     coordonnees: CoordonneesInvite,
+    accompagnant?: AccompagnantReservation,
   ): Observable<ReservationInviteCreee> {
     return this.http.post<ReservationInviteCreee>(`${API_BASE_URL}/reservations/invite`, {
       seance_id: seanceId,
       ...coordonnees,
+      ...(accompagnant ? { accompagnant } : {}),
+    });
+  }
+
+  reserverDuo(
+    seanceId: number,
+    utiliserCredit: boolean,
+    accompagnant: AccompagnantReservation,
+  ): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/reservations/duo`, {
+      seance_id: seanceId,
+      utiliser_credit: utiliserCredit,
+      accompagnant,
     });
   }
 
@@ -177,11 +201,20 @@ export class AqualineService {
     });
   }
 
-  annulerReservationInvite(jeton: string): Observable<void> {
-    return this.http.post<void>(`${API_BASE_URL}/reservations/invite/annulation`, { jeton });
+  annulerReservationInvite(jeton: string, inscriptionId?: number): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/reservations/invite/annulation`, {
+      jeton,
+      ...(inscriptionId === undefined ? {} : { inscription_seance_id: inscriptionId }),
+    });
   }
 
   annulerReservation(seanceId: number): Observable<ReservationAnnulee> {
     return this.http.delete<ReservationAnnulee>(`${API_BASE_URL}/reservations/${seanceId}`);
+  }
+
+  annulerInscription(inscriptionId: number): Observable<ReservationAnnulee> {
+    return this.http.delete<ReservationAnnulee>(
+      `${API_BASE_URL}/reservations/inscriptions/${inscriptionId}`,
+    );
   }
 }

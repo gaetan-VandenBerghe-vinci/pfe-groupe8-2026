@@ -103,10 +103,14 @@ impl ServiceNotifications {
         date: &str,
         heure: &str,
         jeton: &str,
+        accompagnant: Option<&str>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let url = self.url_frontend.trim_end_matches('/');
+        let participants = accompagnant
+            .map(|accompagnant| format!("\nPlaces réservées pour {nom} et {accompagnant}.\n"))
+            .unwrap_or_default();
         let corps = format!(
-            "Bonjour {nom},\n\nVotre réservation pour {activite} le {date} à {heure} est confirmée.\n\nPour consulter ou annuler votre réservation :\n{url}/annulation-reservation#{jeton}\n\nKineline"
+            "Bonjour {nom},\n\nVotre réservation pour {activite} le {date} à {heure} est confirmée.\n{participants}\nPour consulter ou annuler votre réservation :\n{url}/annulation-reservation#{jeton}\n\nKineline"
         );
         self.envoyer(&email.into(), "Confirmation de votre réservation", corps)
             .await

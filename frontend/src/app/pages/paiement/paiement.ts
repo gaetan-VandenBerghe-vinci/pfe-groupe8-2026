@@ -7,7 +7,12 @@ import { AqualineService } from '../../services/aqualine.service';
 import { texteErreurReservation } from '../seances/reservation-textes';
 
 type ContextePaiement =
-  | { type: 'reservation'; montantCentimes: number }
+  | {
+      type: 'reservation';
+      montantCentimes: number;
+      inscriptionId: number | null;
+      jeton?: string;
+    }
   | {
       type: 'abonnement';
       montantCentimes: number;
@@ -69,7 +74,19 @@ export class Paiement {
       }
       contexte = { type, montantCentimes, abonnementId, seanceId, activite };
     } else {
-      contexte = { type: 'reservation', montantCentimes };
+      const inscriptionId: unknown = Reflect.get(state, 'inscriptionId');
+      const jeton: unknown = Reflect.get(state, 'jeton');
+      contexte = {
+        type: 'reservation',
+        montantCentimes,
+        inscriptionId:
+          typeof inscriptionId === 'number' &&
+          Number.isSafeInteger(inscriptionId) &&
+          inscriptionId > 0
+            ? inscriptionId
+            : null,
+        jeton: typeof jeton === 'string' ? jeton : undefined,
+      };
     }
 
     this.contexte.set(contexte);
@@ -87,7 +104,20 @@ export class Paiement {
 
     this.modePaiement.set(mode);
     if (contexte.type === 'reservation') {
-      this.etat.set('termine');
+      if (mode === 'cash_comptoir') {
+        this.etat.set('termine');
+        return;
+      }
+      if (contexte.inscriptionId === null) return;
+
+      this.etat.set('envoi');
+      this.aqualine
+        .simulerPaiementReservation(contexte.inscriptionId, contexte.jeton)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: () => this.etat.set('termine'),
+          error: (error: unknown) => this.afficherErreur(error),
+        });
       return;
     }
 
@@ -105,10 +135,7 @@ export class Paiement {
           this.resultatAbonnement.set(resultat);
           this.etat.set('termine');
         },
-        error: (error: unknown) => {
-          this.messageErreur.set(this.erreur(error));
-          this.etat.set('erreur');
-        },
+        error: (error: unknown) => this.afficherErreur(error),
       });
   }
 
@@ -119,6 +146,11 @@ export class Paiement {
 
   protected erreurCode(code: string): string {
     return texteErreurReservation(code);
+  }
+
+  private afficherErreur(error: unknown): void {
+    this.messageErreur.set(this.erreur(error));
+    this.etat.set('erreur');
   }
 
   private erreur(error: unknown): string {

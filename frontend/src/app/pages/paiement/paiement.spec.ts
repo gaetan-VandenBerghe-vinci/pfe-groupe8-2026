@@ -74,4 +74,26 @@ describe('Paiement', () => {
     expect(fixture.nativeElement.textContent).toContain('Le paiement sera à régler sur place.');
     expect(fixture.nativeElement.textContent).toContain('La séance choisie est également réservée.');
   });
+
+  it('enregistre la simulation en ligne pour une réservation invitée à l’unité', async () => {
+    window.history.replaceState(
+      { montantCentimes: 1700, inscriptionId: 31, jeton: 'jeton-invite' },
+      '',
+    );
+    const fixture = TestBed.createComponent(Paiement);
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelectorAll('button')[1].click();
+    const requete = TestBed.inject(HttpTestingController).expectOne({
+      method: 'POST',
+      url: 'http://localhost:3000/reservations/paiement/simulation',
+    });
+    expect(requete.request.body).toEqual({
+      inscription_seance_id: 31,
+      jeton: 'jeton-invite',
+    });
+    requete.flush(null, { status: 204, statusText: 'No Content' });
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Paiement simulé confirmé');
+  });
 });
