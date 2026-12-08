@@ -24,6 +24,16 @@ const INVALID_CREDENTIALS: &str = "Email ou mot de passe invalide.";
 
 type ApiResult<T> = Result<T, (StatusCode, Json<ApiError>)>;
 
+fn is_valid_registration(prenom: &str, nom: &str, date_naissance: NaiveDate) -> bool {
+    let prenom = prenom.trim();
+    let nom = nom.trim();
+    !prenom.is_empty()
+        && prenom.chars().count() <= 100
+        && !nom.is_empty()
+        && nom.chars().count() <= 100
+        && date_naissance <= Utc::now().date_naive()
+}
+
 pub async fn register(
     State(state): State<AppState>,
     Json(payload): Json<RegisterRequest>,
@@ -237,16 +247,6 @@ pub(super) fn is_valid_email(email: &str) -> bool {
         (parts.next(), parts.next(), parts.next()),
         (Some(local), Some(domain), None) if !local.is_empty() && domain.contains('.')
     )
-}
-
-fn is_valid_registration(prenom: &str, nom: &str, date_naissance: NaiveDate) -> bool {
-    let prenom = prenom.trim();
-    let nom = nom.trim();
-    !prenom.is_empty()
-        && prenom.chars().count() <= 100
-        && !nom.is_empty()
-        && nom.chars().count() <= 100
-        && date_naissance <= Utc::now().date_naive()
 }
 
 fn hash_password(password: &str) -> Result<String, PasswordHashError> {
