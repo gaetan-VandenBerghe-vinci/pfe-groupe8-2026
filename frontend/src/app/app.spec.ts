@@ -79,6 +79,9 @@ describe('App', () => {
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
 
+    expect(page.querySelector('.nav a[href="/abonnements"]')?.textContent?.trim()).toBe(
+      'Abonnements',
+    );
     expect(page.querySelector('a[href="/reservations"]')).toBeNull();
 
     TestBed.inject(AuthService).storeSession({
@@ -92,6 +95,9 @@ describe('App', () => {
     expect(page.querySelector('.user-greeting')?.textContent?.trim()).toBe('Test User');
     expect(page.querySelector('.user-greeting')?.getAttribute('aria-label')).toBe(
       'Compte connecté : Test User',
+    );
+    expect(page.querySelector('.nav a[href="/abonnements"]')?.textContent?.trim()).toBe(
+      'Abonnements',
     );
     expect(page.querySelector('a[href="/reservations"]')?.textContent).toContain(
       'Mes réservations',
@@ -238,6 +244,7 @@ describe('App', () => {
       '/#aquabike',
       '/#aquapower',
       '/#aquagym',
+      '/abonnements',
       '/connexion',
     ]);
     expect(page.querySelector('.nav a[href="/seances/aquabike#contact"]')).toBeNull();
@@ -720,5 +727,153 @@ describe('App', () => {
     annulation.flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
     expect(page.querySelector('[role="status"]')?.textContent).toContain('a été annulée');
+  });
+
+  it('affiche la page des abonnements et ses forfaits pour tout visiteur', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const page = fixture.nativeElement as HTMLElement;
+
+    await router.navigateByUrl('/abonnements');
+    await fixture.whenStable();
+
+    expect(page.querySelector('h1')?.textContent).toContain('Nos abonnements et tarifs');
+    expect(page.textContent).toContain('AQUABIKE');
+    expect(page.textContent).toContain('17 €');
+    expect(page.textContent).toContain('140 €');
+    expect(page.textContent).toContain('110 €');
+    expect(page.textContent).toContain('260 €');
+    expect(page.textContent).toContain('440 €');
+    expect(page.textContent).toContain('AQUAPOWER');
+    expect(page.textContent).toContain('430 €');
+    expect(page.textContent).toContain('AQUAGYM');
+    expect(page.textContent).toContain('380 €');
+    expect(page.textContent).toContain('5 AQUABIKE + 5 AQUAPOWER');
+    expect(page.textContent).toContain('107,50 €');
+    expect(page.textContent).not.toContain('Tarifs applicables dès');
+    expect(page.textContent).not.toContain('Informations importantes');
+    expect(page.querySelector('.my-subscriptions')).toBeNull();
+    expect(page.querySelectorAll('.buy-button')).toHaveLength(4);
+
+    page.querySelector<HTMLAnchorElement>('.buy-button')!.click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/abonnements/acheter/aquabike');
+
+    page.querySelector<HTMLButtonElement>('.pay-button')!.click();
+    await fixture.whenStable();
+    expect(page.querySelector('.auth-notice')?.textContent).toContain('connecté');
+    const lienConnexion = page.querySelector<HTMLAnchorElement>('.login-redirect-button')!;
+    expect(lienConnexion.getAttribute('href')).toBe(
+      '/connexion?returnUrl=%2Fabonnements%2Facheter%2Faquabike',
+    );
+  });
+
+  it('permet à un client connecté d’acheter un abonnement via le paiement simulé', async () => {
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-de-test',
+      token_type: 'Bearer',
+      expires_in: 3600,
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test', role: 'client' },
+    });
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const http = TestBed.inject(HttpTestingController);
+    const page = fixture.nativeElement as HTMLElement;
+
+    await router.navigateByUrl('/abonnements');
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/abonnements/mes').flush([
+      {
+        ligne_abonnement_id: 1,
+        activite_code: 'aquapower',
+        activite_nom: 'Aquapower',
+        seances_total: 10,
+        seances_restantes: 4,
+        date_debut: '08/12/2026',
+        date_fin: '23/03/2027',
+        statut: 'ACTIF',
+      },
+      {
+        ligne_abonnement_id: 2,
+        activite_code: 'aquapower',
+        activite_nom: 'Aquapower',
+        seances_total: 10,
+        seances_restantes: 10,
+        date_debut: '24/03/2027',
+        date_fin: '07/07/2027',
+        statut: 'EN_ATTENTE',
+      },
+    ]);
+    await fixture.whenStable();
+
+    expect(page.querySelector('.my-subscriptions h2')?.textContent).toContain('Mes abonnements');
+    expect(page.querySelector('.my-subscription-category h3')?.textContent).toContain('Aquapower');
+    expect(page.querySelector('.my-subscriptions')?.textContent).toContain('Actif');
+    expect(page.querySelector('.my-subscriptions')?.textContent).toContain('Prévu');
+
+    const boutonsAcheter = Array.from(page.querySelectorAll<HTMLAnchorElement>('.buy-button'), (a) =>
+      a.getAttribute('href'),
+    );
+    expect(boutonsAcheter).toEqual([
+      '/abonnements/acheter/aquabike',
+      '/abonnements/acheter/aquapower',
+      '/abonnements/acheter/aquagym',
+      '/abonnements/acheter/combine-5-5',
+    ]);
+
+    page.querySelector<HTMLAnchorElement>('.buy-button')!.click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/abonnements/acheter/aquabike');
+    expect(page.textContent).not.toContain('1 séance');
+    expect(page.textContent).toContain('Bancontact');
+    expect(page.textContent).toContain('Visa');
+    expect(page.textContent).toContain('Mastercard');
+    expect(page.textContent).toContain('Apple Pay');
+
+    const radios = page.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    expect(radios).toHaveLength(4);
+    radios[1].click();
+    await fixture.whenStable();
+
+    const boutonPayer = page.querySelector<HTMLButtonElement>('.pay-button')!;
+    expect(boutonPayer.textContent).toContain('110 €');
+    let rappelRedirection: (() => void) | undefined;
+    const espionTimeout = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((fn: TimerHandler, delai?: number) => {
+        if (delai === 3000 && typeof fn === 'function') {
+          rappelRedirection = fn as () => void;
+        }
+        return 1 as unknown as ReturnType<typeof setTimeout>;
+      }) as typeof setTimeout);
+    boutonPayer.click();
+
+    const requete = http.expectOne({
+      method: 'POST',
+      url: 'http://localhost:3000/abonnements/demo',
+    });
+    expect(requete.request.body).toEqual({
+      activite: 'aquabike',
+      nombre_seance: 10,
+      duree_jours: 42,
+    });
+    requete.flush({
+      activite: 'aquabike',
+      nombre_seance: 10,
+      date_debut: '08/12/2026',
+      date_fin: '19/01/2027',
+    });
+    await fixture.whenStable();
+
+    expect(page.querySelector('.success-panel')?.textContent).toContain('Paiement confirmé');
+    expect(page.querySelector('.success-panel')?.textContent).toContain('08/12/2026');
+    expect(page.querySelector('.success-panel')?.textContent).toContain('19/01/2027');
+
+    expect(rappelRedirection).toBeDefined();
+    rappelRedirection!();
+    espionTimeout.mockRestore();
+    await fixture.whenStable();
+    expect(router.url).toBe('/');
   });
 });

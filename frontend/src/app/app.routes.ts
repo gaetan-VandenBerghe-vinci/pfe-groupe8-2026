@@ -40,6 +40,18 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/auth/auth').then((module) => module.Auth),
   },
   {
+    path: 'abonnements',
+    title: 'Abonnements | Kineline',
+    loadComponent: () =>
+      import('./pages/abonnements/abonnements').then((module) => module.Abonnements),
+  },
+  {
+    path: 'abonnements/acheter/:activite',
+    title: 'Acheter un abonnement | Kineline',
+    loadComponent: () =>
+      import('./pages/abonnements/acheter-abonnement').then((module) => module.AcheterAbonnement),
+  },
+  {
     path: 'seances/:activite',
     title: 'Séances | Kineline',
     loadComponent: () => import('./pages/seances/seances').then((module) => module.Seances),

@@ -1,0 +1,93 @@
+<main class="subscriptions-page">
+  @if (auth.isAuthenticated()) {
+    <section class="my-subscriptions" aria-label="Mes abonnements">
+      <div class="my-subscriptions-header">
+        <h2>Mes abonnements</h2>
+      </div>
+
+      @if (mesAbonnements(); as etat) {
+        @if (etat.statut === 'chargement') {
+          <p class="my-subscriptions-status" role="status">Chargement de vos abonnements…</p>
+        } @else if (etat.statut === 'erreur') {
+          <p class="my-subscriptions-error" role="alert">
+            Impossible de charger vos abonnements pour le moment.
+          </p>
+        } @else if (etat.abonnements.length === 0) {
+          <p class="my-subscriptions-empty">Vous n’avez pas encore d’abonnement.</p>
+        } @else {
+          <div class="my-subscriptions-categories">
+            @for (groupe of groupesMesAbonnements(); track groupe.code) {
+              <div class="my-subscription-category">
+                <h3>{{ groupe.nom }}</h3>
+                <div class="my-subscriptions-grid">
+                  @for (abo of groupe.abonnements; track abo.ligne_abonnement_id) {
+                    <article
+                      class="my-subscription-card"
+                      [class.planned]="abo.statut === 'EN_ATTENTE'"
+                      [class.inactive]="abo.statut !== 'ACTIF' && abo.statut !== 'EN_ATTENTE'"
+                    >
+                      <div class="my-subscription-top">
+                        <strong>{{ abo.seances_total }} séances</strong>
+                        <span
+                          class="status-pill"
+                          [class.active]="abo.statut === 'ACTIF'"
+                          [class.planned]="abo.statut === 'EN_ATTENTE'"
+                        >
+                          {{ libelleStatut(abo.statut) }}
+                        </span>
+                      </div>
+                      <p class="my-subscription-credits">
+                        <strong>{{ abo.seances_restantes }}</strong> / {{ abo.seances_total }}
+                        séances restantes
+                      </p>
+                      <p class="my-subscription-dates">
+                        Valable du {{ abo.date_debut }} au {{ abo.date_fin }}
+                      </p>
+                    </article>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      }
+    </section>
+  }
+
+  <header class="subscriptions-hero">
+    <span class="eyebrow">Tarifs &amp; Forfaits • Kineline Tubize</span>
+    <h1>Nos abonnements et tarifs</h1>
+    <p>
+      Consultez l’ensemble des formules disponibles à l’unité ou par abonnement pour nos cours
+      d’Aquabike, Aquapower et Aquagym.
+    </p>
+  </header>
+
+  <section class="plans-grid" aria-label="Liste des forfaits disponibles">
+    @for (section of sections; track section.code) {
+      <article class="plan-card" [attr.data-activite]="section.code">
+        <div class="plan-card-header">
+          <h2>{{ section.titre }}</h2>
+        </div>
+
+        <ul class="plan-list">
+          @for (formule of section.formules; track formule.cle) {
+            <li class="plan-item">
+              <span class="plan-label">{{ formule.libelle }}</span>
+              <span class="plan-price">{{ formule.prix }}</span>
+            </li>
+          }
+        </ul>
+
+        <div class="plan-footer">
+          @if (section.lienSeances) {
+            <a class="plan-link" [routerLink]="section.lienSeances">
+              Voir les séances <span aria-hidden="true">→</span>
+            </a>
+          }
+          <a class="buy-button" [routerLink]="['/abonnements/acheter', section.code]">Acheter</a>
+        </div>
+      </article>
+    }
+  </section>
+</main>

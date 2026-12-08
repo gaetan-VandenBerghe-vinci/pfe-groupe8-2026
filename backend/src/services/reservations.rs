@@ -524,17 +524,29 @@ pub(super) async fn debiter_credit(
     transaction: &mut Transaction<'_, Postgres>,
     ligne_abonnement_id: i32,
 ) -> Result<i32, ReservationErreur> {
-    sqlx::query_scalar::<_, i32>(
+    let resultat = sqlx::query_as::<_, (i32, i32)>(
         "UPDATE abonnement_clients
          SET nb_seance_restante = nb_seance_restante - 1,
              statut = CASE WHEN nb_seance_restante = 1 THEN 'TERMINE' ELSE statut END
          WHERE ligne_abonnement_id = $1 AND nb_seance_restante > 0
-         RETURNING nb_seance_restante",
+         RETURNING nb_seance_restante, client_id",
     )
     .bind(ligne_abonnement_id)
     .fetch_optional(&mut **transaction)
     .await?
-    .ok_or(ReservationErreur::AbonnementEpuise)
+    .ok_or(ReservationErreur::AbonnementEpuise)?;
+
+    if resultat.0 == 0 {
+        let aujourd_hui = crate::services::paiements::date_locale(transaction).await?;
+        crate::services::abonnements::synchroniser_abonnements_client(
+            transaction,
+            resultat.1,
+            aujourd_hui,
+        )
+        .await?;
+    }
+
+    Ok(resultat.0)
 }
 
 pub(super) async fn inserer_inscription_client(
@@ -1026,6 +1038,9 @@ pub(super) async fn chercher_abonnement_disponible(
     mut transaction: Option<&mut Transaction<'_, Postgres>>,
 ) -> Result<Option<AbonnementDisponible>, sqlx::Error> {
     if let Some(tx) = transaction.as_mut() {
+        let aujourd_hui = crate::services::paiements::date_locale(tx).await?;
+        crate::services::abonnements::synchroniser_abonnements_client(tx, client_id, aujourd_hui)
+            .await?;
         sqlx::query_as::<_, AbonnementDisponible>(
             "SELECT ac.ligne_abonnement_id, ac.nb_seance_restante
              FROM abonnement_clients AS ac

@@ -79,6 +79,24 @@ export interface EtatPaiementAbonnement {
   activite: string;
 }
 
+export interface SouscriptionAbonnementDemo {
+  activite: string;
+  nombre_seance: number;
+  date_debut: string;
+  date_fin: string;
+}
+
+export interface MonAbonnement {
+  ligne_abonnement_id: number;
+  activite_code: string;
+  activite_nom: string;
+  seances_total: number;
+  seances_restantes: number;
+  date_debut: string;
+  date_fin: string;
+  statut: string;
+}
+
 export interface ReservationCreee {
   inscription_seance_id: number;
   seance_id: number;
