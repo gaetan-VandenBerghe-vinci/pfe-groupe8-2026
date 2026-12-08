@@ -2,3 +2,6 @@
 *.zip
 *.zip
 backend/.env.local
+graphify-out/
+.agents/rules/graphify.md
+.agents/workflows/graphify.md
