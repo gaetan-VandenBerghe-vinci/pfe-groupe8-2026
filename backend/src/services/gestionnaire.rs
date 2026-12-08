@@ -820,7 +820,7 @@ struct InscriptionAnnuleeFermeture {
     etait_en_attente: bool,
     ligne_abonnement_id: Option<i32>,
     abonnement_id: Option<i32>,
-    email: String,
+    email: Option<String>,
     activite: String,
     date_seance: String,
     heure_debut: String,
@@ -849,15 +849,15 @@ async fn appliquer_fermeture(
         tokio::spawn(async move {
             let mut destinataires = HashSet::new();
             for inscription in inscriptions {
-                if !destinataires.insert((
-                    inscription.seance_id,
-                    inscription.email.trim().to_lowercase(),
-                )) {
+                let Some(email) = inscription.email.as_deref() else {
+                    continue;
+                };
+                if !destinataires.insert((inscription.seance_id, email.trim().to_lowercase())) {
                     continue;
                 }
                 if let Err(erreur) = notifications
                     .notifier_annulation_seance(
-                        &inscription.email,
+                        email,
                         &inscription.activite,
                         &inscription.date_seance,
                         &inscription.heure_debut,
@@ -931,7 +931,8 @@ async fn annuler_seances_periode(
              UPDATE inscriptions_seances
              SET date_annulation = statement_timestamp()
              WHERE seance_id = ANY($1) AND date_annulation IS NULL
-             RETURNING seance_id, client_id, email_invite, ligne_abonnement_id, abonnement_id
+             RETURNING seance_id, client_id, email_invite, ligne_abonnement_id, abonnement_id,
+                       inscription_principale_id
          ), attentes_supprimees AS (
              DELETE FROM liste_attente_seances
              WHERE seance_id = ANY($1)
@@ -939,15 +940,18 @@ async fn annuler_seances_periode(
          ), personnes_concernees AS (
              SELECT *, false AS etait_en_attente FROM inscriptions_annulees
              UNION ALL
-             SELECT seance_id, client_id, NULL, NULL, NULL, true FROM attentes_supprimees
+             SELECT seance_id, client_id, NULL, NULL, NULL, NULL, true FROM attentes_supprimees
          )
          SELECT i.seance_id, i.etait_en_attente, i.ligne_abonnement_id, i.abonnement_id,
-                COALESCE(c.email, i.email_invite) AS email,
+                COALESCE(c.email, i.email_invite, reservant.email, principale.email_invite) AS email,
                 ts.nom AS activite,
                 to_char(s.date, 'DD/MM/YYYY') AS date_seance,
                 to_char(s.heure_debut AT TIME ZONE 'Europe/Brussels', 'HH24:MI') AS heure_debut
          FROM personnes_concernees AS i
          LEFT JOIN clients AS c ON c.client_id = i.client_id
+         LEFT JOIN inscriptions_seances AS principale
+           ON principale.inscription_seance_id = i.inscription_principale_id
+         LEFT JOIN clients AS reservant ON reservant.client_id = principale.client_reservant_id
          JOIN seances AS s ON s.seance_id = i.seance_id
          JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
          JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id",

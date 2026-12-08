@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AccompagnantReservation,
   AnnulationInvite,
   AttenteSeance,
   CoordonneesInvite,
@@ -146,10 +147,24 @@ export class AqualineService {
   reserverCommeInvite(
     seanceId: number,
     coordonnees: CoordonneesInvite,
+    accompagnant?: AccompagnantReservation,
   ): Observable<ReservationInviteCreee> {
     return this.http.post<ReservationInviteCreee>(`${API_BASE_URL}/reservations/invite`, {
       seance_id: seanceId,
       ...coordonnees,
+      ...(accompagnant ? { accompagnant } : {}),
+    });
+  }
+
+  reserverDuo(
+    seanceId: number,
+    utiliserCredit: boolean,
+    accompagnant: AccompagnantReservation,
+  ): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/reservations/duo`, {
+      seance_id: seanceId,
+      utiliser_credit: utiliserCredit,
+      accompagnant,
     });
   }
 
@@ -159,11 +174,20 @@ export class AqualineService {
     });
   }
 
-  annulerReservationInvite(jeton: string): Observable<void> {
-    return this.http.post<void>(`${API_BASE_URL}/reservations/invite/annulation`, { jeton });
+  annulerReservationInvite(jeton: string, inscriptionId?: number): Observable<void> {
+    return this.http.post<void>(`${API_BASE_URL}/reservations/invite/annulation`, {
+      jeton,
+      ...(inscriptionId === undefined ? {} : { inscription_seance_id: inscriptionId }),
+    });
   }
 
   annulerReservation(seanceId: number): Observable<ReservationAnnulee> {
     return this.http.delete<ReservationAnnulee>(`${API_BASE_URL}/reservations/${seanceId}`);
+  }
+
+  annulerInscription(inscriptionId: number): Observable<ReservationAnnulee> {
+    return this.http.delete<ReservationAnnulee>(
+      `${API_BASE_URL}/reservations/inscriptions/${inscriptionId}`,
+    );
   }
 }

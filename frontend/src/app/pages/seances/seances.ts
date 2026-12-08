@@ -2,6 +2,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
   effect,
@@ -9,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -28,6 +30,7 @@ import {
   CreditsReservation,
   FormuleAbonnement,
   PeriodeFermetureCalendrier,
+  ReservationInviteCreee,
   Seance,
 } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
@@ -35,9 +38,7 @@ import { AuthService } from '../../services/auth.service';
 import { construireSemaine, decalagePourDate, maintenantABruxelles } from '../calendrier-semaines';
 import { obtenirTextesReservation, texteErreurReservation } from './reservation-textes';
 
-type EtatConfirmation =
-  | { etat: 'ferme' }
-  | { etat: 'chargement' }
+type EtatReservationSimple =
   | {
       etat: 'choix';
       formules: FormuleAbonnement[];
@@ -45,10 +46,30 @@ type EtatConfirmation =
       erreurCatalogue?: boolean;
     }
   | { etat: 'pret'; credits: CreditsReservation }
+  | { etat: 'invite'; erreur?: string };
+
+type EtatDuo = {
+  etat: 'duo';
+  retour: EtatReservationSimple;
+  tarif: number;
+  utiliserCredit: boolean;
+  erreur?: string;
+};
+
+type EtatConfirmation =
+  | EtatReservationSimple
+  | EtatDuo
+  | { etat: 'ferme' }
+  | { etat: 'chargement' }
   | { etat: 'attente'; credits: CreditsReservation }
   | { etat: 'attente-confirmee' }
   | { etat: 'reservation-confirmee' }
-  | { etat: 'invite'; erreur?: string }
+  | {
+      etat: 'duo-confirme';
+      montant: number;
+      creditUtilise: boolean;
+      email?: ReservationInviteCreee;
+    }
   | { etat: 'envoi' }
   | { etat: 'erreur'; code: string };
 
@@ -108,7 +129,7 @@ function grouperMotifsFermeture(
 
 @Component({
   selector: 'app-seances',
-  imports: [RouterLink, ReactiveFormsModule],
+  imports: [NgTemplateOutlet, RouterLink, ReactiveFormsModule],
   templateUrl: './seances.html',
   styleUrl: './seances.scss',
 })
@@ -118,9 +139,11 @@ export class Seances {
   private readonly aqualine = inject(AqualineService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly fermetureDialogue = new Subject<void>();
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
   private readonly dialogue = viewChild.required<ElementRef<HTMLDialogElement>>('dialogue');
+  private readonly titreDuo = viewChild<ElementRef<HTMLHeadingElement>>('titreDuo');
   private readonly parametres = toSignal(this.route.paramMap, {
     initialValue: this.route.snapshot.paramMap,
   });
@@ -143,6 +166,24 @@ export class Seances {
       nonNullable: true,
       validators: [Validators.required, Validators.maxLength(254), Validators.email],
     }),
+  });
+  protected readonly nomAccompagnant = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.maxLength(100), Validators.pattern(/\S/)],
+  });
+  protected readonly tarifDuoDisponible = computed(() => {
+    const etat = this.confirmation();
+    const seance = this.seanceSelectionnee();
+    if (!seance || seance.places_restantes < 2) return null;
+    switch (etat.etat) {
+      case 'pret':
+        return etat.credits.tarif_unitaire_centimes;
+      case 'choix':
+      case 'invite':
+        return this.montantReservationCentimes();
+      default:
+        return null;
+    }
   });
   private readonly actualisation = signal(0);
   private readonly choixRetour = this.lireChoixRetour();
@@ -228,6 +269,7 @@ export class Seances {
 
     this.seanceSelectionnee.set(seance);
     this.formulaireInvite.reset();
+    this.nomAccompagnant.reset();
     this.accordTarifUnitaire.reset();
     this.montantReservationCentimes.set(null);
     this.confirmation.set({ etat: connecte ? 'chargement' : 'invite' });
@@ -414,6 +456,87 @@ export class Seances {
       true,
       montant,
     );
+  }
+
+  protected ouvrirDuo(): void {
+    const tarif = this.tarifDuoDisponible();
+    const retour = this.confirmation();
+    if (tarif === null || !this.reservationsEnLigneAutorisees()) return;
+    if (retour.etat !== 'pret' && retour.etat !== 'choix' && retour.etat !== 'invite') return;
+
+    this.confirmation.set({ etat: 'duo', retour, tarif, utiliserCredit: retour.etat === 'pret' });
+    afterNextRender(() => this.titreDuo()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected revenirReservationSimple(): void {
+    const confirmation = this.confirmation();
+    if (confirmation.etat !== 'duo') return;
+    const seance = this.seanceSelectionnee();
+    if (seance?.places_restantes === 0) {
+      this.fermerConfirmation();
+      return;
+    }
+    if (seance && confirmation.erreur && confirmation.erreur !== 'places_duo_insuffisantes') {
+      this.ouvrirConfirmation(seance);
+    } else {
+      this.confirmation.set(confirmation.retour);
+    }
+    this.dialogue().nativeElement.querySelector<HTMLElement>('.dialog-close')?.focus();
+  }
+
+  protected confirmerDuo(): void {
+    const seance = this.seanceSelectionnee();
+    const confirmation = this.confirmation();
+    if (
+      !seance ||
+      confirmation.etat !== 'duo' ||
+      seance.places_restantes < 2 ||
+      !this.reservationsEnLigneAutorisees()
+    )
+      return;
+    const connecte = this.connecte();
+    this.nomAccompagnant.markAsTouched();
+    if (!connecte) this.formulaireInvite.markAllAsTouched();
+    if (this.nomAccompagnant.invalid || (!connecte && this.formulaireInvite.invalid)) return;
+
+    const accompagnant = {
+      nom: this.nomAccompagnant.value.trim(),
+      tarif_unitaire_centimes: confirmation.tarif,
+    };
+    const utiliserCredit = connecte && confirmation.utiliserCredit;
+    const { nom, email } = this.formulaireInvite.getRawValue();
+    const requete: Observable<ReservationInviteCreee | void> = connecte
+      ? this.aqualine.reserverDuo(seance.seance_id, utiliserCredit, accompagnant)
+      : this.aqualine.reserverCommeInvite(
+          seance.seance_id,
+          { nom: nom.trim(), email: email.trim() },
+          accompagnant,
+        );
+    this.confirmation.set({ etat: 'envoi' });
+    requete.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (resultat) => {
+        this.confirmation.set({
+          etat: 'duo-confirme',
+          montant: confirmation.tarif * (utiliserCredit ? 1 : 2),
+          creditUtilise: utiliserCredit,
+          email: resultat || undefined,
+        });
+        this.actualisation.update((value) => value + 1);
+        afterNextRender(() => this.titreDuo()?.nativeElement.focus(), { injector: this.injector });
+      },
+      error: (error: unknown) => {
+        const code = this.codeErreur(error);
+        if (code === 'places_duo_insuffisantes') {
+          this.seanceSelectionnee.set({ ...seance, places_restantes: 1 });
+        }
+        if (code === 'seance_complete') {
+          this.seanceSelectionnee.set({ ...seance, places_restantes: 0 });
+        }
+        this.confirmation.set({ ...confirmation, erreur: code });
+        this.actualisation.update((value) => value + 1);
+        afterNextRender(() => this.titreDuo()?.nativeElement.focus(), { injector: this.injector });
+      },
+    });
   }
 
   private enregistrerReservation(

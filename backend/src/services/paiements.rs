@@ -993,7 +993,10 @@ fn code_erreur_reservation(error: &ReservationErreur) -> &'static str {
         | ReservationErreur::DejaEnAttente
         | ReservationErreur::AttenteIntrouvable
         | ReservationErreur::TarifUnitaireRequis
-        | ReservationErreur::TarifUnitaireModifie => "erreur_interne",
+        | ReservationErreur::TarifUnitaireModifie
+        | ReservationErreur::PlacesDuoInsuffisantes
+        | ReservationErreur::TarifUnitaireIndisponible
+        | ReservationErreur::NomAccompagnantInvalide => "erreur_interne",
     }
 }
 

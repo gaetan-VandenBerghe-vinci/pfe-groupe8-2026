@@ -280,6 +280,15 @@ h3 {
   padding: 0.75rem 1.25rem 1.25rem;
 }
 
+.duo-option {
+  padding: 0.75rem 1.25rem 0;
+}
+
+.guest-form h3,
+.duo-montants p {
+  margin: 0;
+}
+
 .guest-form {
   display: grid;
   gap: 0.6rem;

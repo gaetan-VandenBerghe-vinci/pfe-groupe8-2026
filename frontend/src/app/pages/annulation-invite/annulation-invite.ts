@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, map, of, startWith, switchMap } from 'rxjs';
+import { Subject, catchError, map, of, startWith, switchMap } from 'rxjs';
 import { AqualineService } from '../../services/aqualine.service';
 
 @Component({
@@ -37,7 +37,44 @@ import { AqualineService } from '../../services/aqualine.service';
             {{ resultat.reservation.heure_debut }}.
           </p>
           @let action = annulation();
-          @if (
+          @if (resultat.reservation.participants; as participants) {
+            <ul class="participants">
+              @for (participant of participants; track participant.inscription_seance_id) {
+                @let selectionne =
+                  action?.jeton === resultat.jeton &&
+                  action?.inscriptionId === participant.inscription_seance_id;
+                <li>
+                  <h2>{{ participant.nom }}</h2>
+                  @if (
+                    participant.reservation_annulee || (selectionne && action?.etat === 'annulee')
+                  ) {
+                    <p role="status">Cette place a été annulée.</p>
+                  } @else if (
+                    !participant.annulation_possible ||
+                    (selectionne && action?.etat === 'trop-tard')
+                  ) {
+                    <p role="status">Le délai d’annulation est dépassé.</p>
+                  } @else {
+                    @if (selectionne && action?.etat === 'erreur') {
+                      <p role="alert">Impossible d’annuler cette place. Réessayez plus tard.</p>
+                    }
+                    <button
+                      type="button"
+                      [disabled]="action?.jeton === resultat.jeton && action?.etat === 'envoi'"
+                      [attr.aria-label]="'Annuler la place de ' + participant.nom"
+                      (click)="confirmer(resultat.jeton, participant.inscription_seance_id)"
+                    >
+                      {{
+                        selectionne && action?.etat === 'envoi'
+                          ? 'Annulation en cours…'
+                          : 'Annuler cette place'
+                      }}
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+          } @else if (
             resultat.reservation.reservation_annulee ||
             (action?.jeton === resultat.jeton && action?.etat === 'annulee')
           ) {
@@ -76,6 +113,16 @@ import { AqualineService } from '../../services/aqualine.service';
     a {
       color: #0c5d6b;
     }
+    .participants {
+      display: grid;
+      gap: 1rem;
+      padding: 0;
+      list-style: none;
+    }
+    .participants h2 {
+      margin: 0 0 0.5rem;
+      font-size: 1.15rem;
+    }
     button {
       min-height: 44px;
       padding: 0.55rem 1rem;
@@ -101,8 +148,10 @@ export class AnnulationInvitePage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly titre = viewChild.required<ElementRef<HTMLHeadingElement>>('titre');
+  private readonly actualisation = new Subject<void>();
   protected readonly annulation = signal<{
     jeton: string;
+    inscriptionId?: number;
     etat: 'envoi' | 'annulee' | 'trop-tard' | 'erreur';
   } | null>(null);
 
@@ -110,10 +159,15 @@ export class AnnulationInvitePage {
     this.route.fragment.pipe(
       switchMap((jeton) =>
         jeton
-          ? this.aqualine.consulterAnnulationInvite(jeton).pipe(
-              map((reservation) => ({ etat: 'charge', jeton, reservation }) as const),
-              catchError((erreur: HttpErrorResponse) =>
-                of({ etat: erreur.status === 404 ? 'lien-invalide' : 'erreur' } as const),
+          ? this.actualisation.pipe(
+              startWith(undefined),
+              switchMap(() =>
+                this.aqualine.consulterAnnulationInvite(jeton).pipe(
+                  map((reservation) => ({ etat: 'charge', jeton, reservation }) as const),
+                  catchError((erreur: HttpErrorResponse) =>
+                    of({ etat: erreur.status === 404 ? 'lien-invalide' : 'erreur' } as const),
+                  ),
+                ),
               ),
               startWith({ etat: 'chargement' } as const),
             )
@@ -127,19 +181,24 @@ export class AnnulationInvitePage {
     afterNextRender(() => this.titre().nativeElement.focus({ preventScroll: true }));
   }
 
-  protected confirmer(jeton: string): void {
+  protected confirmer(jeton: string, inscriptionId?: number): void {
     if (this.annulation()?.jeton === jeton && this.annulation()?.etat === 'envoi') return;
-    this.annulation.set({ jeton, etat: 'envoi' });
+    this.annulation.set({ jeton, inscriptionId, etat: 'envoi' });
     this.aqualine
-      .annulerReservationInvite(jeton)
+      .annulerReservationInvite(jeton, inscriptionId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
-          this.annulation.set({ jeton, etat: 'annulee' });
+          this.annulation.set({ jeton, inscriptionId, etat: 'annulee' });
+          if (inscriptionId !== undefined) this.actualisation.next();
           this.titre().nativeElement.focus({ preventScroll: true });
         },
         error: (erreur: HttpErrorResponse) =>
-          this.annulation.set({ jeton, etat: erreur.status === 409 ? 'trop-tard' : 'erreur' }),
+          this.annulation.set({
+            jeton,
+            inscriptionId,
+            etat: erreur.status === 409 ? 'trop-tard' : 'erreur',
+          }),
       });
   }
 }

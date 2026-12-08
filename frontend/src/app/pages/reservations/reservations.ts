@@ -136,12 +136,14 @@ export class Reservations {
     const reservation = this.reservationAAnnuler();
     if (!reservation || this.annulationEnCours() !== null) return;
 
-    this.annulationEnCours.set(reservation.seance_id);
+    this.annulationEnCours.set(reservation.inscription_seance_id);
     this.messageAction.set(null);
     this.fermerDialogueAnnulation();
     this.titrePage().nativeElement.focus({ preventScroll: true });
-    this.aqualine
-      .annulerReservation(reservation.seance_id)
+    const annulation = reservation.nom_accompagnant
+      ? this.aqualine.annulerInscription(reservation.inscription_seance_id)
+      : this.aqualine.annulerReservation(reservation.seance_id);
+    annulation
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => this.annulationEnCours.set(null)),

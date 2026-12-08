@@ -33,6 +33,11 @@ pub fn routes() -> Router<AppState> {
             "/sans-abonnement",
             post(services::reservations::creer_reservation_sans_abonnement),
         )
+        .route("/duo", post(services::reservations::creer_reservation_duo))
+        .route(
+            "/inscriptions/{inscription_id}",
+            delete(services::reservations::annuler_inscription_client),
+        )
         .route(
             "/invite",
             post(services::reservations::creer_reservation_invite),

@@ -721,4 +721,119 @@ describe('App', () => {
     await fixture.whenStable();
     expect(page.querySelector('[role="status"]')?.textContent).toContain('a été annulée');
   });
+
+  it('réserve deux places sans compte et annule une seule place depuis le lien commun', async () => {
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const http = TestBed.inject(HttpTestingController);
+    const api = 'http://localhost:3000';
+    const semaine = 'du=2026-03-30&au=2026-04-05';
+    const calendrier = `${api}/reservations/seances?activite=aquabike&${semaine}`;
+    const invite = `${api}/reservations/invite`;
+    const seance: Seance = {
+      seance_id: 12,
+      activite: 'aquabike',
+      date: '2026-04-03',
+      heure_debut: '18:30',
+      heure_fin: '19:15',
+      etat: 'planifiee',
+      places_max: 2,
+      places_restantes: 2,
+      motif_annulation: null,
+    };
+
+    await router.navigateByUrl('/seances/aquabike');
+    await fixture.whenStable();
+    http.expectOne(calendrier).flush([seance]);
+    http.expectOne(`${api}/seances/jours-feries?${semaine}`).flush([]);
+    http.expectOne(`${api}/seances/fermetures?${semaine}`).flush([]);
+    await fixture.whenStable();
+    const dialogue = page.querySelector('dialog')!;
+    dialogue.showModal = () => dialogue.setAttribute('open', '');
+    page.querySelector<HTMLButtonElement>('.session-actions button')?.click();
+    await fixture.whenStable();
+    http.expectOne(`${api}/abonnements`).flush([
+      {
+        code: 'aquabike',
+        nom: 'Aquabike',
+        formules: [{ abonnement_id: 6, nombre_seance: 1, prix_centimes: 1700, duree_jours: 1 }],
+      },
+    ]);
+    await fixture.whenStable();
+    dialogue.querySelector<HTMLButtonElement>('.duo-option button')!.click();
+    await fixture.whenStable();
+    expect(dialogue.textContent).toContain('34,00');
+
+    for (const [id, valeur] of Object.entries({
+      'guest-name': 'Camille Test',
+      'guest-email': 'camille@kineline.test',
+      'accompagnant-name': 'Lou Test',
+    })) {
+      const champ = dialogue.querySelector<HTMLInputElement>(`#${id}`)!;
+      champ.value = valeur;
+      champ.dispatchEvent(new Event('input'));
+    }
+    dialogue.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const creation = http.expectOne({ method: 'POST', url: invite });
+    expect(creation.request.body).toEqual({
+      seance_id: 12,
+      nom: 'Camille Test',
+      email: 'camille@kineline.test',
+      accompagnant: { nom: 'Lou Test', tarif_unitaire_centimes: 1700 },
+    });
+    creation.flush({ email_envoye: false, jeton_annulation: 'jeton-duo' });
+    await fixture.whenStable();
+    http.expectOne(calendrier).flush([{ ...seance, places_restantes: 0 }]);
+    http.expectOne(`${api}/seances/jours-feries?${semaine}`).flush([]);
+    http.expectOne(`${api}/seances/fermetures?${semaine}`).flush([]);
+    expect(dialogue.textContent).toContain('Les deux places sont réservées.');
+    expect(dialogue.querySelector('a')?.getAttribute('href')).toBe(
+      '/annulation-reservation#jeton-duo',
+    );
+
+    const reservation = {
+      activite: 'Aquabike',
+      date_seance: '03/04/2026',
+      heure_debut: '18:30',
+      annulation_possible: true,
+      reservation_annulee: false,
+      participants: [
+        {
+          inscription_seance_id: 20,
+          nom: 'Camille Test',
+          annulation_possible: true,
+          reservation_annulee: false,
+        },
+        {
+          inscription_seance_id: 21,
+          nom: 'Lou Test',
+          annulation_possible: true,
+          reservation_annulee: false,
+        },
+      ],
+    };
+    await router.navigateByUrl('/annulation-reservation#jeton-duo');
+    await fixture.whenStable();
+    http.expectOne(`${invite}/consultation`).flush(reservation);
+    await fixture.whenStable();
+    page
+      .querySelector<HTMLButtonElement>('button[aria-label="Annuler la place de Lou Test"]')!
+      .click();
+    const annulation = http.expectOne({ method: 'POST', url: `${invite}/annulation` });
+    expect(annulation.request.body).toEqual({ jeton: 'jeton-duo', inscription_seance_id: 21 });
+    annulation.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne(`${invite}/consultation`).flush({
+      ...reservation,
+      participants: [
+        reservation.participants[0],
+        { ...reservation.participants[1], annulation_possible: false, reservation_annulee: true },
+      ],
+    });
+    await fixture.whenStable();
+    expect(
+      page.querySelector('button[aria-label="Annuler la place de Camille Test"]'),
+    ).not.toBeNull();
+    expect(page.querySelector('button[aria-label="Annuler la place de Lou Test"]')).toBeNull();
+  });
 });
