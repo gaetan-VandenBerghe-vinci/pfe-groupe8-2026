@@ -49,7 +49,6 @@ type EtatConfirmation =
   | { etat: 'attente-confirmee' }
   | { etat: 'invite'; erreur?: string }
   | { etat: 'envoi' }
-  | { etat: 'succes'; emailEnvoye?: boolean }
   | { etat: 'erreur'; code: string };
 
 interface ChoixRetour {
@@ -130,6 +129,7 @@ export class Seances {
   protected readonly decalage = signal(0);
   protected readonly seanceSelectionnee = signal<Seance | null>(null);
   protected readonly confirmation = signal<EtatConfirmation>({ etat: 'ferme' });
+  protected readonly montantReservationCentimes = signal<number | null>(null);
   protected readonly textes = obtenirTextesReservation();
   protected readonly connecte = this.auth.isAuthenticated;
   protected readonly accordTarifUnitaire = new FormControl(false, { nonNullable: true });
@@ -228,6 +228,7 @@ export class Seances {
     this.seanceSelectionnee.set(seance);
     this.formulaireInvite.reset();
     this.accordTarifUnitaire.reset();
+    this.montantReservationCentimes.set(null);
     this.confirmation.set({ etat: connecte ? 'chargement' : 'invite' });
     if (!this.dialogue().nativeElement.open) {
       this.dialogue().nativeElement.showModal();
@@ -238,13 +239,19 @@ export class Seances {
       return;
     }
 
-    if (!connecte) return;
+    if (!connecte) {
+      this.chargerTarifUnitaireInvite();
+      return;
+    }
 
     this.aqualine
       .obtenirCreditsReservation(seance.seance_id)
       .pipe(takeUntil(this.fermetureDialogue), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (credits) => {
+          this.montantReservationCentimes.set(
+            credits.abonnement_valide ? 0 : credits.tarif_unitaire_centimes,
+          );
           if (seance.places_restantes === 0) {
             this.confirmation.set({ etat: 'attente', credits });
           } else if (credits.abonnement_valide) {
@@ -361,9 +368,7 @@ export class Seances {
       return;
     }
 
-    this.enregistrerReservation(
-      this.aqualine.creerReservation(seance.seance_id).pipe(map(() => undefined)),
-    );
+    this.enregistrerReservation(this.aqualine.creerReservation(seance.seance_id), false, 0);
   }
 
   protected reserverSansAbonnement(): void {
@@ -371,13 +376,13 @@ export class Seances {
     if (!seance || this.confirmation().etat !== 'choix' || !this.reservationsEnLigneAutorisees()) {
       return;
     }
+    const montant = this.montantReservationCentimes();
+    if (montant === null) return;
     if (!this.connecte()) {
       this.confirmation.set({ etat: 'invite' });
       return;
     }
-    this.enregistrerReservation(
-      this.aqualine.reserverSansAbonnement(seance.seance_id).pipe(map(() => undefined)),
-    );
+    this.enregistrerReservation(this.aqualine.reserverSansAbonnement(seance.seance_id), false, montant);
   }
 
   protected confirmerReservationInvite(): void {
@@ -385,25 +390,32 @@ export class Seances {
     if (!seance || this.confirmation().etat !== 'invite' || !this.reservationsEnLigneAutorisees()) {
       return;
     }
+    const montant = this.montantReservationCentimes();
+    if (montant === null) return;
     if (this.formulaireInvite.invalid) {
       this.formulaireInvite.markAllAsTouched();
       return;
     }
     const { nom, email } = this.formulaireInvite.getRawValue();
     this.enregistrerReservation(
-      this.aqualine
-        .reserverCommeInvite(seance.seance_id, { nom: nom.trim(), email: email.trim() })
-        .pipe(map((reponse) => reponse.email_envoye)),
+      this.aqualine.reserverCommeInvite(seance.seance_id, {
+        nom: nom.trim(),
+        email: email.trim(),
+      }),
       true,
+      montant,
     );
   }
 
-  private enregistrerReservation(requete: Observable<boolean | undefined>, invite = false): void {
+  private enregistrerReservation(
+    requete: Observable<unknown>,
+    invite = false,
+    montantCentimes = 0,
+  ): void {
     this.confirmation.set({ etat: 'envoi' });
     requete.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (emailEnvoye) => {
-        this.confirmation.set({ etat: 'succes', emailEnvoye });
-        this.actualisation.update((value) => value + 1);
+      next: () => {
+        void this.router.navigateByUrl('/paiement', { state: { montantCentimes } });
       },
       error: (error: unknown) => {
         const code = this.codeErreur(error);
@@ -510,6 +522,25 @@ export class Seances {
             formuleId: null,
             erreurCatalogue: true,
           }),
+      });
+  }
+
+  private chargerTarifUnitaireInvite(): void {
+    this.aqualine
+      .getCatalogueAbonnements()
+      .pipe(takeUntil(this.fermetureDialogue), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (activites) => {
+          const formuleUnitaire = activites
+            .find((item) => item.code === this.activite())
+            ?.formules.find((formule) => formule.nombre_seance === 1);
+          if (!formuleUnitaire) {
+            this.confirmation.set({ etat: 'invite', erreur: 'tarif_unitaire_indisponible' });
+            return;
+          }
+          this.montantReservationCentimes.set(formuleUnitaire.prix_centimes);
+        },
+        error: () => this.confirmation.set({ etat: 'invite', erreur: 'catalogue_indisponible' }),
       });
   }
 

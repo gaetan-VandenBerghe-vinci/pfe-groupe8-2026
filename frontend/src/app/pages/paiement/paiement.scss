@@ -1,0 +1,55 @@
+:host {
+  display: block;
+}
+
+.payment-page {
+  max-width: 32rem;
+  margin: clamp(2rem, 8vh, 5rem) auto;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 1px solid #b7d5dd;
+  border-radius: 1rem;
+  background: #fff;
+  color: #092b38;
+  line-height: 1.6;
+}
+
+h1 {
+  margin-top: 0;
+  font-size: clamp(1.6rem, 5vw, 2.2rem);
+}
+
+.amount {
+  margin: 1.5rem 0;
+  color: #134a57;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+button,
+a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-end: 0.75rem;
+  color: #0c5d6b;
+  font: inherit;
+  font-weight: 700;
+}
+
+button {
+  padding: 0.45rem 1rem;
+  border: 1px solid #9eb9c2;
+  border-radius: 0.5rem;
+  background: #f4f9fb;
+  color: #48606a;
+  cursor: not-allowed;
+}
+
+.notice {
+  color: #48606a;
+}
+
+a:focus-visible {
+  outline: 2px solid #0c5d6b;
+  outline-offset: 3px;
+}

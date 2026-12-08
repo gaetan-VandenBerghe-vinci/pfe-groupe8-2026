@@ -1,0 +1,13 @@
+<main class="payment-page" aria-labelledby="payment-title">
+  <h1 id="payment-title">Montant à payer</h1>
+
+  @if (montantCentimes() !== null) {
+    <p class="amount">{{ montantFormate() }}</p>
+    <button type="button" disabled>Payer</button>
+    <p class="notice">Le paiement en ligne n’est pas encore disponible.</p>
+  } @else {
+    <p role="alert">Le montant de la réservation est introuvable.</p>
+  }
+
+  <a routerLink="/">Retour aux activités</a>
+</main>

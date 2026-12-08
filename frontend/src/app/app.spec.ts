@@ -443,14 +443,24 @@ describe('App', () => {
     page.querySelector<HTMLButtonElement>('.session-actions button')?.click();
     await fixture.whenStable();
 
-    dialogue.querySelector<HTMLButtonElement>('.guest-form button[type="button"]')!.click();
-    http.expectOne({ method: 'GET', url: 'http://localhost:3000/abonnements' }).flush([
+    const catalogueAbonnements = [
       {
         code: 'aquabike',
         nom: 'Aquabike',
-        formules: [{ abonnement_id: 7, nombre_seance: 10, prix_centimes: 11000, duree_jours: 42 }],
+        formules: [
+          { abonnement_id: 6, nombre_seance: 1, prix_centimes: 1700, duree_jours: 1 },
+          { abonnement_id: 7, nombre_seance: 10, prix_centimes: 11000, duree_jours: 42 },
+        ],
       },
-    ]);
+    ];
+    http.expectOne({ method: 'GET', url: 'http://localhost:3000/abonnements' }).flush(
+      catalogueAbonnements,
+    );
+    await fixture.whenStable();
+    dialogue.querySelector<HTMLButtonElement>('.guest-form button[type="button"]')!.click();
+    http.expectOne({ method: 'GET', url: 'http://localhost:3000/abonnements' }).flush(
+      catalogueAbonnements,
+    );
     await fixture.whenStable();
     expect(dialogue.querySelector('input[type="radio"]')).not.toBeNull();
     const boutonSansAbonnement = Array.from(dialogue.querySelectorAll('button')).find(
@@ -479,11 +489,9 @@ describe('App', () => {
     });
     creer.flush({ email_envoye: true });
     await fixture.whenStable();
-    http.expectOne(calendrier).flush([]);
-    http.expectOne(joursFeries).flush([]);
-    http.expectOne(fermetures).flush([]);
-    await fixture.whenStable();
-    expect(dialogue.textContent).toContain('e-mail de confirmation');
+    expect(router.url).toBe('/paiement');
+    expect(page.querySelector('.amount')?.textContent?.trim()).toBe('17,00 €');
+    expect(page.querySelector<HTMLButtonElement>('button')?.disabled).toBe(true);
 
     await router.navigateByUrl('/annulation-reservation#jeton-de-test');
     await fixture.whenStable();
