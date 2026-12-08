@@ -9,7 +9,7 @@ use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
 };
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use rand_core::OsRng;
 
@@ -28,13 +28,21 @@ pub async fn register(
     State(state): State<AppState>,
     Json(payload): Json<RegisterRequest>,
 ) -> ApiResult<(StatusCode, Json<AuthResponse>)> {
-    let name = payload.nom.trim();
+    let prenom = payload.prenom.trim();
+    let nom = payload.nom.trim();
     let email = payload.email.trim().to_lowercase();
 
-    if name.is_empty() || name.chars().count() > 100 || !is_valid_email(&email) {
+    if !is_valid_registration(&payload.prenom, &payload.nom, payload.date_naissance) {
         return Err(api_error(
             StatusCode::BAD_REQUEST,
-            "Nom ou adresse email invalide.",
+            "Prénom, nom ou date de naissance invalide.",
+        ));
+    }
+
+    if !is_valid_email(&email) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "Adresse email invalide.",
         ));
     }
 
@@ -61,11 +69,14 @@ pub async fn register(
     })?;
 
     let user = match sqlx::query_as::<_, User>(
-        "INSERT INTO clients (nom, email, password_hash, role)
-         VALUES ($1, $2, $3, $4)
-         RETURNING client_id, nom, email, role",
+        "INSERT INTO clients (prenom, nom, date_naissance, email, password_hash, role)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING client_id, concat_ws(' ', NULLIF(prenom, ''), nom) AS name,
+                   prenom, nom, date_naissance, email, role",
     )
-    .bind(name)
+    .bind(prenom)
+    .bind(nom)
+    .bind(payload.date_naissance)
     .bind(&email)
     .bind(password_hash)
     .bind(payload.role)
@@ -112,8 +123,21 @@ pub async fn login(
     Json(payload): Json<LoginRequest>,
 ) -> ApiResult<Json<AuthResponse>> {
     let email = payload.email.trim().to_lowercase();
-    let account = sqlx::query_as::<_, (i32, String, String, Option<String>, Role)>(
-        "SELECT client_id, nom, email, password_hash, role
+    let account = sqlx::query_as::<
+        _,
+        (
+            i32,
+            String,
+            Option<String>,
+            String,
+            Option<NaiveDate>,
+            String,
+            Option<String>,
+            Role,
+        ),
+    >(
+        "SELECT client_id, concat_ws(' ', NULLIF(prenom, ''), nom) AS name,
+                prenom, nom, date_naissance, email, password_hash, role
          FROM clients
          WHERE email = $1",
     )
@@ -128,7 +152,9 @@ pub async fn login(
         )
     })?;
 
-    let Some((client_id, nom, email, Some(password_hash), role)) = account else {
+    let Some((client_id, name, prenom, nom, date_naissance, email, Some(password_hash), role)) =
+        account
+    else {
         return Err(api_error(StatusCode::UNAUTHORIZED, INVALID_CREDENTIALS));
     };
 
@@ -160,7 +186,10 @@ pub async fn login(
         expires_in: TOKEN_LIFETIME_SECONDS,
         user: User {
             client_id,
+            name,
+            prenom,
             nom,
+            date_naissance,
             email,
             role,
         },
@@ -179,7 +208,9 @@ pub async fn get_current_user(
     })?;
 
     let user = sqlx::query_as::<_, User>(
-        "SELECT client_id, nom, email, role FROM clients WHERE client_id = $1",
+        "SELECT client_id, concat_ws(' ', NULLIF(prenom, ''), nom) AS name,
+                prenom, nom, date_naissance, email, role
+         FROM clients WHERE client_id = $1",
     )
     .bind(client_id)
     .fetch_optional(&state.db)
@@ -206,6 +237,16 @@ pub(super) fn is_valid_email(email: &str) -> bool {
         (parts.next(), parts.next(), parts.next()),
         (Some(local), Some(domain), None) if !local.is_empty() && domain.contains('.')
     )
+}
+
+fn is_valid_registration(prenom: &str, nom: &str, date_naissance: NaiveDate) -> bool {
+    let prenom = prenom.trim();
+    let nom = nom.trim();
+    !prenom.is_empty()
+        && prenom.chars().count() <= 100
+        && !nom.is_empty()
+        && nom.chars().count() <= 100
+        && date_naissance <= Utc::now().date_naive()
 }
 
 fn hash_password(password: &str) -> Result<String, PasswordHashError> {
@@ -242,8 +283,9 @@ fn api_error(status: StatusCode, message: &'static str) -> (StatusCode, Json<Api
 
 #[cfg(test)]
 mod tests {
-    use super::{create_token, hash_password, verify_password};
+    use super::{create_token, hash_password, is_valid_registration, verify_password};
     use crate::auth::Claims;
+    use chrono::{Duration, Utc};
     use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 
     #[test]
@@ -268,5 +310,19 @@ mod tests {
 
         assert_eq!(claims.sub, "42");
         assert!(claims.exp > claims.iat);
+    }
+
+    #[test]
+    fn registration_requires_two_names_and_a_non_future_birth_date() {
+        let today = Utc::now().date_naive();
+
+        assert!(is_valid_registration("Camille", "Dupont", today));
+        assert!(!is_valid_registration("", "Dupont", today));
+        assert!(!is_valid_registration("Camille", " ", today));
+        assert!(!is_valid_registration(
+            "Camille",
+            "Dupont",
+            today + Duration::days(1)
+        ));
     }
 }

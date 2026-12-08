@@ -34,7 +34,9 @@ erDiagram
 
     CLIENTS {
         INTEGER client_id PK
+        TEXT prenom "nullable for existing accounts"
         TEXT nom
+        DATE date_naissance "nullable for existing accounts"
         TEXT email UK
         TEXT password_hash "nullable"
     }

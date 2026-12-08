@@ -1425,7 +1425,8 @@ pub async fn profil(
 ) -> Result<Response, StatusCode> {
     if let Ok(client_id) = authenticated_client_id(&headers, &state.jwt_secret) {
         let utilisateur = sqlx::query_as::<_, crate::models::user::User>(
-            "SELECT client_id, nom, email, role
+            "SELECT client_id, concat_ws(' ', NULLIF(prenom, ''), nom) AS name,
+                    prenom, nom, date_naissance, email, role
              FROM clients
              WHERE client_id = $1 AND role = 'gestionnaire'",
         )
