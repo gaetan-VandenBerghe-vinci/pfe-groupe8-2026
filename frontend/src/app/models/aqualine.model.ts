@@ -73,7 +73,7 @@ export interface CheckoutAbonnement {
 }
 
 export interface EtatPaiementAbonnement {
-  statut: 'en_attente' | 'paye' | 'echoue' | 'annule' | 'expire';
+  statut: 'en_attente' | 'en_attente_comptoir' | 'paye' | 'echoue' | 'annule' | 'expire';
   reservation_effectuee: boolean | null;
   code_erreur: string | null;
   activite: string;

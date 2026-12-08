@@ -24,6 +24,16 @@
           }
         }
         <a [routerLink]="['/seances', resultat.paiement.activite]">Retour aux séances</a>
+      } @else if (resultat.paiement.statut === 'en_attente_comptoir') {
+        <p class="success" role="status">
+          Votre abonnement est activé. Le paiement sera à régler sur place.
+        </p>
+        @if (resultat.paiement.reservation_effectuee) {
+          <p>La séance choisie est également réservée.</p>
+        } @else {
+          <p>La séance choisie n’a pas pu être réservée. Votre abonnement reste disponible.</p>
+        }
+        <a [routerLink]="['/seances', resultat.paiement.activite]">Retour aux séances</a>
       } @else {
         <p class="failure" role="alert">
           Le paiement n’a pas été confirmé. Aucun abonnement n’a été activé.
