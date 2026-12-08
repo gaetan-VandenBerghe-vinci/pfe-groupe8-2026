@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Type};
 
@@ -15,16 +16,19 @@ pub enum Role {
 pub struct User {
     #[serde(rename = "id")]
     pub client_id: i32,
-    #[serde(rename = "name")]
+    pub name: String,
+    pub prenom: Option<String>,
     pub nom: String,
+    pub date_naissance: Option<NaiveDate>,
     pub email: String,
     pub role: Role,
 }
 
 #[derive(Deserialize)]
 pub struct RegisterRequest {
-    #[serde(rename = "name")]
+    pub prenom: String,
     pub nom: String,
+    pub date_naissance: NaiveDate,
     pub email: String,
     pub password: String,
     #[serde(default)]

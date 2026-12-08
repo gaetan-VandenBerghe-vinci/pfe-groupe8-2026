@@ -10,6 +10,7 @@ import {
   CheckoutAbonnement,
   EtatPaiementAbonnement,
   JourFerie,
+  ModePaiement,
   MonAbonnement,
   PeriodeFermetureCalendrier,
   PresenceEtudiant,
@@ -111,6 +112,18 @@ export class AqualineService {
     return this.http.post<CheckoutAbonnement>(`${API_BASE_URL}/abonnements`, {
       abonnement_id: abonnementId,
       seance_id: seanceId,
+    });
+  }
+
+  simulerPaiementAbonnement(
+    abonnementId: number,
+    seanceId: number,
+    modePaiement: ModePaiement,
+  ): Observable<EtatPaiementAbonnement> {
+    return this.http.post<EtatPaiementAbonnement>(`${API_BASE_URL}/abonnements/simulation`, {
+      abonnement_id: abonnementId,
+      seance_id: seanceId,
+      mode_paiement: modePaiement,
     });
   }
 

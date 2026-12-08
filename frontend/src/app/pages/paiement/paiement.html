@@ -1,0 +1,60 @@
+<main class="payment-page" aria-labelledby="payment-title">
+  <h1 id="payment-title">Montant à payer</h1>
+
+  @if (contexte(); as paiement) {
+    <p class="amount">{{ montantFormate() }}</p>
+
+    @if (etat() === 'pret') {
+      <div class="payment-actions">
+        <button type="button" class="secondary" (click)="payer('cash_comptoir')">
+          Payer sur place
+        </button>
+        <button type="button" (click)="payer('en_ligne')">Payer en ligne</button>
+      </div>
+      <p class="notice">Le paiement en ligne est simulé pour le moment.</p>
+    } @else if (etat() === 'envoi') {
+      @if (paiement.type === 'abonnement') {
+        <p role="status">Enregistrement de votre abonnement…</p>
+      } @else {
+        <p role="status">Confirmation de votre réservation…</p>
+      }
+    } @else if (etat() === 'termine') {
+      @if (paiement.type === 'abonnement') {
+        @if (modePaiement() === 'cash_comptoir') {
+          <p class="success" role="status">
+            Votre abonnement est activé. Le paiement sera à régler sur place.
+          </p>
+        } @else {
+          <p class="success" role="status">
+            Paiement simulé confirmé : votre abonnement est activé.
+          </p>
+        }
+        @if (resultatAbonnement()?.reservation_effectuee) {
+          <p>La séance choisie est également réservée.</p>
+        } @else {
+          <p>
+            Votre abonnement est actif, mais la séance n’a pas pu être réservée.
+            @if (resultatAbonnement()?.code_erreur; as code) {
+              {{ erreurCode(code) }}
+            }
+          </p>
+        }
+      } @else if (modePaiement() === 'cash_comptoir') {
+        <p class="success" role="status">
+          Votre réservation est confirmée. Vous pourrez payer sur place.
+        </p>
+      } @else {
+        <p class="success" role="status">
+          Paiement simulé confirmé : votre réservation est confirmée.
+        </p>
+      }
+    } @else {
+      <p role="alert">{{ messageErreur() }}</p>
+    }
+
+    <a [routerLink]="retour()">Retour</a>
+  } @else {
+    <p role="alert">{{ messageErreur() }}</p>
+    <a routerLink="/">Retour aux activités</a>
+  }
+</main>

@@ -119,25 +119,78 @@
       } @else {
         <form [formGroup]="registerForm" (ngSubmit)="submitRegister()" novalidate>
           <div class="field">
-            <label for="register-name">Nom</label>
+            <label for="register-prenom">Prénom</label>
             <input
-              id="register-name"
+              id="register-prenom"
               type="text"
-              formControlName="name"
-              autocomplete="name"
+              formControlName="prenom"
+              autocomplete="given-name"
               maxlength="100"
               required
               [attr.aria-invalid]="
-                registerForm.controls.name.invalid && registerForm.controls.name.touched
+                registerForm.controls.prenom.invalid && registerForm.controls.prenom.touched
               "
               [attr.aria-describedby]="
-                registerForm.controls.name.invalid && registerForm.controls.name.touched
-                  ? 'register-name-error'
+                registerForm.controls.prenom.invalid && registerForm.controls.prenom.touched
+                  ? 'register-prenom-error'
                   : null
               "
             />
-            @if (registerForm.controls.name.invalid && registerForm.controls.name.touched) {
-              <p class="field-error" id="register-name-error">Saisissez votre nom.</p>
+            @if (registerForm.controls.prenom.invalid && registerForm.controls.prenom.touched) {
+              <p class="field-error" id="register-prenom-error">Saisissez votre prénom.</p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="register-nom">Nom</label>
+            <input
+              id="register-nom"
+              type="text"
+              formControlName="nom"
+              autocomplete="family-name"
+              maxlength="100"
+              required
+              [attr.aria-invalid]="
+                registerForm.controls.nom.invalid && registerForm.controls.nom.touched
+              "
+              [attr.aria-describedby]="
+                registerForm.controls.nom.invalid && registerForm.controls.nom.touched
+                  ? 'register-nom-error'
+                  : null
+              "
+            />
+            @if (registerForm.controls.nom.invalid && registerForm.controls.nom.touched) {
+              <p class="field-error" id="register-nom-error">Saisissez votre nom.</p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="register-date-naissance">Date de naissance</label>
+            <input
+              id="register-date-naissance"
+              type="date"
+              formControlName="date_naissance"
+              [max]="dateAujourdhui"
+              autocomplete="bday"
+              required
+              [attr.aria-invalid]="
+                registerForm.controls.date_naissance.invalid &&
+                registerForm.controls.date_naissance.touched
+              "
+              [attr.aria-describedby]="
+                registerForm.controls.date_naissance.invalid &&
+                registerForm.controls.date_naissance.touched
+                  ? 'register-date-naissance-error'
+                  : null
+              "
+            />
+            @if (
+              registerForm.controls.date_naissance.invalid &&
+              registerForm.controls.date_naissance.touched
+            ) {
+              <p class="field-error" id="register-date-naissance-error">
+                Saisissez une date de naissance valide, qui n’est pas dans le futur.
+              </p>
             }
           </div>
 

@@ -119,6 +119,11 @@ export const routes: Routes = [
     ],
   },
   {
+    path: 'paiement',
+    title: 'Paiement | Kineline',
+    loadComponent: () => import('./pages/paiement/paiement').then((module) => module.Paiement),
+  },
+  {
     path: 'paiement/retour',
     title: 'Paiement | Kineline',
     loadComponent: () =>

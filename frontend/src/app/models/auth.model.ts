@@ -3,6 +3,9 @@ export type UserRole = 'client' | 'etudiant' | 'gestionnaire';
 export interface AuthUser {
   id: number;
   name: string;
+  prenom?: string | null;
+  nom?: string;
+  date_naissance?: string | null;
   email: string;
   role: UserRole;
 }
@@ -15,7 +18,9 @@ export interface AuthResponse {
 }
 
 export interface RegisterRequest {
-  name: string;
+  prenom: string;
+  nom: string;
+  date_naissance: string;
   email: string;
   password: string;
 }

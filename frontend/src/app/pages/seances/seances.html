@@ -199,6 +199,12 @@
           <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
         </footer>
       }
+      @case ('reservation-confirmee') {
+        <p class="dialog-success" role="status">{{ textes.reservationConfirmee }}</p>
+        <footer class="dialog-actions">
+          <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
+        </footer>
+      }
       @case ('pret') {
         <p class="credits-count">
           {{ textes.creditsRestants }} :
@@ -251,11 +257,16 @@
           @if (etatConfirmation.erreur; as code) {
             <p class="field-error" role="alert">{{ erreurReservation(code) }}</p>
           }
+          @if (montantReservationCentimes() === null && !etatConfirmation.erreur) {
+            <p role="status">{{ textes.chargementTarif }}</p>
+          }
           <footer class="dialog-actions">
             <button type="button" class="secondary" (click)="afficherFormulesAbonnement()">
               {{ textes.choixAbonnement }}
             </button>
-            <button type="submit">{{ textes.reserverSansAbonnement }}</button>
+            <button type="submit" [disabled]="montantReservationCentimes() === null">
+              {{ textes.reserverSansAbonnement }}
+            </button>
           </footer>
         </form>
       }
@@ -326,17 +337,6 @@
       }
       @case ('envoi') {
         <p class="dialog-message" role="status">{{ textes.chargement }}</p>
-      }
-      @case ('succes') {
-        <p class="dialog-success" role="status">{{ textes.succes }}</p>
-        @if (etatConfirmation.emailEnvoye === true) {
-          <p class="dialog-message">{{ textes.emailConfirmation }}</p>
-        } @else if (etatConfirmation.emailEnvoye === false) {
-          <p class="dialog-error" role="alert">{{ textes.emailConfirmationEchec }}</p>
-        }
-        <footer class="dialog-actions">
-          <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
-        </footer>
       }
       @case ('erreur') {
         <p class="dialog-error" role="alert">

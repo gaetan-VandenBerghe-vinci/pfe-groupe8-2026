@@ -51,11 +51,12 @@ Depuis la racine du dépôt, exécute les fichiers une seule fois, dans cet ordr
 9. `09_tarifs_reservation.sql`
 10. `10_mollie_checkout.sql`
 11. `11_compte_gestionnaire.sql`
-12. `12_liste_attente.sql`
-13. `13_roles_utilisateurs.sql`
-14. `14_autoriser_gestionnaires_clients.sql`
-15. `15_type_enum_roles.sql`
-16. `16_presences_etudiants.sql`
+12. `11_mode_paiement_abonnement.sql`
+13. `12_liste_attente.sql`
+14. `13_roles_utilisateurs.sql`
+15. `14_autoriser_gestionnaires_clients.sql`
+16. `15_type_enum_roles.sql`
+17. `16_presences_etudiants.sql`
 
 La boucle suivante applique les fichiers dans l'ordre numérique grâce à leurs préfixes :
 
@@ -79,6 +80,15 @@ Pour une base déjà migrée jusqu'à la version 12, applique les migrations 13 
 Pour une base déjà migrée jusqu'à la version 13, applique les migrations 14 à 16.
 Pour une base déjà migrée jusqu'à la version 14, applique les migrations 15 et 16.
 Pour une base déjà migrée jusqu'à la version 15, applique uniquement la migration 16.
+
+Pour une base déjà initialisée, applique aussi une seule fois la migration du mode de
+paiement des abonnements. Depuis PowerShell, à la racine du dépôt :
+
+```powershell
+cmd /c "docker compose -f backend\compose.yaml exec -T db psql -v ON_ERROR_STOP=1 -U user -d simple_api < backend\migration\11_mode_paiement_abonnement.sql"
+```
+
+Ne relance pas cette commande si la migration a déjà été appliquée.
 
 ### 3. Générer les séances à venir
 
@@ -217,10 +227,13 @@ Pour tester l’annulation par un client inscrit, utilise par exemple l’adress
 
 ### Paiement et annulation
 
-Pour tester un achat en ligne, configure les variables Mollie indiquées plus haut,
-connecte-toi à un compte client, puis choisis une formule d'abonnement dans le parcours
-de réservation. Termine le paiement avec les moyens de test de Mollie. Le retour vers
-`/paiement/retour` vérifie le statut et indique si la séance a pu être réservée.
+En mode développement (`cargo run`), connecte-toi à un compte client et choisis une formule
+d'abonnement dans le parcours de réservation. **Payer en ligne** simule le paiement et active
+l'abonnement ainsi que la réservation de la séance choisie. **Payer sur place** active également
+l'abonnement et la réservation, en indiquant que le montant reste à régler au comptoir.
+Lorsqu'un client possède déjà un abonnement valide, la séance est réservée directement et un
+crédit de son abonnement est débité, sans afficher la page de paiement.
+La simulation n'est pas disponible avec un backend lancé en mode release.
 
 Pour les notifications d'annulation, réserve une séance prévue dans au moins deux jours,
 annule-la depuis **Mes réservations**, puis consulte la boîte locale sur

@@ -1,5 +1,12 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModePaiementAbonnement {
+    EnLigne,
+    CashComptoir,
+}
+
 #[derive(Serialize)]
 pub struct ActiviteCatalogue {
     pub code: String,
@@ -20,6 +27,14 @@ pub struct FormuleAbonnement {
 pub struct AcheterAbonnementRequest {
     pub abonnement_id: i32,
     pub seance_id: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SimulerPaiementAbonnementRequest {
+    pub abonnement_id: i32,
+    pub seance_id: i32,
+    pub mode_paiement: ModePaiementAbonnement,
 }
 
 #[derive(Serialize)]
