@@ -409,6 +409,205 @@ describe('App', () => {
     expect(page.querySelector('.session-actions')?.textContent).toContain('En liste d’attente');
   });
 
+  it('active un abonnement après la simulation du paiement lié à une séance', async () => {
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-de-test',
+      token_type: 'Bearer',
+      expires_in: 60,
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test', role: 'client' },
+    });
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const http = TestBed.inject(HttpTestingController);
+    const api = 'http://localhost:3000';
+    await router.navigateByUrl('/seances/aquabike');
+    await fixture.whenStable();
+
+    http
+      .expectOne(
+        `${api}/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05`,
+      )
+      .flush([
+        {
+          seance_id: 44,
+          activite: 'aquabike',
+          date: '2026-04-03',
+          heure_debut: '18:30',
+          heure_fin: '19:15',
+          etat: 'planifiee',
+          places_max: 16,
+          places_restantes: 15,
+          motif_annulation: null,
+        },
+      ]);
+    http.expectOne(`${api}/seances/jours-feries?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${api}/seances/fermetures?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${api}/reservations`).flush([]);
+    http.expectOne(`${api}/reservations/liste-attente`).flush([]);
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const dialogue = page.querySelector('dialog')!;
+    dialogue.showModal = () => dialogue.setAttribute('open', '');
+    page.querySelector<HTMLButtonElement>('.session-actions button')!.click();
+    http.expectOne(`${api}/reservations/credits?seance_id=44`).flush({
+      abonnement_valide: false,
+      seances_restantes: 0,
+      code_erreur: 'abonnement_absent',
+      tarif_unitaire_centimes: 1700,
+    });
+    await fixture.whenStable();
+    http.expectOne(`${api}/abonnements`).flush([
+      {
+        code: 'aquabike',
+        nom: 'Aquabike',
+        formules: [
+          { abonnement_id: 6, nombre_seance: 1, prix_centimes: 1700, duree_jours: 1 },
+          { abonnement_id: 7, nombre_seance: 10, prix_centimes: 11000, duree_jours: 42 },
+        ],
+      },
+    ]);
+    await fixture.whenStable();
+
+    const formule = dialogue.querySelector<HTMLInputElement>('input[type="radio"]')!;
+    formule.checked = true;
+    formule.dispatchEvent(new Event('change', { bubbles: true }));
+    fixture.detectChanges();
+    const continuer = Array.from(dialogue.querySelectorAll('button')).find((button) =>
+      button.textContent.includes('Continuer vers le paiement'),
+    )!;
+    expect(continuer.disabled).toBe(false);
+    continuer.click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/paiement');
+    expect(page.querySelector('.amount')?.textContent?.trim()).toBe('110,00 €');
+
+    page.querySelectorAll<HTMLButtonElement>('.payment-actions button')[1].click();
+    const paiement = http.expectOne({
+      method: 'POST',
+      url: `${api}/abonnements/simulation`,
+    });
+    expect(paiement.request.body).toEqual({
+      abonnement_id: 7,
+      seance_id: 44,
+      mode_paiement: 'en_ligne',
+    });
+    paiement.flush({
+      statut: 'paye',
+      reservation_effectuee: true,
+      code_erreur: null,
+      activite: 'aquabike',
+    });
+    await fixture.whenStable();
+    expect(page.textContent).toContain('votre abonnement est activé');
+    expect(page.textContent).toContain('La séance choisie est également réservée.');
+  });
+
+  it('réserve directement et débite le crédit de l’abonnement existant', async () => {
+    TestBed.inject(AuthService).storeSession({
+      access_token: 'jeton-de-test',
+      token_type: 'Bearer',
+      expires_in: 60,
+      user: { id: 8, name: 'Client de test', email: 'client@kineline.test', role: 'client' },
+    });
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    const http = TestBed.inject(HttpTestingController);
+    const api = 'http://localhost:3000';
+    await router.navigateByUrl('/seances/aquabike');
+    await fixture.whenStable();
+
+    http
+      .expectOne(
+        `${api}/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05`,
+      )
+      .flush([
+        {
+          seance_id: 45,
+          activite: 'aquabike',
+          date: '2026-04-03',
+          heure_debut: '18:30',
+          heure_fin: '19:15',
+          etat: 'planifiee',
+          places_max: 16,
+          places_restantes: 15,
+          motif_annulation: null,
+        },
+      ]);
+    http.expectOne(`${api}/seances/jours-feries?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${api}/seances/fermetures?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${api}/reservations`).flush([]);
+    http.expectOne(`${api}/reservations/liste-attente`).flush([]);
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const dialogue = page.querySelector('dialog')!;
+    dialogue.showModal = () => dialogue.setAttribute('open', '');
+    page.querySelector<HTMLButtonElement>('.session-actions button')!.click();
+    http.expectOne(`${api}/reservations/credits?seance_id=45`).flush({
+      abonnement_valide: true,
+      seances_restantes: 2,
+      code_erreur: null,
+      tarif_unitaire_centimes: null,
+    });
+    await fixture.whenStable();
+    expect(dialogue.querySelector('.credits-count')?.textContent).toContain('2');
+
+    dialogue
+      .querySelector<HTMLButtonElement>('.dialog-actions button:last-child')!
+      .click();
+    const reservation = http.expectOne({ method: 'POST', url: `${api}/reservations` });
+    expect(reservation.request.body).toEqual({ seance_id: 45 });
+    reservation.flush({
+      inscription_seance_id: 91,
+      seance_id: 45,
+      seances_restantes: 1,
+    });
+    await fixture.whenStable();
+    http
+      .expectOne(
+        `${api}/reservations/seances?activite=aquabike&du=2026-03-30&au=2026-04-05`,
+      )
+      .flush([
+        {
+          seance_id: 45,
+          activite: 'aquabike',
+          date: '2026-04-03',
+          heure_debut: '18:30',
+          heure_fin: '19:15',
+          etat: 'planifiee',
+          places_max: 16,
+          places_restantes: 15,
+          motif_annulation: null,
+        },
+      ]);
+    http.expectOne(`${api}/seances/jours-feries?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${api}/seances/fermetures?du=2026-03-30&au=2026-04-05`).flush([]);
+    http.expectOne(`${api}/reservations`).flush([
+      {
+        inscription_seance_id: 91,
+        seance_id: 45,
+        activite: 'aquabike',
+        date: '2026-04-03',
+        heure_debut: '18:30',
+        heure_fin: '19:15',
+        etat: 'planifiee',
+        motif_annulation: null,
+        reservation_annulee: false,
+        annulation_possible: true,
+        inscrite_le: '2026-03-29T12:00:00Z',
+        prix_unitaire_centimes: null,
+      },
+    ]);
+    http.expectOne(`${api}/reservations/liste-attente`).flush([]);
+    await fixture.whenStable();
+    expect(router.url).toBe('/seances/aquabike');
+    expect(page.querySelector('.amount')).toBeNull();
+    expect(dialogue.textContent).toContain(
+      'Votre réservation est confirmée. Un crédit de votre abonnement a été utilisé.',
+    );
+  });
+
   it('réserve comme invité puis confirme séparément une annulation depuis son lien', async () => {
     const fixture = TestBed.createComponent(App);
     const page = fixture.nativeElement as HTMLElement;
@@ -491,7 +690,13 @@ describe('App', () => {
     await fixture.whenStable();
     expect(router.url).toBe('/paiement');
     expect(page.querySelector('.amount')?.textContent?.trim()).toBe('17,00 €');
-    expect(page.querySelector<HTMLButtonElement>('button')?.disabled).toBe(true);
+    const boutonsPaiement = page.querySelectorAll<HTMLButtonElement>('.payment-actions button');
+    expect(boutonsPaiement).toHaveLength(2);
+    expect(boutonsPaiement[0].textContent?.trim()).toBe('Payer sur place');
+    expect(boutonsPaiement[1].textContent?.trim()).toBe('Payer en ligne');
+    boutonsPaiement[0].click();
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Votre réservation est confirmée.');
 
     await router.navigateByUrl('/annulation-reservation#jeton-de-test');
     await fixture.whenStable();

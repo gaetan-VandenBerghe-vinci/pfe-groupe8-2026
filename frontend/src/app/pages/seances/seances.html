@@ -199,6 +199,12 @@
           <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
         </footer>
       }
+      @case ('reservation-confirmee') {
+        <p class="dialog-success" role="status">{{ textes.reservationConfirmee }}</p>
+        <footer class="dialog-actions">
+          <button type="button" (click)="fermerConfirmation()">{{ textes.fermer }}</button>
+        </footer>
+      }
       @case ('pret') {
         <p class="credits-count">
           {{ textes.creditsRestants }} :

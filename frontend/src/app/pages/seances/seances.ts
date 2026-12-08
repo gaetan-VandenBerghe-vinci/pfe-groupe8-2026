@@ -47,6 +47,7 @@ type EtatConfirmation =
   | { etat: 'pret'; credits: CreditsReservation }
   | { etat: 'attente'; credits: CreditsReservation }
   | { etat: 'attente-confirmee' }
+  | { etat: 'reservation-confirmee' }
   | { etat: 'invite'; erreur?: string }
   | { etat: 'envoi' }
   | { etat: 'erreur'; code: string };
@@ -322,21 +323,15 @@ export class Seances {
       return;
     }
 
-    this.confirmation.set({ etat: 'envoi' });
-    this.aqualine
-      .acheterAbonnement(formule.abonnement_id, seance.seance_id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: ({ checkout_url }) => {
-          if (!checkout_url.startsWith('https://')) {
-            this.confirmation.set({ etat: 'erreur', code: 'paiement_invalide' });
-            return;
-          }
-          window.location.assign(checkout_url);
-        },
-        error: (error: unknown) =>
-          this.confirmation.set({ etat: 'erreur', code: this.codeErreur(error) }),
-      });
+    void this.router.navigateByUrl('/paiement', {
+      state: {
+        type: 'abonnement',
+        montantCentimes: formule.prix_centimes,
+        abonnementId: formule.abonnement_id,
+        seanceId: seance.seance_id,
+        activite: this.activite(),
+      },
+    });
   }
 
   protected fermerConfirmation(): void {
@@ -368,7 +363,21 @@ export class Seances {
       return;
     }
 
-    this.enregistrerReservation(this.aqualine.creerReservation(seance.seance_id), false, 0);
+    this.confirmation.set({ etat: 'envoi' });
+    this.aqualine
+      .creerReservation(seance.seance_id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.confirmation.set({ etat: 'reservation-confirmee' });
+          this.actualisation.update((value) => value + 1);
+        },
+        error: (error: unknown) => {
+          const code = this.codeErreur(error);
+          this.confirmation.set({ etat: 'erreur', code });
+          if (code === 'seance_complete') this.actualisation.update((value) => value + 1);
+        },
+      });
   }
 
   protected reserverSansAbonnement(): void {

@@ -11,6 +11,7 @@ pub fn routes() -> Router<AppState> {
             "/",
             get(services::abonnements::lister_catalogue).post(services::paiements::creer_checkout),
         )
+        .route("/simulation", post(services::paiements::simuler_paiement))
         .route(
             "/paiements/{paiement_id}",
             get(services::paiements::obtenir_etat_paiement),
