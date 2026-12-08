@@ -1,17 +1,12 @@
-use std::{
-    collections::{BTreeMap, HashSet},
-    env,
-};
+use std::collections::{BTreeMap, HashSet};
 
 use axum::{
     Json, Router,
     extract::{Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
     routing::{delete, get, put},
 };
 use chrono::NaiveDate;
-use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
@@ -24,79 +19,31 @@ use crate::{
         SeanceAnnuleeGestionnaire, SeanceGestionnaire, StatistiquesActiviteBrutes,
         StatistiquesActiviteGestionnaire, StatistiquesGestionnaire,
     },
-    models::user::Role,
     services::{liste_attente, notifications::ServiceNotifications},
     state::AppState,
 };
-
-const COOKIE_NAME: &str = "gestionnaire_session";
-const DUREE_SESSION_SECONDES: i64 = 8 * 60 * 60;
-
-#[derive(Deserialize)]
-pub struct IdentifiantsGestionnaire {
-    email: String,
-    mot_de_passe: String,
-}
-
-#[derive(Serialize, sqlx::FromRow)]
-pub struct ProfilGestionnaire {
-    admin_id: i32,
-    nom: String,
-    prenom: String,
-    email: String,
-    role: Role,
-}
-
-fn jeton_cookie(headers: &HeaderMap) -> Option<String> {
-    headers
-        .get(header::COOKIE)?
-        .to_str()
-        .ok()?
-        .split(';')
-        .filter_map(|cookie| cookie.trim().split_once('='))
-        .find_map(|(nom, valeur)| (nom == COOKIE_NAME).then(|| valeur.to_owned()))
-}
 
 pub(crate) async fn verifier_acces_gestionnaire(
     entetes: &HeaderMap,
     base_donnees: &PgPool,
     jwt_secret: &str,
 ) -> Result<(), StatusCode> {
-    if let Ok(client_id) = authenticated_client_id(entetes, jwt_secret) {
-        let est_gestionnaire: bool = sqlx::query_scalar(
-            "SELECT EXISTS (
-                 SELECT 1
-                 FROM clients
-                 WHERE client_id = $1 AND role = 'gestionnaire'
-             )",
-        )
-        .bind(client_id)
-        .fetch_one(base_donnees)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        if est_gestionnaire {
-            return Ok(());
-        }
-    }
+    let client_id =
+        authenticated_client_id(entetes, jwt_secret).map_err(|_| StatusCode::UNAUTHORIZED)?;
 
-    let Some(jeton) = jeton_cookie(entetes) else {
-        return Err(StatusCode::UNAUTHORIZED);
-    };
-    let session_valide: bool = sqlx::query_scalar(
+    let est_gestionnaire: bool = sqlx::query_scalar(
         "SELECT EXISTS (
              SELECT 1
-             FROM sessions_gestionnaire AS sg
-             JOIN administrateurs AS a ON a.admin_id = sg.admin_id
-             WHERE sg.token_hash = md5($1)
-               AND sg.expire_le > CURRENT_TIMESTAMP
-               AND a.role = 'gestionnaire'
+             FROM clients
+             WHERE client_id = $1 AND role = 'gestionnaire'
          )",
     )
-    .bind(jeton)
+    .bind(client_id)
     .fetch_one(base_donnees)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    if session_valide {
+
+    if est_gestionnaire {
         Ok(())
     } else {
         Err(StatusCode::UNAUTHORIZED)
@@ -1346,181 +1293,37 @@ async fn retirer_client_seance(
     Ok(Json(InscriptionRetireeGestionnaire { seances_restantes }))
 }
 
-fn cookie_session(jeton: &str) -> Result<HeaderValue, StatusCode> {
-    let secure =
-        env::var("ADMIN_COOKIE_SECURE").is_ok_and(|valeur| valeur.eq_ignore_ascii_case("true"));
-    let secure_attribute = if secure { "; Secure" } else { "" };
-
-    HeaderValue::from_str(&format!(
-        "{COOKIE_NAME}={jeton}; HttpOnly; SameSite=Strict; Path=/gestionnaire; Max-Age={DUREE_SESSION_SECONDES}{secure_attribute}"
-    ))
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
-}
-
-fn cookie_session_efface() -> HeaderValue {
-    HeaderValue::from_static(
-        "gestionnaire_session=; HttpOnly; SameSite=Strict; Path=/gestionnaire; Max-Age=0",
-    )
-}
-
-fn ancien_cookie_session_efface() -> HeaderValue {
-    HeaderValue::from_static(
-        "gestionnaire_session=; HttpOnly; SameSite=Strict; Path=/gestionnaire/auth; Max-Age=0",
-    )
-}
-
-pub async fn connexion(
-    State(state): State<AppState>,
-    Json(identifiants): Json<IdentifiantsGestionnaire>,
-) -> Result<Response, StatusCode> {
-    let email = identifiants.email.trim().to_lowercase();
-    if email.is_empty() || identifiants.mot_de_passe.is_empty() {
-        return Err(StatusCode::BAD_REQUEST);
-    }
-
-    let profil = sqlx::query_as::<_, ProfilGestionnaire>(
-        "SELECT admin_id, nom, prenom, email, role
-         FROM administrateurs
-         WHERE lower(email) = $1
-           AND role = 'gestionnaire'
-           AND mot_de_passe_hash = crypt($2, mot_de_passe_hash)",
-    )
-    .bind(email)
-    .bind(&identifiants.mot_de_passe)
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::UNAUTHORIZED)?;
-
-    let jeton: String = sqlx::query_scalar("SELECT gen_random_uuid()::text")
-        .fetch_one(&state.db)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    sqlx::query("DELETE FROM sessions_gestionnaire WHERE expire_le <= CURRENT_TIMESTAMP")
-        .execute(&state.db)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    sqlx::query(
-        "INSERT INTO sessions_gestionnaire (token_hash, admin_id, expire_le)
-         VALUES (md5($1), $2, CURRENT_TIMESTAMP + ($3 * INTERVAL '1 second'))",
-    )
-    .bind(&jeton)
-    .bind(profil.admin_id)
-    .bind(DUREE_SESSION_SECONDES)
-    .execute(&state.db)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-
-    let mut response = Json(profil).into_response();
-    response
-        .headers_mut()
-        .insert(header::SET_COOKIE, cookie_session(&jeton)?);
-    response
-        .headers_mut()
-        .append(header::SET_COOKIE, ancien_cookie_session_efface());
-    Ok(response)
-}
-
 pub async fn profil(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Response, StatusCode> {
-    if let Ok(client_id) = authenticated_client_id(&headers, &state.jwt_secret) {
-        let utilisateur = sqlx::query_as::<_, crate::models::user::User>(
-            "SELECT client_id, concat_ws(' ', NULLIF(prenom, ''), nom) AS name,
-                    prenom, nom, date_naissance, email, role
-             FROM clients
-             WHERE client_id = $1 AND role = 'gestionnaire'",
-        )
-        .bind(client_id)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        if let Some(utilisateur) = utilisateur {
-            return Ok(Json(utilisateur).into_response());
-        }
-    }
+) -> Result<Json<crate::models::user::User>, StatusCode> {
+    let client_id =
+        authenticated_client_id(&headers, &state.jwt_secret).map_err(|_| StatusCode::UNAUTHORIZED)?;
 
-    let jeton = jeton_cookie(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
-    let profil = sqlx::query_as::<_, ProfilGestionnaire>(
-        "SELECT a.admin_id, a.nom, a.prenom, a.email, a.role
-         FROM sessions_gestionnaire AS sg
-         JOIN administrateurs AS a ON a.admin_id = sg.admin_id
-         WHERE sg.token_hash = md5($1)
-           AND sg.expire_le > CURRENT_TIMESTAMP
-           AND a.role = 'gestionnaire'",
+    sqlx::query_as::<_, crate::models::user::User>(
+        "SELECT client_id, concat_ws(' ', NULLIF(prenom, ''), nom) AS name,
+                prenom, nom, date_naissance, email, role
+         FROM clients
+         WHERE client_id = $1 AND role = 'gestionnaire'",
     )
-    .bind(jeton)
+    .bind(client_id)
     .fetch_optional(&state.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .ok_or(StatusCode::UNAUTHORIZED)?;
-
-    Ok(Json(profil).into_response())
+    .map(Json)
+    .ok_or(StatusCode::UNAUTHORIZED)
 }
 
-pub async fn deconnexion(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Response, StatusCode> {
-    if let Some(jeton) = jeton_cookie(&headers) {
-        sqlx::query("DELETE FROM sessions_gestionnaire WHERE token_hash = md5($1)")
-            .bind(jeton)
-            .execute(&state.db)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    }
-
-    let mut response = StatusCode::NO_CONTENT.into_response();
-    response
-        .headers_mut()
-        .insert(header::SET_COOKIE, cookie_session_efface());
-    response
-        .headers_mut()
-        .append(header::SET_COOKIE, ancien_cookie_session_efface());
-    Ok(response)
+pub async fn deconnexion() -> StatusCode {
+    StatusCode::NO_CONTENT
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        ancien_cookie_session_efface, cookie_session, cookie_session_efface, jeton_cookie,
-        peut_reactiver_seance, pourcentage, valider_periode_fermeture,
-    };
+    use super::{peut_reactiver_seance, pourcentage, valider_periode_fermeture};
     use crate::models::gestionnaire::PeriodeFermetureRequete;
-    use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+    use axum::http::StatusCode;
     use chrono::NaiveDate;
-
-    #[test]
-    fn lit_le_cookie_gestionnaire_parmi_les_autres_cookies() {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            header::COOKIE,
-            HeaderValue::from_static("theme=sombre; gestionnaire_session=abc123"),
-        );
-
-        assert_eq!(jeton_cookie(&headers).as_deref(), Some("abc123"));
-    }
-
-    #[test]
-    fn cookie_gestionnaire_couvre_les_routes_et_efface_l_ancienne_portee() {
-        let cookie = cookie_session("abc123").unwrap();
-        assert!(cookie.to_str().unwrap().contains("Path=/gestionnaire;"));
-        assert!(
-            ancien_cookie_session_efface()
-                .to_str()
-                .unwrap()
-                .contains("Path=/gestionnaire/auth; Max-Age=0")
-        );
-        assert!(
-            cookie_session_efface()
-                .to_str()
-                .unwrap()
-                .contains("Path=/gestionnaire; Max-Age=0")
-        );
-    }
 
     #[test]
     fn calcule_les_pourcentages_sans_division_par_zero() {
