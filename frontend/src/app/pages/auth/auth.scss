@@ -24,8 +24,29 @@
   justify-content: space-between;
   overflow: hidden;
   padding: clamp(2rem, 5vw, 4.5rem);
-  background: linear-gradient(145deg, #082f3a 0%, #0c5963 53%, #137985 100%);
+  background:
+    radial-gradient(ellipse at 82% 17%, rgba(84, 203, 189, 0.25), transparent 30%),
+    linear-gradient(145deg, #082f3a 0%, #0c5963 53%, #137985 100%);
   color: #fff;
+
+  &::before,
+  &::after {
+    position: absolute;
+    right: -9rem;
+    bottom: -16rem;
+    width: 42rem;
+    aspect-ratio: 1;
+    border: 1px solid rgba(202, 250, 244, 0.16);
+    border-radius: 50%;
+    content: '';
+    pointer-events: none;
+  }
+
+  &::after {
+    right: -5rem;
+    bottom: -12rem;
+    width: 34rem;
+  }
 }
 
 .auth-brand {
@@ -105,6 +126,18 @@
     color: #d3eeee;
     font-size: 0.9rem;
   }
+}
+
+.watermark {
+  position: absolute;
+  right: 2rem;
+  bottom: -4rem;
+  color: rgba(255, 255, 255, 0.08);
+  font-size: 13rem;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
 }
 
 .auth-panel {
