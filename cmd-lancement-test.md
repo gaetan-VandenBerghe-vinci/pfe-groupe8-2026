@@ -63,7 +63,7 @@ La boucle suivante applique les fichiers dans l'ordre numérique grâce à leurs
 for migration in backend/migration/*.sql; do
   printf 'Application de %s\n' "$migration"
   docker compose -f backend/compose.yaml exec -T db \
-    psql -v ON_ERROR_STOP=1 -U user -d simple_api < "$migration" || exit 1
+    psql -v ON_ERROR_STOP=1 -U user -d simple_api < "$migration" || break
 done
 ```
 
