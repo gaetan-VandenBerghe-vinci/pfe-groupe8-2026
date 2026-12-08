@@ -1,0 +1,257 @@
+.checkout-page {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 1.25rem;
+  color: #0b5668;
+  font-weight: 700;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.checkout-card,
+.not-found {
+  background: #ffffff;
+  border: 1px solid #d7e8ee;
+  border-radius: 1rem;
+  padding: 1.75rem;
+  box-shadow: 0 0.55rem 1.5rem rgba(9, 43, 56, 0.06);
+}
+
+.checkout-header {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid #e7f1f5;
+
+  .eyebrow {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    background: rgba(79, 209, 197, 0.16);
+    color: #0b5263;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  h1 {
+    margin: 0.65rem 0 0.35rem;
+    font-size: 1.75rem;
+    color: #092b38;
+  }
+
+  p {
+    margin: 0;
+    color: #355866;
+  }
+}
+
+.formula-list {
+  display: grid;
+  gap: 0.65rem;
+  margin-bottom: 1.75rem;
+}
+
+.formula-option {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #cfe3ea;
+  border-radius: 0.65rem;
+  background: #f8fcfd;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+
+  input[type='radio'] {
+    accent-color: #092b38;
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
+  .formula-name {
+    flex: 1;
+    font-weight: 600;
+    color: #102a36;
+  }
+
+  .formula-price {
+    font-weight: 800;
+    color: #c23b2b;
+  }
+
+  &.selected {
+    border-color: #0b5668;
+    background: #eaf7f9;
+  }
+}
+
+.payment-simulation {
+  padding-top: 1.25rem;
+  border-top: 1px solid #e7f1f5;
+}
+
+.payment-methods-header {
+  margin-bottom: 0.5rem;
+
+  h2 {
+    margin: 0;
+    font-size: 1.1rem;
+    color: #092b38;
+  }
+}
+
+.accepted-label {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+  color: #496e7c;
+}
+
+.payment-logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.35rem;
+}
+
+.payment-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #d7e8ee;
+  border-radius: 0.55rem;
+  background: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #102a36;
+}
+
+.auth-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.65rem;
+  background: #fff6e5;
+  border: 1px solid #f0c987;
+  color: #6b4300;
+
+  p {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .login-redirect-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1.05rem;
+    border-radius: 0.5rem;
+    background: #092b38;
+    color: #ffffff;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      background: #0f4b61;
+    }
+  }
+}
+
+.error-message {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.55rem;
+  background: #fff4f2;
+  border: 1px solid #f0b8ae;
+  color: #8a2417;
+  font-weight: 600;
+}
+
+.pay-button,
+.primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0.85rem 1.25rem;
+  border: 0;
+  border-radius: 0.65rem;
+  background: #092b38;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    background: #0f4b61;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.success-panel {
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: #eaf8f5;
+  border: 1px solid #96d8c9;
+  color: #09453b;
+
+  h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.2rem;
+  }
+
+  p {
+    margin: 0 0 0.5rem;
+    line-height: 1.5;
+  }
+
+  .validity-dates {
+    margin-bottom: 1.1rem;
+  }
+}
+
+.success-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+
+  .primary-button {
+    width: auto;
+  }
+
+  .secondary-link {
+    color: #0b5668;
+    font-weight: 700;
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
+  }
+}

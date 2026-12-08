@@ -13,6 +13,7 @@ import {
   JourFerie,
   ModePaiement,
   ModifierPresenceEtudiant,
+  MonAbonnement,
   PeriodeFermetureCalendrier,
   PresenceEtudiant,
   Reservation,
@@ -21,6 +22,7 @@ import {
   ReservationInviteCreee,
   ReservationUnitaireCreee,
   Seance,
+  SouscriptionAbonnementDemo,
   InscriptionInviteEtudiantCreee,
 } from '../models/aqualine.model';
 import { API_BASE_URL } from './api-url';
@@ -139,6 +141,22 @@ export class AqualineService {
     return this.http.get<EtatPaiementAbonnement>(
       `${API_BASE_URL}/abonnements/paiements/${paiementAbonnementId}`,
     );
+  }
+
+  souscrireAbonnementDemo(
+    activite: string,
+    nombreSeance: number,
+    dureeJours: number,
+  ): Observable<SouscriptionAbonnementDemo> {
+    return this.http.post<SouscriptionAbonnementDemo>(`${API_BASE_URL}/abonnements/demo`, {
+      activite,
+      nombre_seance: nombreSeance,
+      duree_jours: dureeJours,
+    });
+  }
+
+  obtenirMesAbonnements(): Observable<MonAbonnement[]> {
+    return this.http.get<MonAbonnement[]>(`${API_BASE_URL}/abonnements/mes`);
   }
 
   creerReservation(seanceId: number): Observable<ReservationCreee> {
