@@ -31,6 +31,7 @@ import {
   FormuleAbonnement,
   PeriodeFermetureCalendrier,
   ReservationInviteCreee,
+  ReservationUnitaireCreee,
   Seance,
 } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
@@ -540,14 +541,20 @@ export class Seances {
   }
 
   private enregistrerReservation(
-    requete: Observable<unknown>,
+    requete: Observable<ReservationUnitaireCreee>,
     invite = false,
     montantCentimes = 0,
   ): void {
     this.confirmation.set({ etat: 'envoi' });
     requete.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        void this.router.navigateByUrl('/paiement', { state: { montantCentimes } });
+      next: (reservation) => {
+        void this.router.navigateByUrl('/paiement', {
+          state: {
+            montantCentimes,
+            inscriptionId: reservation.inscription_seance_id,
+            jeton: reservation.jeton_annulation,
+          },
+        });
       },
       error: (error: unknown) => {
         const code = this.codeErreur(error);

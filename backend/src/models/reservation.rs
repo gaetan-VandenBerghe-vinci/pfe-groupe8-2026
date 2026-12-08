@@ -54,9 +54,20 @@ pub struct LienAnnulationInvite {
 
 #[derive(Serialize)]
 pub struct ReservationInviteCreee {
+    pub inscription_seance_id: i64,
     pub email_envoye: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub jeton_annulation: Option<String>,
+    pub jeton_annulation: String,
+}
+
+#[derive(Serialize)]
+pub struct ReservationUnitaireCreee {
+    pub inscription_seance_id: i64,
+}
+
+#[derive(Deserialize)]
+pub struct SimulerPaiementReservationRequest {
+    pub inscription_seance_id: i64,
+    pub jeton: Option<String>,
 }
 
 #[derive(Serialize)]

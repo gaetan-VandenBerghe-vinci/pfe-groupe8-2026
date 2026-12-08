@@ -3,7 +3,7 @@
     <div>
       <span class="eyebrow">ESPACE ÉTUDIANT</span>
       <h1 #titrePage tabindex="-1">Présences aux séances</h1>
-      <p>Consultez les inscrits, notez leur présence et ajoutez une personne sans compte.</p>
+      <p>Consultez les inscrits de chaque séance, notez leur présence et confirmez leur paiement.</p>
     </div>
   </header>
 
@@ -129,7 +129,9 @@
         <div class="section-heading attendance-heading">
           <div>
             <span class="eyebrow">FEUILLE DE PRÉSENCE</span>
-            <h2 id="titre-presences">{{ libelleActivite(seance.activite) }}</h2>
+            <h2 id="titre-presences" #titreInscrits tabindex="-1">
+              {{ libelleActivite(seance.activite) }}
+            </h2>
             <p>{{ dateFormatee(seance.date) }} · {{ seance.heure_debut }}–{{ seance.heure_fin }}</p>
           </div>
           @if (etatPresences() === 'charge') {
@@ -172,8 +174,8 @@
                       <button
                         type="button"
                         class="presence-button present-button"
-                        [class.active]="presence.present === true"
-                        [attr.aria-pressed]="presence.present === true"
+                        [class.active]="presence.present"
+                        [attr.aria-pressed]="presence.present"
                         [disabled]="operationEnCours()"
                         (click)="modifierPresence(presence, true)"
                       >
@@ -182,14 +184,27 @@
                       <button
                         type="button"
                         class="presence-button absent-button"
-                        [class.active]="presence.present === false"
-                        [attr.aria-pressed]="presence.present === false"
+                        [class.active]="!presence.present"
+                        [attr.aria-pressed]="!presence.present"
                         [disabled]="operationEnCours()"
                         (click)="modifierPresence(presence, false)"
                       >
                         Absent
                       </button>
                     </div>
+                    @if (presence.paiement_effectue) {
+                      <strong class="payment-confirmed">Payé</strong>
+                    } @else {
+                      <button
+                        type="button"
+                        class="presence-button payment-button"
+                        [attr.aria-label]="'Confirmer le paiement de ' + presence.nom"
+                        [disabled]="operationEnCours()"
+                        (click)="confirmerPaiement(presence)"
+                      >
+                        Confirmer le paiement
+                      </button>
+                    }
                   </li>
                 }
               </ul>

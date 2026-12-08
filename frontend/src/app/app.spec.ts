@@ -686,7 +686,7 @@ describe('App', () => {
       nom: 'Camille Test',
       email: 'camille@kineline.test',
     });
-    creer.flush({ email_envoye: true });
+    creer.flush({ inscription_seance_id: 20, email_envoye: true, jeton_annulation: 'jeton-de-test' });
     await fixture.whenStable();
     expect(router.url).toBe('/paiement');
     expect(page.querySelector('.amount')?.textContent?.trim()).toBe('17,00 €');
@@ -782,7 +782,7 @@ describe('App', () => {
       email: 'camille@kineline.test',
       accompagnant: { nom: 'Lou Test', tarif_unitaire_centimes: 1700 },
     });
-    creation.flush({ email_envoye: false, jeton_annulation: 'jeton-duo' });
+    creation.flush({ inscription_seance_id: 20, email_envoye: false, jeton_annulation: 'jeton-duo' });
     await fixture.whenStable();
     http.expectOne(calendrier).flush([{ ...seance, places_restantes: 0 }]);
     http.expectOne(`${api}/seances/jours-feries?${semaine}`).flush([]);

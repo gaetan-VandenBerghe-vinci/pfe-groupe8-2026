@@ -5,7 +5,8 @@ use sqlx::FromRow;
 pub struct PresenceEtudiant {
     pub inscription_seance_id: i64,
     pub nom: String,
-    pub present: Option<bool>,
+    pub present: bool,
+    pub paiement_effectue: bool,
 }
 
 #[derive(Deserialize)]
@@ -20,5 +21,6 @@ pub struct InscriptionCreeeEtudiant {
 
 #[derive(Deserialize)]
 pub struct ModifierPresenceEtudiant {
-    pub present: bool,
+    pub present: Option<bool>,
+    pub paiement_effectue: Option<bool>,
 }

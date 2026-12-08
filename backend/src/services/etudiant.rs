@@ -60,8 +60,12 @@ pub async fn lister_presences(
 
     let presences = sqlx::query_as::<_, PresenceEtudiant>(
         "SELECT i.inscription_seance_id,
-                COALESCE(c.nom, i.nom_invite) AS nom,
-                i.est_present AS present
+                CASE WHEN c.client_id IS NOT NULL
+                    THEN concat_ws(' ', NULLIF(c.prenom, ''), c.nom)
+                    ELSE i.nom_invite
+                END AS nom,
+                i.est_present AS present,
+                i.paiement_effectue
          FROM inscriptions_seances AS i
          LEFT JOIN clients AS c ON c.client_id = i.client_id
          WHERE i.seance_id = $1 AND i.date_annulation IS NULL
@@ -143,9 +147,16 @@ pub async fn modifier_presence(
 ) -> Result<StatusCode, StatusCode> {
     verifier_acces_etudiant(&entetes, &etat_application.db, &etat_application.jwt_secret).await?;
 
+    if requete.paiement_effectue == Some(false)
+        || (requete.present.is_none() && requete.paiement_effectue.is_none())
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
     let resultat = sqlx::query(
         "UPDATE inscriptions_seances
-         SET est_present = $3
+         SET est_present = COALESCE($3, est_present),
+             paiement_effectue = paiement_effectue OR COALESCE($4, FALSE)
          WHERE seance_id = $1
            AND inscription_seance_id = $2
            AND date_annulation IS NULL",
@@ -153,6 +164,7 @@ pub async fn modifier_presence(
     .bind(seance_id)
     .bind(inscription_seance_id)
     .bind(requete.present)
+    .bind(requete.paiement_effectue)
     .execute(&etat_application.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

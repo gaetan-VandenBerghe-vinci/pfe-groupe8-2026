@@ -12,7 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { PresenceEtudiant, Seance } from '../../models/aqualine.model';
+import { ModifierPresenceEtudiant, PresenceEtudiant, Seance } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
 import { construireSemaine, maintenantABruxelles } from '../calendrier-semaines';
@@ -34,6 +34,7 @@ export class Etudiant {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly titrePage = viewChild.required<ElementRef<HTMLHeadingElement>>('titrePage');
+  private readonly titreInscrits = viewChild<ElementRef<HTMLHeadingElement>>('titreInscrits');
 
   protected readonly decalage = signal(0);
   protected readonly seances = signal<Seance[]>([]);
@@ -126,6 +127,24 @@ export class Etudiant {
   }
 
   protected modifierPresence(presence: PresenceEtudiant, present: boolean): void {
+    if (presence.present === present) return;
+    this.enregistrerPointage(presence.inscription_seance_id, { present }, 'Présence mise à jour.');
+  }
+
+  protected confirmerPaiement(presence: PresenceEtudiant): void {
+    if (presence.paiement_effectue) return;
+    this.enregistrerPointage(
+      presence.inscription_seance_id,
+      { paiement_effectue: true },
+      'Paiement confirmé.',
+    );
+  }
+
+  private enregistrerPointage(
+    inscriptionId: number,
+    modification: ModifierPresenceEtudiant,
+    messageSucces: string,
+  ): void {
     const seanceId = this.seanceId();
     if (seanceId === null || this.operationEnCours()) return;
 
@@ -133,12 +152,13 @@ export class Etudiant {
     this.erreurOperation.set(null);
     this.messageSucces.set(null);
     this.aqualine
-      .modifierPresenceEtudiant(seanceId, presence.inscription_seance_id, present)
+      .modifierPresenceEtudiant(seanceId, inscriptionId, modification)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.operationEnCours.set(false);
-          this.messageSucces.set('Présence mise à jour.');
+          this.messageSucces.set(messageSucces);
+          this.titreInscrits()?.nativeElement.focus({ preventScroll: true });
           this.chargerPresences(seanceId);
         },
         error: (error: unknown) => {

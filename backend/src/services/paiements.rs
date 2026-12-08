@@ -14,6 +14,7 @@ use crate::{
         AcheterAbonnementRequest, CheckoutAbonnementResponse, EtatPaiementAbonnementResponse,
         ModePaiementAbonnement, SimulerPaiementAbonnementRequest,
     },
+    models::reservation::SimulerPaiementReservationRequest,
     services::reservations::{self, ReservationErreur},
     state::AppState,
 };
@@ -385,6 +386,56 @@ pub async fn simuler_paiement(
         code_erreur: paiement.reservation_erreur,
         activite: paiement.activite,
     }))
+}
+
+pub async fn simuler_paiement_reservation(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(requete): Json<SimulerPaiementReservationRequest>,
+) -> Result<StatusCode, PaiementErreur> {
+    if !cfg!(debug_assertions) {
+        return Err(PaiementErreur::SimulationIndisponible);
+    }
+
+    let (client_id, empreinte) = match requete.jeton.as_deref() {
+        Some(jeton) => (
+            None,
+            Some(
+                reservations::empreinte_jeton(jeton)
+                    .map_err(|_| PaiementErreur::PaiementIntrouvable)?,
+            ),
+        ),
+        None => (
+            Some(
+                authenticated_client_id(&headers, &state.jwt_secret)
+                    .map_err(|_| PaiementErreur::NonAuthentifie)?,
+            ),
+            None,
+        ),
+    };
+    let resultat = sqlx::query(
+        "UPDATE inscriptions_seances AS i
+         SET paiement_effectue = TRUE
+         WHERE i.inscription_seance_id = $1
+           AND (i.client_reservant_id = $2 OR i.empreinte_annulation = $3)
+           AND i.date_annulation IS NULL
+           AND i.ligne_abonnement_id IS NULL AND i.abonnement_id IS NULL
+           AND i.inscription_principale_id IS NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM inscriptions_seances AS accompagnant
+               WHERE accompagnant.inscription_principale_id = i.inscription_seance_id
+           )",
+    )
+    .bind(requete.inscription_seance_id)
+    .bind(client_id)
+    .bind(empreinte.as_ref().map(|valeur| valeur.as_slice()))
+    .execute(&state.db)
+    .await?;
+
+    if resultat.rows_affected() != 1 {
+        return Err(PaiementErreur::PaiementIntrouvable);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 struct PreparationPaiement {

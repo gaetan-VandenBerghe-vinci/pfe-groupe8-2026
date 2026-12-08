@@ -35,6 +35,10 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/duo", post(services::reservations::creer_reservation_duo))
         .route(
+            "/paiement/simulation",
+            post(services::paiements::simuler_paiement_reservation),
+        )
+        .route(
             "/inscriptions/{inscription_id}",
             delete(services::reservations::annuler_inscription_client),
         )

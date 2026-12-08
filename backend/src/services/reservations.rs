@@ -19,7 +19,7 @@ use crate::{
         reservation::{
             AnnulationInvite, CreateReservation, CreateReservationDuo, CreateReservationInvite,
             CreditsReservation, LienAnnulationInvite, ParticipantAnnulationInvite, Reservation,
-            ReservationAnnulee, ReservationCreee, ReservationInviteCreee,
+            ReservationAnnulee, ReservationCreee, ReservationInviteCreee, ReservationUnitaireCreee,
         },
         seance::{Seance, SeanceFilters},
     },
@@ -610,7 +610,7 @@ pub async fn creer_reservation_sans_abonnement(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
     Json(requete): Json<CreateReservation>,
-) -> Result<StatusCode, ReservationErreur> {
+) -> Result<(StatusCode, Json<ReservationUnitaireCreee>), ReservationErreur> {
     let client_id = authenticated_client_id(&headers, &state.jwt_secret)
         .map_err(|_| ReservationErreur::NonAuthentifie)?;
     let mut transaction = state.db.begin().await?;
@@ -635,9 +635,16 @@ pub async fn creer_reservation_sans_abonnement(
         return Err(ReservationErreur::AbonnementUtilisable);
     }
 
-    inserer_inscription_client(&mut transaction, seance.seance_id, client_id, None, None).await?;
+    let inscription_seance_id =
+        inserer_inscription_client(&mut transaction, seance.seance_id, client_id, None, None)
+            .await?;
     transaction.commit().await?;
-    Ok(StatusCode::CREATED)
+    Ok((
+        StatusCode::CREATED,
+        Json(ReservationUnitaireCreee {
+            inscription_seance_id,
+        }),
+    ))
 }
 
 pub async fn creer_reservation_duo(
@@ -799,8 +806,9 @@ pub async fn creer_reservation_invite(
     Ok((
         StatusCode::CREATED,
         Json(ReservationInviteCreee {
+            inscription_seance_id: principale,
             email_envoye: envoi.is_ok(),
-            jeton_annulation: accompagnant.map(|_| jeton),
+            jeton_annulation: jeton,
         }),
     ))
 }
@@ -1048,7 +1056,7 @@ async fn identifier_reservation_invite<'e>(
     .ok_or(ReservationErreur::LienAnnulationInvalide)
 }
 
-fn empreinte_jeton(jeton: &str) -> Result<[u8; 32], ReservationErreur> {
+pub(super) fn empreinte_jeton(jeton: &str) -> Result<[u8; 32], ReservationErreur> {
     if jeton.len() != 43 {
         return Err(ReservationErreur::LienAnnulationInvalide);
     }
