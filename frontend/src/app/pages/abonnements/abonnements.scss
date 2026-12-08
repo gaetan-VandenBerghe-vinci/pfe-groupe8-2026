@@ -1,0 +1,146 @@
+.subscriptions-page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 4rem;
+}
+
+.subscriptions-hero {
+  text-align: center;
+  max-width: 44rem;
+  margin: 0 auto 2.5rem;
+
+  .eyebrow {
+    display: inline-block;
+    padding: 0.3rem 0.85rem;
+    border-radius: 999px;
+    background: rgba(79, 209, 197, 0.16);
+    color: #0b5263;
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 0.9rem 0 0.75rem;
+    font-size: clamp(1.85rem, 3.5vw, 2.5rem);
+    color: #092b38;
+    line-height: 1.15;
+  }
+
+  p {
+    margin: 0;
+    color: #355866;
+    font-size: 1.02rem;
+    line-height: 1.55;
+  }
+}
+
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 1.5rem;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #d7e8ee;
+  border-radius: 1rem;
+  padding: 1.4rem;
+  box-shadow: 0 0.55rem 1.5rem rgba(9, 43, 56, 0.06);
+}
+
+.plan-card-header {
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid #d7e8ee;
+
+  h2 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #0b5668;
+  }
+}
+
+.plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  flex: 1;
+}
+
+.plan-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.5rem;
+  background: #f6fbfc;
+
+  .plan-label {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: #102a36;
+  }
+
+  .plan-price {
+    flex-shrink: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: #c23b2b;
+  }
+}
+
+.plan-footer {
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid #e7f1f5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+
+  .plan-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: #0b5668;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      color: #092b38;
+      text-decoration: underline;
+    }
+  }
+
+  .buy-button {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.55rem 1.15rem;
+    border-radius: 0.55rem;
+    background: #092b38;
+    color: #ffffff;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color 0.2s ease;
+
+    &:hover,
+    &:focus-visible {
+      background: #0f4b61;
+    }
+  }
+}

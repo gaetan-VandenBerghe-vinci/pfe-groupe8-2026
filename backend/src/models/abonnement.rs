@@ -35,3 +35,19 @@ pub struct EtatPaiementAbonnementResponse {
     pub code_erreur: Option<String>,
     pub activite: String,
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SouscrireAbonnementDemoRequest {
+    pub activite: String,
+    pub nombre_seance: i32,
+    pub duree_jours: i32,
+}
+
+#[derive(Serialize)]
+pub struct SouscrireAbonnementDemoResponse {
+    pub activite: String,
+    pub nombre_seance: i32,
+    pub date_debut: String,
+    pub date_fin: String,
+}

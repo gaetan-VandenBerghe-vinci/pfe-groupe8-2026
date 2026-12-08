@@ -13,6 +13,7 @@
         <a routerLink="/" fragment="aquagym" (click)="fermerMenuActivites()">Aquagym</a>
       </div>
     </details>
+    <a routerLink="/abonnements">Abonnements</a>
     @if (auth.isAuthenticated()) {
       <a routerLink="/reservations">Mes réservations</a>
     }

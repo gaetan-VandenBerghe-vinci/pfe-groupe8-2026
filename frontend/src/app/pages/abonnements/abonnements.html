@@ -1,0 +1,38 @@
+<main class="subscriptions-page">
+  <header class="subscriptions-hero">
+    <span class="eyebrow">Tarifs &amp; Forfaits • Kineline Tubize</span>
+    <h1>Nos abonnements et tarifs</h1>
+    <p>
+      Consultez l’ensemble des formules disponibles à l’unité ou par abonnement pour nos cours
+      d’Aquabike, Aquapower et Aquagym.
+    </p>
+  </header>
+
+  <section class="plans-grid" aria-label="Liste des forfaits disponibles">
+    @for (section of sections; track section.code) {
+      <article class="plan-card" [attr.data-activite]="section.code">
+        <div class="plan-card-header">
+          <h2>{{ section.titre }}</h2>
+        </div>
+
+        <ul class="plan-list">
+          @for (formule of section.formules; track formule.cle) {
+            <li class="plan-item">
+              <span class="plan-label">{{ formule.libelle }}</span>
+              <span class="plan-price">{{ formule.prix }}</span>
+            </li>
+          }
+        </ul>
+
+        <div class="plan-footer">
+          @if (section.lienSeances) {
+            <a class="plan-link" [routerLink]="section.lienSeances">
+              Voir les séances <span aria-hidden="true">→</span>
+            </a>
+          }
+          <a class="buy-button" [routerLink]="['/abonnements/acheter', section.code]">Acheter</a>
+        </div>
+      </article>
+    }
+  </section>
+</main>

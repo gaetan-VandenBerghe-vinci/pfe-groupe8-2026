@@ -17,6 +17,7 @@ import {
   ReservationCreee,
   ReservationInviteCreee,
   Seance,
+  SouscriptionAbonnementDemo,
   InscriptionInviteEtudiantCreee,
 } from '../models/aqualine.model';
 import { API_BASE_URL } from './api-url';
@@ -116,6 +117,18 @@ export class AqualineService {
     return this.http.get<EtatPaiementAbonnement>(
       `${API_BASE_URL}/abonnements/paiements/${paiementAbonnementId}`,
     );
+  }
+
+  souscrireAbonnementDemo(
+    activite: string,
+    nombreSeance: number,
+    dureeJours: number,
+  ): Observable<SouscriptionAbonnementDemo> {
+    return this.http.post<SouscriptionAbonnementDemo>(`${API_BASE_URL}/abonnements/demo`, {
+      activite,
+      nombre_seance: nombreSeance,
+      duree_jours: dureeJours,
+    });
   }
 
   creerReservation(seanceId: number): Observable<ReservationCreee> {

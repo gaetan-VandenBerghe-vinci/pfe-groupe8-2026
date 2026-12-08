@@ -870,7 +870,7 @@ fn url_retour(base: &str, paiement_abonnement_id: i64) -> String {
     format!("{base}{separator}commande_id={paiement_abonnement_id}")
 }
 
-async fn date_locale(
+pub(crate) async fn date_locale(
     transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<NaiveDate, sqlx::Error> {
     sqlx::query_scalar::<_, NaiveDate>(

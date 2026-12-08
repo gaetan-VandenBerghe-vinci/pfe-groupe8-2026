@@ -79,6 +79,13 @@ export interface EtatPaiementAbonnement {
   activite: string;
 }
 
+export interface SouscriptionAbonnementDemo {
+  activite: string;
+  nombre_seance: number;
+  date_debut: string;
+  date_fin: string;
+}
+
 export interface ReservationCreee {
   inscription_seance_id: number;
   seance_id: number;
