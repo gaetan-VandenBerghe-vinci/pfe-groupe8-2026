@@ -10,6 +10,7 @@ import {
   CheckoutAbonnement,
   EtatPaiementAbonnement,
   JourFerie,
+  MonAbonnement,
   PeriodeFermetureCalendrier,
   PresenceEtudiant,
   Reservation,
@@ -129,6 +130,10 @@ export class AqualineService {
       nombre_seance: nombreSeance,
       duree_jours: dureeJours,
     });
+  }
+
+  obtenirMesAbonnements(): Observable<MonAbonnement[]> {
+    return this.http.get<MonAbonnement[]>(`${API_BASE_URL}/abonnements/mes`);
   }
 
   creerReservation(seanceId: number): Observable<ReservationCreee> {

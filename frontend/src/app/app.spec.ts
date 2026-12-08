@@ -539,6 +539,7 @@ describe('App', () => {
     expect(page.textContent).toContain('107,50 €');
     expect(page.textContent).not.toContain('Tarifs applicables dès');
     expect(page.textContent).not.toContain('Informations importantes');
+    expect(page.querySelector('.my-subscriptions')).toBeNull();
     expect(page.querySelectorAll('.buy-button')).toHaveLength(4);
 
     page.querySelector<HTMLAnchorElement>('.buy-button')!.click();
@@ -568,6 +569,35 @@ describe('App', () => {
 
     await router.navigateByUrl('/abonnements');
     await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/abonnements/mes').flush([
+      {
+        ligne_abonnement_id: 1,
+        activite_code: 'aquapower',
+        activite_nom: 'Aquapower',
+        seances_total: 10,
+        seances_restantes: 4,
+        date_debut: '08/12/2026',
+        date_fin: '23/03/2027',
+        statut: 'ACTIF',
+      },
+      {
+        ligne_abonnement_id: 2,
+        activite_code: 'aquapower',
+        activite_nom: 'Aquapower',
+        seances_total: 10,
+        seances_restantes: 10,
+        date_debut: '24/03/2027',
+        date_fin: '07/07/2027',
+        statut: 'EN_ATTENTE',
+      },
+    ]);
+    await fixture.whenStable();
+
+    expect(page.querySelector('.my-subscriptions h2')?.textContent).toContain('Mes abonnements');
+    expect(page.querySelector('.my-subscription-category h3')?.textContent).toContain('Aquapower');
+    expect(page.querySelector('.my-subscriptions')?.textContent).toContain('Actif');
+    expect(page.querySelector('.my-subscriptions')?.textContent).toContain('Prévu');
 
     const boutonsAcheter = Array.from(page.querySelectorAll<HTMLAnchorElement>('.buy-button'), (a) =>
       a.getAttribute('href'),

@@ -4,6 +4,128 @@
   padding: 2.5rem 1.5rem 4rem;
 }
 
+.my-subscriptions {
+  margin-bottom: 2.5rem;
+  padding: 1.4rem;
+  border: 1px solid #cde3eb;
+  border-radius: 1rem;
+  background: #ffffff;
+  box-shadow: 0 0.55rem 1.5rem rgba(9, 43, 56, 0.06);
+}
+
+.my-subscriptions-header {
+  margin-bottom: 1rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 2px solid #e7f1f5;
+
+  h2 {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 800;
+    color: #092b38;
+  }
+}
+
+.my-subscriptions-status,
+.my-subscriptions-empty {
+  margin: 0;
+  color: #355866;
+  font-weight: 600;
+}
+
+.my-subscriptions-error {
+  margin: 0;
+  color: #8a2417;
+  font-weight: 600;
+}
+
+.my-subscriptions-categories {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.my-subscription-category {
+  h3 {
+    margin: 0 0 0.65rem;
+    font-size: 1rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #0b5668;
+  }
+}
+
+.my-subscriptions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+.my-subscription-card {
+  padding: 1rem 1.1rem;
+  border: 1px solid #cfe6ee;
+  border-radius: 0.75rem;
+  background: #f4fafc;
+
+  &.planned {
+    border-color: #d6dff2;
+    background: #f6f8fd;
+  }
+
+  &.inactive {
+    opacity: 0.75;
+    background: #f7f9fa;
+  }
+}
+
+.my-subscription-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.55rem;
+
+  strong {
+    font-size: 1.05rem;
+    color: #092b38;
+  }
+}
+
+.status-pill {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: #e4ecef;
+  color: #355866;
+  font-size: 0.75rem;
+  font-weight: 700;
+
+  &.active {
+    background: #dcf5ef;
+    color: #095948;
+  }
+
+  &.planned {
+    background: #e3ebfc;
+    color: #1c3d82;
+  }
+}
+
+.my-subscription-credits {
+  margin: 0 0 0.25rem;
+  font-size: 0.94rem;
+  color: #102a36;
+
+  strong {
+    color: #0b5668;
+  }
+}
+
+.my-subscription-dates {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #496e7c;
+}
+
 .subscriptions-hero {
   text-align: center;
   max-width: 44rem;

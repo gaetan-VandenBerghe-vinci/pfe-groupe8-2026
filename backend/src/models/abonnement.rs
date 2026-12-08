@@ -51,3 +51,15 @@ pub struct SouscrireAbonnementDemoResponse {
     pub date_debut: String,
     pub date_fin: String,
 }
+
+#[derive(Serialize)]
+pub struct MonAbonnement {
+    pub ligne_abonnement_id: i32,
+    pub activite_code: String,
+    pub activite_nom: String,
+    pub seances_total: i32,
+    pub seances_restantes: i32,
+    pub date_debut: String,
+    pub date_fin: String,
+    pub statut: String,
+}

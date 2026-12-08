@@ -15,6 +15,7 @@ pub fn routes() -> Router<AppState> {
             "/paiements/{paiement_id}",
             get(services::paiements::obtenir_etat_paiement),
         )
+        .route("/mes", get(services::abonnements::lister_mes_abonnements))
         .route("/demo", post(services::abonnements::souscrire_abonnement_demo))
         .route("/webhook", post(services::paiements::webhook_mollie))
 }

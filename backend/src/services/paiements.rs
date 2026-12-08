@@ -25,6 +25,7 @@ pub enum PaiementErreur {
     RequeteInvalide,
     FormuleIntrouvable,
     FormuleUnitaire,
+    LimiteAbonnementsAtteinte,
     FormuleCorrespondance,
     FormuleNeCouvrePasLaSeance,
     ReservationAccueil,
@@ -75,6 +76,11 @@ impl IntoResponse for PaiementErreur {
                 StatusCode::BAD_REQUEST,
                 "formule_unitaire",
                 "Le tarif à l'unité ne peut pas être acheté comme abonnement.",
+            ),
+            Self::LimiteAbonnementsAtteinte => (
+                StatusCode::CONFLICT,
+                "limite_abonnements_atteinte",
+                "Vous avez déjà atteint la limite de 2 abonnements (1 actif et 1 prévu) pour cette activité.",
             ),
             Self::FormuleCorrespondance => (
                 StatusCode::CONFLICT,
