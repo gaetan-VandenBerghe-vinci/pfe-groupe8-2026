@@ -44,7 +44,9 @@ describe('Auth', () => {
     host.querySelector<HTMLButtonElement>('.mode-switch button:last-child')?.click();
     fixture.detectChanges();
 
-    setField(host, '#register-name', 'Test User');
+    setField(host, '#register-prenom', 'Test');
+    setField(host, '#register-nom', 'User');
+    setField(host, '#register-date-naissance', '1990-05-12');
     setField(host, '#register-email', 'test@example.com');
     setField(host, '#register-password', 'correct horse');
     setField(host, '#register-confirm-password', 'correct horse');
@@ -53,7 +55,9 @@ describe('Auth', () => {
     const http = TestBed.inject(HttpTestingController);
     const request = http.expectOne('http://localhost:3000/auth/register');
     expect(request.request.body).toEqual({
-      name: 'Test User',
+      prenom: 'Test',
+      nom: 'User',
+      date_naissance: '1990-05-12',
       email: 'test@example.com',
       password: 'correct horse',
     });
@@ -81,7 +85,9 @@ describe('Auth', () => {
     host.querySelector<HTMLButtonElement>('.mode-switch button:last-child')?.click();
     fixture.detectChanges();
 
-    setField(host, '#register-name', 'Test User');
+    setField(host, '#register-prenom', 'Test');
+    setField(host, '#register-nom', 'User');
+    setField(host, '#register-date-naissance', '1990-05-12');
     setField(host, '#register-email', 'test@example.com');
     setField(host, '#register-password', 'correct horse');
     setField(host, '#register-confirm-password', 'different password');
@@ -90,6 +96,29 @@ describe('Auth', () => {
 
     expect(host.querySelector('.field-error')?.textContent).toContain(
       'Les mots de passe doivent être identiques.',
+    );
+    TestBed.inject(HttpTestingController).expectNone('http://localhost:3000/auth/register');
+  });
+
+  it('rejects a birth date in the future', () => {
+    const fixture = TestBed.createComponent(Auth);
+    const host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    host.querySelector<HTMLButtonElement>('.mode-switch button:last-child')?.click();
+    fixture.detectChanges();
+
+    const futureDate = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    setField(host, '#register-prenom', 'Test');
+    setField(host, '#register-nom', 'User');
+    setField(host, '#register-date-naissance', futureDate);
+    setField(host, '#register-email', 'test@example.com');
+    setField(host, '#register-password', 'correct horse');
+    setField(host, '#register-confirm-password', 'correct horse');
+    submitForm(host);
+    fixture.detectChanges();
+
+    expect(host.querySelector('#register-date-naissance-error')?.textContent).toContain(
+      'qui n’est pas dans le futur.',
     );
     TestBed.inject(HttpTestingController).expectNone('http://localhost:3000/auth/register');
   });
@@ -118,5 +147,13 @@ const authResponse: AuthResponse = {
   access_token: 'registered-token',
   token_type: 'Bearer',
   expires_in: 3600,
-  user: { id: 21, name: 'Test User', email: 'test@example.com', role: 'client' },
+  user: {
+    id: 21,
+    name: 'Test User',
+    prenom: 'Test',
+    nom: 'User',
+    date_naissance: '1990-05-12',
+    email: 'test@example.com',
+    role: 'client',
+  },
 };

@@ -169,6 +169,11 @@ function isStoredSession(value: unknown): value is StoredSession {
     typeof user.id === 'number' &&
     'name' in user &&
     typeof user.name === 'string' &&
+    (!('prenom' in user) || typeof user.prenom === 'string' || user.prenom === null) &&
+    (!('nom' in user) || typeof user.nom === 'string') &&
+    (!('date_naissance' in user) ||
+      typeof user.date_naissance === 'string' ||
+      user.date_naissance === null) &&
     'email' in user &&
     typeof user.email === 'string' &&
     'role' in user &&

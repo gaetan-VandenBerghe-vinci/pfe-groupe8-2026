@@ -30,6 +30,7 @@ export class Auth {
   protected readonly mode = signal<AuthMode>('login');
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+  protected readonly dateAujourdhui = formatDateAujourdhui();
 
   protected readonly loginForm = new FormGroup({
     email: new FormControl('', {
@@ -41,9 +42,17 @@ export class Auth {
 
   protected readonly registerForm = new FormGroup(
     {
-      name: new FormControl('', {
+      prenom: new FormControl('', {
         nonNullable: true,
         validators: [Validators.required, Validators.maxLength(100)],
+      }),
+      nom: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required, Validators.maxLength(100)],
+      }),
+      date_naissance: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required, dateNaissanceValide],
       }),
       email: new FormControl('', {
         nonNullable: true,
@@ -89,11 +98,11 @@ export class Auth {
       return;
     }
 
-    const { name, email, password } = this.registerForm.getRawValue();
+    const { prenom, nom, date_naissance, email, password } = this.registerForm.getRawValue();
     this.loading.set(true);
     this.errorMessage.set(null);
     this.auth
-      .register({ name, email, password })
+      .register({ prenom: prenom.trim(), nom: nom.trim(), date_naissance, email, password })
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
         next: (response) => this.onAuthenticated(response),
@@ -141,6 +150,33 @@ const samePasswords: ValidatorFn = (control: AbstractControl): ValidationErrors 
 
   return !confirmation || password === confirmation ? null : { passwordMismatch: true };
 };
+
+const dateNaissanceValide: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
+  const value: unknown = control.value;
+  if (typeof value !== 'string' || value === '') {
+    return null;
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return { invalidDate: true };
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+  if (parsedDate.toISOString().slice(0, 10) !== value) {
+    return { invalidDate: true };
+  }
+
+  return value <= formatDateAujourdhui() ? null : { futureDate: true };
+};
+
+function formatDateAujourdhui(): string {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 function readErrorMessage(error: unknown): string {
   if (!(error instanceof HttpErrorResponse)) {
