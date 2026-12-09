@@ -71,11 +71,6 @@ export interface ActiviteCatalogue {
   formules: FormuleAbonnement[];
 }
 
-export interface CheckoutAbonnement {
-  paiement_abonnement_id: number;
-  checkout_url: string;
-}
-
 export interface EtatPaiementAbonnement {
   statut: 'en_attente' | 'en_attente_comptoir' | 'paye' | 'echoue' | 'annule' | 'expire';
   reservation_effectuee: boolean | null;

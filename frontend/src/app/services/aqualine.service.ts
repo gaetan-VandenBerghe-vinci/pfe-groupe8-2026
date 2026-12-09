@@ -8,7 +8,6 @@ import {
   CoordonneesInvite,
   CreditsReservation,
   ActiviteCatalogue,
-  CheckoutAbonnement,
   EtatPaiementAbonnement,
   JourFerie,
   ModePaiement,
@@ -111,13 +110,6 @@ export class AqualineService {
     return this.http.get<ActiviteCatalogue[]>(`${API_BASE_URL}/abonnements`);
   }
 
-  acheterAbonnement(abonnementId: number, seanceId: number): Observable<CheckoutAbonnement> {
-    return this.http.post<CheckoutAbonnement>(`${API_BASE_URL}/abonnements`, {
-      abonnement_id: abonnementId,
-      seance_id: seanceId,
-    });
-  }
-
   simulerPaiementAbonnement(
     abonnementId: number,
     seanceId: number,
@@ -135,12 +127,6 @@ export class AqualineService {
       inscription_seance_id: inscriptionId,
       ...(jeton ? { jeton } : {}),
     });
-  }
-
-  obtenirEtatPaiementAbonnement(paiementAbonnementId: number): Observable<EtatPaiementAbonnement> {
-    return this.http.get<EtatPaiementAbonnement>(
-      `${API_BASE_URL}/abonnements/paiements/${paiementAbonnementId}`,
-    );
   }
 
   souscrireAbonnementDemo(

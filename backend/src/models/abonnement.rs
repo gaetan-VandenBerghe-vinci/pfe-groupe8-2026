@@ -38,12 +38,6 @@ pub struct SimulerPaiementAbonnementRequest {
 }
 
 #[derive(Serialize)]
-pub struct CheckoutAbonnementResponse {
-    pub paiement_abonnement_id: i64,
-    pub checkout_url: String,
-}
-
-#[derive(Serialize)]
 pub struct EtatPaiementAbonnementResponse {
     pub statut: String,
     pub reservation_effectuee: Option<bool>,

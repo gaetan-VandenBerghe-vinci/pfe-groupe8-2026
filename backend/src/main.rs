@@ -42,9 +42,6 @@ async fn main() {
         db: pool,
         jwt_secret,
         notifications,
-        mollie_api_key: std::env::var("MOLLIE_API_KEY").ok(),
-        mollie_webhook_url: std::env::var("MOLLIE_WEBHOOK_URL").ok(),
-        mollie_return_url: std::env::var("MOLLIE_RETURN_URL").ok(),
     };
 
     // build our application with a multiple route

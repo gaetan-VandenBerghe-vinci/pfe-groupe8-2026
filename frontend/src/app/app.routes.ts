@@ -123,11 +123,5 @@ export const routes: Routes = [
     title: 'Paiement | Kineline',
     loadComponent: () => import('./pages/paiement/paiement').then((module) => module.Paiement),
   },
-  {
-    path: 'paiement/retour',
-    title: 'Paiement | Kineline',
-    loadComponent: () =>
-      import('./pages/paiement/paiement-retour').then((module) => module.PaiementRetour),
-  },
   { path: '**', redirectTo: '' },
 ];

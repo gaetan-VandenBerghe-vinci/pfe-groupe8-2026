@@ -1,25 +1,23 @@
 use axum::{
-    Form, Json,
-    extract::{Path, State},
+    Json,
+    extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
 use chrono::{Duration, NaiveDate};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sqlx::{FromRow, Postgres, Transaction};
 
 use crate::{
     auth::authenticated_client_id,
     models::abonnement::{
-        AcheterAbonnementRequest, CheckoutAbonnementResponse, EtatPaiementAbonnementResponse,
-        ModePaiementAbonnement, SimulerPaiementAbonnementRequest,
+        AcheterAbonnementRequest, EtatPaiementAbonnementResponse, ModePaiementAbonnement,
+        SimulerPaiementAbonnementRequest,
     },
     models::reservation::SimulerPaiementReservationRequest,
     services::reservations::{self, ReservationErreur},
     state::AppState,
 };
-
-const MOLLIE_API_URL: &str = "https://api.mollie.com/v2";
 
 #[derive(Debug)]
 pub enum PaiementErreur {
@@ -37,10 +35,7 @@ pub enum PaiementErreur {
     DejaReservee,
     PeriodeFermeture,
     PaiementEnCours,
-    PaiementNonConfigure,
     PaiementIntrouvable,
-    PaiementMollieIndisponible,
-    PaiementMollieInvalide,
     SimulationIndisponible,
     ErreurBase(sqlx::Error),
 }
@@ -130,25 +125,10 @@ impl IntoResponse for PaiementErreur {
                 "paiement_en_cours",
                 "Un paiement est déjà en cours pour cette séance.",
             ),
-            Self::PaiementNonConfigure => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "paiement_non_configure",
-                "Le paiement en ligne n'est pas encore configuré.",
-            ),
             Self::PaiementIntrouvable => (
                 StatusCode::NOT_FOUND,
                 "paiement_introuvable",
                 "Ce paiement n'existe pas.",
-            ),
-            Self::PaiementMollieIndisponible => (
-                StatusCode::BAD_GATEWAY,
-                "paiement_indisponible",
-                "Le service de paiement est momentanément indisponible.",
-            ),
-            Self::PaiementMollieInvalide => (
-                StatusCode::BAD_GATEWAY,
-                "paiement_invalide",
-                "La réponse du service de paiement est invalide.",
             ),
             Self::SimulationIndisponible => (
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -197,162 +177,11 @@ struct PaiementAbonnement {
     client_id: i32,
     abonnement_id: i32,
     seance_id: i32,
-    prix_centimes: i32,
-    mollie_payment_id: Option<String>,
     statut: String,
     ligne_abonnement_id: Option<i32>,
     reservation_effectuee: Option<bool>,
     reservation_erreur: Option<String>,
     activite: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct MollieCreateRequest {
-    amount: MontantMollie,
-    description: String,
-    redirect_url: String,
-    webhook_url: String,
-    locale: &'static str,
-    metadata: MetadataMollie,
-}
-
-#[derive(Serialize, Deserialize)]
-struct MontantMollie {
-    currency: String,
-    value: String,
-}
-
-#[derive(Serialize)]
-struct MetadataMollie {
-    paiement_abonnement_id: i64,
-}
-
-#[derive(Deserialize)]
-struct PaiementMollie {
-    id: String,
-    status: String,
-    amount: MontantMollie,
-    #[serde(rename = "_links")]
-    links: Option<LienMollie>,
-}
-
-#[derive(Deserialize)]
-struct LienMollie {
-    checkout: Option<LienCheckout>,
-}
-
-#[derive(Deserialize)]
-struct LienCheckout {
-    href: String,
-}
-
-#[derive(Deserialize)]
-pub struct WebhookMollie {
-    id: String,
-}
-
-pub async fn creer_checkout(
-    State(state): State<AppState>,
-    headers: axum::http::HeaderMap,
-    Json(requete): Json<AcheterAbonnementRequest>,
-) -> Result<(StatusCode, Json<CheckoutAbonnementResponse>), PaiementErreur> {
-    let client_id = authenticated_client_id(&headers, &state.jwt_secret)
-        .map_err(|_| PaiementErreur::NonAuthentifie)?;
-    if requete.abonnement_id <= 0 || requete.seance_id <= 0 {
-        return Err(PaiementErreur::RequeteInvalide);
-    }
-    let api_key = state
-        .mollie_api_key
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-        .ok_or(PaiementErreur::PaiementNonConfigure)?;
-    let webhook_url = state
-        .mollie_webhook_url
-        .as_deref()
-        .filter(|value| value.starts_with("https://"))
-        .ok_or(PaiementErreur::PaiementNonConfigure)?;
-    let return_url = state
-        .mollie_return_url
-        .as_deref()
-        .filter(|value| value.starts_with("http://") || value.starts_with("https://"))
-        .ok_or(PaiementErreur::PaiementNonConfigure)?;
-
-    let preparation = preparer_paiement(&state, client_id, &requete, false, None).await?;
-    if let Some(checkout_url) = preparation.checkout_url {
-        return Ok((
-            StatusCode::OK,
-            Json(CheckoutAbonnementResponse {
-                paiement_abonnement_id: preparation.paiement_abonnement_id,
-                checkout_url,
-            }),
-        ));
-    }
-
-    let paiement_abonnement_id = preparation.paiement_abonnement_id;
-    let create_request = MollieCreateRequest {
-        amount: MontantMollie {
-            currency: "EUR".to_owned(),
-            value: montant_euros(preparation.prix_centimes),
-        },
-        description: format!("Abonnement Kineline #{paiement_abonnement_id}"),
-        redirect_url: url_retour(return_url, paiement_abonnement_id),
-        webhook_url: webhook_url.to_owned(),
-        locale: "fr_BE",
-        metadata: MetadataMollie {
-            paiement_abonnement_id,
-        },
-    };
-
-    let paiement_mollie = match creer_paiement_mollie(api_key, &create_request).await {
-        Ok(paiement) => paiement,
-        Err(error) => {
-            let _ = sqlx::query(
-                "UPDATE paiements_abonnements
-                 SET statut = 'echoue', date_modification = CURRENT_TIMESTAMP
-                 WHERE paiement_abonnement_id = $1",
-            )
-            .bind(paiement_abonnement_id)
-            .execute(&state.db)
-            .await;
-            return Err(error);
-        }
-    };
-    let checkout_url = paiement_mollie
-        .links
-        .as_ref()
-        .and_then(|links| links.checkout.as_ref())
-        .map(|checkout| checkout.href.clone())
-        .filter(|url| url.starts_with("https://"))
-        .ok_or(PaiementErreur::PaiementMollieInvalide)?;
-
-    if !identifiant_mollie_valide(&paiement_mollie.id)
-        || paiement_mollie.amount.currency != "EUR"
-        || montant_centimes(&paiement_mollie.amount.value) != Some(preparation.prix_centimes)
-    {
-        return Err(PaiementErreur::PaiementMollieInvalide);
-    }
-
-    sqlx::query(
-        "UPDATE paiements_abonnements
-         SET mollie_payment_id = $2,
-             checkout_url = $3,
-             date_modification = CURRENT_TIMESTAMP
-         WHERE paiement_abonnement_id = $1",
-    )
-    .bind(paiement_abonnement_id)
-    .bind(paiement_mollie.id)
-    .bind(&checkout_url)
-    .execute(&state.db)
-    .await?;
-
-    Ok((
-        StatusCode::CREATED,
-        Json(CheckoutAbonnementResponse {
-            paiement_abonnement_id,
-            checkout_url,
-        }),
-    ))
 }
 
 pub async fn simuler_paiement(
@@ -375,7 +204,7 @@ pub async fn simuler_paiement(
         abonnement_id: requete.abonnement_id,
         seance_id: requete.seance_id,
     };
-    let preparation = preparer_paiement(&state, client_id, &achat, true, Some(mode)).await?;
+    let preparation = preparer_paiement(&state, client_id, &achat, mode).await?;
     activer_paiement_simule(
         &state,
         client_id,
@@ -446,16 +275,13 @@ pub async fn simuler_paiement_reservation(
 
 struct PreparationPaiement {
     paiement_abonnement_id: i64,
-    prix_centimes: i32,
-    checkout_url: Option<String>,
 }
 
 async fn preparer_paiement(
     state: &AppState,
     client_id: i32,
     requete: &AcheterAbonnementRequest,
-    simulation: bool,
-    mode_paiement: Option<&str>,
+    mode_paiement: &str,
 ) -> Result<PreparationPaiement, PaiementErreur> {
     if requete.abonnement_id <= 0 || requete.seance_id <= 0 {
         return Err(PaiementErreur::RequeteInvalide);
@@ -571,8 +397,8 @@ async fn preparer_paiement(
         return Err(PaiementErreur::FormuleNeCouvrePasLaSeance);
     }
 
-    let paiement_en_attente = sqlx::query_as::<_, (i64, i32, Option<String>)>(
-        "SELECT paiement_abonnement_id, abonnement_id, checkout_url
+    let paiement_en_attente = sqlx::query_scalar::<_, i64>(
+        "SELECT paiement_abonnement_id
          FROM paiements_abonnements
          WHERE client_id = $1 AND seance_id = $2 AND statut = 'en_attente'
          ORDER BY date_creation DESC
@@ -583,117 +409,29 @@ async fn preparer_paiement(
     .bind(requete.seance_id)
     .fetch_optional(&mut *transaction)
     .await?;
-    if let Some((id, abonnement_id, checkout_url)) = paiement_en_attente {
-        match (
-            simulation,
-            abonnement_id == formule.abonnement_id,
-            checkout_url,
-        ) {
-            (true, _, _) => return Err(PaiementErreur::PaiementEnCours),
-            (false, true, Some(checkout_url)) if checkout_url.starts_with("https://") => {
-                transaction.commit().await?;
-                return Ok(PreparationPaiement {
-                    paiement_abonnement_id: id,
-                    prix_centimes: formule.prix_centimes,
-                    checkout_url: Some(checkout_url),
-                });
-            }
-            _ => return Err(PaiementErreur::PaiementEnCours),
-        }
+    if paiement_en_attente.is_some() {
+        return Err(PaiementErreur::PaiementEnCours);
     }
 
     let paiement_abonnement_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO paiements_abonnements (
-             client_id, abonnement_id, seance_id, prix_centimes
+             client_id, abonnement_id, seance_id, prix_centimes, mode_paiement
          )
-         VALUES ($1, $2, $3, $4)
+         VALUES ($1, $2, $3, $4, $5)
          RETURNING paiement_abonnement_id",
     )
     .bind(client_id)
     .bind(formule.abonnement_id)
     .bind(requete.seance_id)
     .bind(formule.prix_centimes)
+    .bind(mode_paiement)
     .fetch_one(&mut *transaction)
     .await?;
-    if let Some(mode_paiement) = mode_paiement {
-        sqlx::query(
-            "UPDATE paiements_abonnements
-             SET mode_paiement = $2
-             WHERE paiement_abonnement_id = $1",
-        )
-        .bind(paiement_abonnement_id)
-        .bind(mode_paiement)
-        .execute(&mut *transaction)
-        .await?;
-    }
     transaction.commit().await?;
 
     Ok(PreparationPaiement {
         paiement_abonnement_id,
-        prix_centimes: formule.prix_centimes,
-        checkout_url: None,
     })
-}
-
-pub async fn obtenir_etat_paiement(
-    State(state): State<AppState>,
-    Path(paiement_abonnement_id): Path<i64>,
-    headers: axum::http::HeaderMap,
-) -> Result<Json<EtatPaiementAbonnementResponse>, PaiementErreur> {
-    let client_id = authenticated_client_id(&headers, &state.jwt_secret)
-        .map_err(|_| PaiementErreur::NonAuthentifie)?;
-    let paiement = charger_paiement_client(&state, paiement_abonnement_id, client_id).await?;
-
-    match paiement.mollie_payment_id.as_deref() {
-        Some(payment_id)
-            if paiement.statut == "en_attente" || paiement.reservation_effectuee.is_none() =>
-        {
-            let api_key = state
-                .mollie_api_key
-                .as_deref()
-                .ok_or(PaiementErreur::PaiementNonConfigure)?;
-            let paiement_mollie = lire_paiement_mollie(api_key, payment_id).await?;
-            synchroniser_paiement(&state, paiement_mollie).await?;
-        }
-        _ => {}
-    }
-
-    let paiement = charger_paiement_client(&state, paiement_abonnement_id, client_id).await?;
-    Ok(Json(EtatPaiementAbonnementResponse {
-        statut: paiement.statut,
-        reservation_effectuee: paiement.reservation_effectuee,
-        code_erreur: paiement.reservation_erreur,
-        activite: paiement.activite,
-    }))
-}
-
-pub async fn webhook_mollie(
-    State(state): State<AppState>,
-    Form(webhook): Form<WebhookMollie>,
-) -> Result<StatusCode, PaiementErreur> {
-    if !identifiant_mollie_valide(&webhook.id) {
-        return Ok(StatusCode::OK);
-    }
-
-    let paiement_existant = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (
-             SELECT 1 FROM paiements_abonnements WHERE mollie_payment_id = $1
-         )",
-    )
-    .bind(&webhook.id)
-    .fetch_one(&state.db)
-    .await?;
-    if !paiement_existant {
-        return Ok(StatusCode::OK);
-    }
-
-    let api_key = state
-        .mollie_api_key
-        .as_deref()
-        .ok_or(PaiementErreur::PaiementNonConfigure)?;
-    let paiement_mollie = lire_paiement_mollie(api_key, &webhook.id).await?;
-    synchroniser_paiement(&state, paiement_mollie).await?;
-    Ok(StatusCode::OK)
 }
 
 async fn charger_paiement_client(
@@ -706,8 +444,6 @@ async fn charger_paiement_client(
                 p.client_id,
                 p.abonnement_id,
                 p.seance_id,
-                p.prix_centimes,
-                p.mollie_payment_id,
                 p.statut,
                 p.ligne_abonnement_id,
                 p.reservation_effectuee,
@@ -726,125 +462,6 @@ async fn charger_paiement_client(
     .ok_or(PaiementErreur::PaiementIntrouvable)
 }
 
-async fn creer_paiement_mollie(
-    api_key: &str,
-    request: &MollieCreateRequest,
-) -> Result<PaiementMollie, PaiementErreur> {
-    let response = reqwest::Client::new()
-        .post(format!("{MOLLIE_API_URL}/payments"))
-        .bearer_auth(api_key)
-        .json(request)
-        .send()
-        .await
-        .map_err(|error| {
-            eprintln!("Erreur de connexion à Mollie: {error}");
-            PaiementErreur::PaiementMollieIndisponible
-        })?;
-    let response = response.error_for_status().map_err(|error| {
-        eprintln!("Mollie a refusé la création du paiement: {error}");
-        PaiementErreur::PaiementMollieIndisponible
-    })?;
-    response.json::<PaiementMollie>().await.map_err(|error| {
-        eprintln!("Réponse de création Mollie invalide: {error}");
-        PaiementErreur::PaiementMollieInvalide
-    })
-}
-
-async fn lire_paiement_mollie(
-    api_key: &str,
-    payment_id: &str,
-) -> Result<PaiementMollie, PaiementErreur> {
-    if !identifiant_mollie_valide(payment_id) {
-        return Err(PaiementErreur::PaiementMollieInvalide);
-    }
-    let response = reqwest::Client::new()
-        .get(format!("{MOLLIE_API_URL}/payments/{payment_id}"))
-        .bearer_auth(api_key)
-        .send()
-        .await
-        .map_err(|error| {
-            eprintln!("Erreur de lecture du paiement Mollie: {error}");
-            PaiementErreur::PaiementMollieIndisponible
-        })?;
-    let response = response.error_for_status().map_err(|error| {
-        eprintln!("Mollie n'a pas pu lire le paiement: {error}");
-        PaiementErreur::PaiementMollieIndisponible
-    })?;
-    response.json::<PaiementMollie>().await.map_err(|error| {
-        eprintln!("Réponse de lecture Mollie invalide: {error}");
-        PaiementErreur::PaiementMollieInvalide
-    })
-}
-
-async fn synchroniser_paiement(
-    state: &AppState,
-    paiement_mollie: PaiementMollie,
-) -> Result<(), PaiementErreur> {
-    let mut transaction = state.db.begin().await?;
-    let Some(paiement) = sqlx::query_as::<_, PaiementAbonnement>(
-        "SELECT p.paiement_abonnement_id,
-                p.client_id,
-                p.abonnement_id,
-                p.seance_id,
-                p.prix_centimes,
-                p.mollie_payment_id,
-                p.statut,
-                p.ligne_abonnement_id,
-                p.reservation_effectuee,
-                p.reservation_erreur,
-                ts.code AS activite
-         FROM paiements_abonnements AS p
-         JOIN abonnements AS a ON a.abonnement_id = p.abonnement_id
-         JOIN type_sports AS ts ON ts.type_sport_id = a.type_sport_id
-         WHERE p.mollie_payment_id = $1
-         FOR UPDATE OF p",
-    )
-    .bind(&paiement_mollie.id)
-    .fetch_optional(&mut *transaction)
-    .await?
-    else {
-        return Ok(());
-    };
-    if paiement_mollie.amount.currency != "EUR"
-        || montant_centimes(&paiement_mollie.amount.value) != Some(paiement.prix_centimes)
-    {
-        return Err(PaiementErreur::PaiementMollieInvalide);
-    }
-
-    if paiement_mollie.status == "paid" && paiement.ligne_abonnement_id.is_none() {
-        let ligne_abonnement_id =
-            creer_ligne_abonnement(&mut transaction, &paiement, "regle").await?;
-        sqlx::query(
-            "UPDATE paiements_abonnements
-             SET statut = 'paye',
-                 ligne_abonnement_id = $2,
-                 date_modification = CURRENT_TIMESTAMP
-             WHERE paiement_abonnement_id = $1",
-        )
-        .bind(paiement.paiement_abonnement_id)
-        .bind(ligne_abonnement_id)
-        .execute(&mut *transaction)
-        .await?;
-    } else if paiement.statut != "paye" {
-        sqlx::query(
-            "UPDATE paiements_abonnements
-             SET statut = $2,
-                 date_modification = CURRENT_TIMESTAMP
-             WHERE paiement_abonnement_id = $1",
-        )
-        .bind(paiement.paiement_abonnement_id)
-        .bind(statut_interne(&paiement_mollie.status))
-        .execute(&mut *transaction)
-        .await?;
-    }
-    transaction.commit().await?;
-
-    if paiement_mollie.status == "paid" {
-        finaliser_reservation(state, paiement).await?;
-    }
-    Ok(())
-}
-
 async fn activer_paiement_simule(
     state: &AppState,
     client_id: i32,
@@ -858,8 +475,6 @@ async fn activer_paiement_simule(
                 p.client_id,
                 p.abonnement_id,
                 p.seance_id,
-                p.prix_centimes,
-                p.mollie_payment_id,
                 p.statut,
                 p.ligne_abonnement_id,
                 p.reservation_effectuee,
@@ -1057,41 +672,6 @@ fn code_erreur_reservation(error: &ReservationErreur) -> &'static str {
     }
 }
 
-fn statut_interne(statut_mollie: &str) -> &'static str {
-    match statut_mollie {
-        "paid" => "paye",
-        "failed" => "echoue",
-        "canceled" => "annule",
-        "expired" => "expire",
-        _ => "en_attente",
-    }
-}
-
-fn montant_euros(centimes: i32) -> String {
-    format!("{}.{:02}", centimes / 100, centimes % 100)
-}
-
-fn montant_centimes(montant: &str) -> Option<i32> {
-    let (euros, centimes) = montant.split_once('.')?;
-    if centimes.len() != 2 || !euros.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let euros = euros.parse::<i32>().ok()?;
-    let centimes = centimes.parse::<i32>().ok()?;
-    euros.checked_mul(100)?.checked_add(centimes)
-}
-
-fn identifiant_mollie_valide(payment_id: &str) -> bool {
-    payment_id.strip_prefix("tr_").is_some_and(|suffix| {
-        !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
-    })
-}
-
-fn url_retour(base: &str, paiement_abonnement_id: i64) -> String {
-    let separator = if base.contains('?') { '&' } else { '?' };
-    format!("{base}{separator}commande_id={paiement_abonnement_id}")
-}
-
 pub(crate) async fn date_locale(
     transaction: &mut Transaction<'_, Postgres>,
 ) -> Result<NaiveDate, sqlx::Error> {
@@ -1104,67 +684,13 @@ pub(crate) async fn date_locale(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        PaiementErreur, creer_checkout, identifiant_mollie_valide, montant_centimes, montant_euros,
-        simuler_paiement, statut_interne,
-    };
+    use super::{PaiementErreur, simuler_paiement};
     use crate::{
-        models::abonnement::{
-            AcheterAbonnementRequest, ModePaiementAbonnement, SimulerPaiementAbonnementRequest,
-        },
+        models::abonnement::{ModePaiementAbonnement, SimulerPaiementAbonnementRequest},
         state::AppState,
     };
     use axum::{Json, extract::State, http::HeaderMap};
     use sqlx::postgres::PgPoolOptions;
-
-    #[test]
-    fn convertit_les_montants_sans_flottants() {
-        assert_eq!(montant_euros(10_750), "107.50");
-        assert_eq!(montant_centimes("107.50"), Some(10_750));
-        assert_eq!(montant_centimes("107.5"), None);
-        assert_eq!(montant_centimes("x.50"), None);
-    }
-
-    #[test]
-    fn ne_fait_confiance_qu_aux_statuts_mollie_connus() {
-        assert_eq!(statut_interne("paid"), "paye");
-        assert_eq!(statut_interne("canceled"), "annule");
-        assert_eq!(statut_interne("unknown"), "en_attente");
-    }
-
-    #[test]
-    fn valide_la_forme_des_identifiants_mollie() {
-        assert!(identifiant_mollie_valide("tr_5B8cwPMGnU"));
-        assert!(!identifiant_mollie_valide("tr_"));
-        assert!(!identifiant_mollie_valide("https://example.test"));
-    }
-
-    #[tokio::test]
-    async fn checkout_refuse_une_requete_sans_jwt() {
-        let state = AppState {
-            db: PgPoolOptions::new()
-                .connect_lazy("postgres://test:test@127.0.0.1/test")
-                .unwrap(),
-            jwt_secret: "test-secret-with-at-least-32-bytes".to_owned(),
-            notifications:
-                crate::services::notifications::ServiceNotifications::depuis_configuration()
-                    .unwrap(),
-            mollie_api_key: None,
-            mollie_webhook_url: None,
-            mollie_return_url: None,
-        };
-        let result = creer_checkout(
-            State(state),
-            HeaderMap::new(),
-            Json(AcheterAbonnementRequest {
-                abonnement_id: 1,
-                seance_id: 1,
-            }),
-        )
-        .await;
-
-        assert!(matches!(result, Err(PaiementErreur::NonAuthentifie)));
-    }
 
     #[tokio::test]
     async fn simulation_refuse_une_requete_sans_jwt() {
@@ -1176,9 +702,6 @@ mod tests {
             notifications:
                 crate::services::notifications::ServiceNotifications::depuis_configuration()
                     .unwrap(),
-            mollie_api_key: None,
-            mollie_webhook_url: None,
-            mollie_return_url: None,
         };
         let result = simuler_paiement(
             State(state),
