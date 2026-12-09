@@ -3,16 +3,6 @@ import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LangueService } from '../services/langue.service';
 
-interface ClickBubble {
-  id: number;
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-  size: number;
-  delay: number;
-}
-
 interface ActiviteAquatique {
   id: 'aquabike' | 'aquapower' | 'aquagym';
   numero: string;
@@ -32,13 +22,10 @@ interface ActiviteAquatique {
   imports: [NgOptimizedImage, RouterLink],
   templateUrl: './home.html',
   styleUrl: './home.scss',
-  host: { '(document:click)': 'afficherBulles($event)' },
 })
 export class Home {
   protected readonly langue = inject(LangueService);
   imageManquante = signal<Record<string, boolean>>({});
-  bulles = signal<ClickBubble[]>([]);
-  private prochaineBulleId = 0;
 
   activites: ActiviteAquatique[] = [
     {
@@ -87,35 +74,5 @@ export class Home {
 
   marquerImageAbsente(id: string): void {
     this.imageManquante.update((images) => ({ ...images, [id]: true }));
-  }
-
-  afficherBulles(event: MouseEvent): void {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-
-    const idDepart = this.prochaineBulleId;
-    const nouvellesBulles = Array.from({ length: 9 }, (_, index) => {
-      const angle = (index / 9) * Math.PI * 2;
-      const distance = 24 + Math.random() * 28;
-
-      return {
-        id: idDepart + index,
-        x: event.clientX,
-        y: event.clientY,
-        dx: Math.cos(angle) * distance,
-        dy: Math.sin(angle) * distance,
-        size: 5 + Math.random() * 7,
-        delay: Math.random() * 90,
-      };
-    });
-
-    this.prochaineBulleId += nouvellesBulles.length;
-    this.bulles.update((bulles) => [...bulles, ...nouvellesBulles]);
-
-    window.setTimeout(() => {
-      const ids = new Set(nouvellesBulles.map((bulle) => bulle.id));
-      this.bulles.update((bulles) => bulles.filter((bulle) => !ids.has(bulle.id)));
-    }, 850);
   }
 }

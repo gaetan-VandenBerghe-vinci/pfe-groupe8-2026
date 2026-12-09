@@ -1,19 +1,4 @@
 <div class="page">
-  <div class="click-bubbles" aria-hidden="true">
-    @for (bulle of bulles(); track bulle.id) {
-      <span
-        class="click-bubble"
-        [style.left.px]="bulle.x"
-        [style.top.px]="bulle.y"
-        [style.width.px]="bulle.size"
-        [style.height.px]="bulle.size"
-        [style.--dx]="bulle.dx + 'px'"
-        [style.--dy]="bulle.dy + 'px'"
-        [style.animation-delay.ms]="bulle.delay"
-      ></span>
-    }
-  </div>
-
   <section class="intro-hero">
     <div class="intro-content">
       <span class="eyebrow">{{ langue.t('home.eyebrow') }}</span>

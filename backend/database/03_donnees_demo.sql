@@ -105,6 +105,7 @@ WITH clients_actifs AS (
 reservations_demo AS (
     SELECT s.seance_id,
            s.heure_debut,
+           ts.code AS sport_code,
            ca.client_id,
            ca.rang_client,
            ROW_NUMBER() OVER (
@@ -113,6 +114,7 @@ reservations_demo AS (
            )::integer AS rang_seance
     FROM seances AS s
     JOIN creneaux_recurrents AS cr ON cr.creneau_recurrent_id = s.creneau_recurrent_id
+    JOIN type_sports AS ts ON ts.type_sport_id = cr.type_sport_id
     CROSS JOIN clients_actifs AS ca
     WHERE s.etat = 'scheduled'
       AND s.date < (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Brussels')::date
@@ -120,7 +122,11 @@ reservations_demo AS (
 INSERT INTO inscriptions_seances (seance_id, client_id, client_reservant_id, date_inscription)
 SELECT seance_id, client_id, client_id, heure_debut - INTERVAL '2 days'
 FROM reservations_demo
-WHERE MOD(rang_seance + rang_client, 4) = 0;
+WHERE CASE sport_code
+    WHEN 'aquabike' THEN MOD(rang_seance + rang_client, 2) = 0
+    WHEN 'aquapower' THEN MOD(rang_seance + rang_client, 3) = 0
+    ELSE MOD(rang_seance + rang_client, 5) = 0
+END;
 
 -- ---------------------------------------------------------------------
 -- 5. Liste d'attente : une séance Aquabike à venir (dans 3 jours ou plus)

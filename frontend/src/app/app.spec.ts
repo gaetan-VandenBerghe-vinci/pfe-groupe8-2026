@@ -1089,4 +1089,19 @@ describe('App', () => {
     await fixture.whenStable();
     expect(router.url).toBe('/abonnements');
   });
+
+  it('affiche les bulles au clic sur n’importe quelle page', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/abonnements');
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelectorAll('.click-bubble')).toHaveLength(0);
+
+    document.dispatchEvent(new MouseEvent('click', { clientX: 120, clientY: 240 }));
+    await fixture.whenStable();
+
+    expect(page.querySelectorAll('.click-bubble')).toHaveLength(9);
+  });
 });
