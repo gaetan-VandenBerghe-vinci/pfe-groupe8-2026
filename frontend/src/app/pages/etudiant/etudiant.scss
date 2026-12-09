@@ -263,10 +263,6 @@
     font-size: 0.83rem;
     font-weight: 700;
   }
-}
-
-.guest-input-row {
-  gap: 0.55rem;
 
   input {
     width: 100%;
@@ -282,6 +278,10 @@
       outline-offset: 2px;
     }
   }
+}
+
+.guest-input-row {
+  gap: 0.55rem;
 }
 
 .button-primary {
