@@ -87,6 +87,7 @@ pub struct ClientGestionnaire {
     pub nom: String,
     pub email: String,
     pub role: Role,
+    pub a_reservation_recente: bool,
 }
 
 #[derive(Serialize, FromRow)]

@@ -56,6 +56,8 @@ export interface ClientGestionnaire {
   client_id: number;
   nom: string;
   email: string;
+  role?: string;
+  a_reservation_recente?: boolean;
 }
 
 export interface InscriptionGestionnaire {

@@ -256,9 +256,23 @@ async fn lister_clients_gestionnaire(
         .await?;
 
     let clients = sqlx::query_as::<_, ClientGestionnaire>(
-        "SELECT client_id, nom, email, role
-         FROM clients
-         ORDER BY nom, email",
+        "WITH clients_ayant_reserve AS (
+             SELECT DISTINCT i.client_id
+             FROM inscriptions_seances AS i
+             JOIN seances AS s ON s.seance_id = i.seance_id
+             WHERE i.client_id IS NOT NULL
+               AND i.date_annulation IS NULL
+               AND s.etat = 'scheduled'
+               AND s.date >= CURRENT_DATE - 89
+         )
+         SELECT c.client_id,
+                c.nom,
+                c.email,
+                c.role,
+                (car.client_id IS NOT NULL) AS a_reservation_recente
+         FROM clients AS c
+         LEFT JOIN clients_ayant_reserve AS car ON car.client_id = c.client_id
+         ORDER BY c.nom, c.email",
     )
     .fetch_all(&etat_application.db)
     .await
@@ -327,15 +341,15 @@ async fn lister_statistiques_gestionnaire(
              WHERE i.client_id IS NOT NULL
                AND i.date_annulation IS NULL
                AND s.etat = 'scheduled'
-               AND s.date BETWEEN $1 AND $2
+               AND s.date >= $1
          )
          SELECT COUNT(*)::bigint,
                 COUNT(*) FILTER (WHERE car.client_id IS NOT NULL)::bigint
          FROM clients AS c
-         LEFT JOIN clients_ayant_reserve AS car ON car.client_id = c.client_id",
+         LEFT JOIN clients_ayant_reserve AS car ON car.client_id = c.client_id
+         WHERE c.role = 'client'",
     )
     .bind(periode_debut)
-    .bind(periode_fin)
     .fetch_one(&etat_application.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

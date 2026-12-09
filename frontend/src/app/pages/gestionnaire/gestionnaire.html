@@ -501,6 +501,7 @@
 
           @if (sectionActive() === 'seances') {
             <section
+              id="seances-annulees"
               class="content-card historique-seances"
               aria-labelledby="titre-historique-seances"
             >
@@ -1044,6 +1045,14 @@
                         })
                       }}
                     </small>
+                    <a
+                      class="button button-outline"
+                      routerLink="/gestionnaire/seances"
+                      fragment="seances-annulees"
+                      style="margin-top: 0.75rem;"
+                    >
+                      {{ langue.t('Voir les séances annulées') }}
+                    </a>
                   </article>
                   <article>
                     <span>{{ langue.t('Taux de remplissage') }}</span>
@@ -1068,6 +1077,14 @@
                         })
                       }}
                     </small>
+                    <a
+                      class="button button-outline"
+                      routerLink="/gestionnaire/clients"
+                      [queryParams]="{ filtre: 'inactifs' }"
+                      style="margin-top: 0.75rem;"
+                    >
+                      {{ langue.t('Voir les clients') }}
+                    </a>
                   </article>
                 </div>
 
@@ -1149,8 +1166,24 @@
                   <h1 id="titre-clients">{{ langue.t('gest.clients') }}</h1>
                 </div>
                 <span class="coming-badge">{{
-                  langue.t('{1} client(s)', { '1': clients().length })
+                  langue.t('{1} client(s)', { '1': clientsAffiches().length })
                 }}</span>
+              </div>
+              <div class="clients-toolbar">
+                <div class="manager-field">
+                  <label for="filtre-statut-clients">{{ langue.t('Filtre') }}</label>
+                  <select
+                    id="filtre-statut-clients"
+                    #filtreClient
+                    [value]="filtreClients()"
+                    (change)="filtrerClients(filtreClient.value)"
+                  >
+                    <option value="tous">{{ langue.t('Tous les clients') }}</option>
+                    <option value="inactifs">
+                      {{ langue.t('Clients inactifs (sans réservation récente)') }}
+                    </option>
+                  </select>
+                </div>
               </div>
               <div class="enrolled-clients">
                 @if (chargementGestionnaire()) {
@@ -1165,9 +1198,17 @@
                       {{ langue.t('Les clients apparaîtront ici dès qu’ils seront enregistrés.') }}
                     </p>
                   </div>
+                } @else if (clientsAffiches().length === 0) {
+                  <div class="empty-state">
+                    <span class="empty-illustration" aria-hidden="true">♙</span>
+                    <strong>{{ langue.t('Aucun client inactif') }}</strong>
+                    <p>
+                      {{ langue.t('Tous les clients ont effectué une réservation récente.') }}
+                    </p>
+                  </div>
                 } @else {
                   <ul>
-                    @for (client of clients(); track client.client_id) {
+                    @for (client of clientsAffiches(); track client.client_id) {
                       <li>
                         <div class="client-details">
                           <strong>{{ client.nom }}</strong>

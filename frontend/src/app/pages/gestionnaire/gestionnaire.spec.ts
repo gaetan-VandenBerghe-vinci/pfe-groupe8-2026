@@ -806,6 +806,11 @@ describe('Gestionnaire', () => {
         expect(page.querySelector('.analytics-table-wrap')?.textContent).toContain('Aquagym');
         expect(page.textContent).toContain('Comptes sans réservation récente');
         expect(page.textContent).toContain('01/01/2026');
+        const lienAnnulees = page.querySelector<HTMLAnchorElement>(
+          'a[routerLink="/gestionnaire/seances"][fragment="seances-annulees"]',
+        );
+        expect(lienAnnulees).not.toBeNull();
+        expect(lienAnnulees?.textContent).toContain('Voir les séances annulées');
       }
       expect(
         page.querySelector(`.side-nav a[routerLink="${url}"]`)?.getAttribute('aria-current'),
@@ -882,6 +887,124 @@ describe('Gestionnaire', () => {
 
     expect(page.textContent).toContain('Séance réactivée.');
     expect(page.textContent).toContain('Les inscriptions annulées ne sont pas restaurées');
+  });
+
+  it('navigue vers les séances annulées depuis les statistiques', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/statistiques');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/statistiques').flush({
+      periode_debut: '2026-01-01',
+      periode_fin: '2026-03-31',
+      seances_totales: 12,
+      seances_annulees: 2,
+      taux_annulation: 16.7,
+      reservations: 6,
+      places_totales: 60,
+      taux_remplissage: 10,
+      clients_total: 3,
+      clients_actifs: 2,
+      clients_inactifs: 1,
+      taux_inactivite: 33.3,
+      activites: [],
+    });
+    await fixture.whenStable();
+
+    const page = harness.routeNativeElement!;
+    const bouton = page.querySelector<HTMLAnchorElement>(
+      'a[routerLink="/gestionnaire/seances"][fragment="seances-annulees"]',
+    );
+    expect(bouton).not.toBeNull();
+    bouton!.click();
+    await fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/gestionnaire/seances#seances-annulees');
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/seances/annulees').flush([]);
+    await fixture.whenStable();
+
+    expect(harness.routeNativeElement?.querySelector('#seances-annulees')).not.toBeNull();
+  });
+
+  it('navigue vers les clients inactifs depuis les statistiques et filtre la liste', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/statistiques');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/statistiques').flush({
+      periode_debut: '2026-01-01',
+      periode_fin: '2026-03-31',
+      seances_totales: 12,
+      seances_annulees: 2,
+      taux_annulation: 16.7,
+      reservations: 6,
+      places_totales: 60,
+      taux_remplissage: 10,
+      clients_total: 2,
+      clients_actifs: 1,
+      clients_inactifs: 1,
+      taux_inactivite: 50,
+      activites: [],
+    });
+    await fixture.whenStable();
+
+    const page = harness.routeNativeElement!;
+    const bouton = page.querySelector<HTMLAnchorElement>(
+      '.analytics-summary a[routerLink="/gestionnaire/clients"]',
+    );
+    expect(bouton).not.toBeNull();
+    expect(bouton?.textContent).toContain('Voir les clients');
+    bouton!.click();
+    await fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/gestionnaire/clients?filtre=inactifs');
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([
+      {
+        client_id: 1,
+        nom: 'Alice Active',
+        email: 'alice@example.test',
+        role: 'client',
+        a_reservation_recente: true,
+      },
+      {
+        client_id: 2,
+        nom: 'Bob Inactif',
+        email: 'bob@example.test',
+        role: 'client',
+        a_reservation_recente: false,
+      },
+    ]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    await fixture.whenStable();
+
+    const pageClients = harness.routeNativeElement!;
+    const select = pageClients.querySelector<HTMLSelectElement>('#filtre-statut-clients')!;
+    expect(select.value).toBe('inactifs');
+    expect(pageClients.textContent).toContain('Bob Inactif');
+    expect(pageClients.textContent).not.toContain('Alice Active');
+
+    select.value = 'tous';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    expect(pageClients.textContent).toContain('Alice Active');
+    expect(pageClients.textContent).toContain('Bob Inactif');
   });
 });
 

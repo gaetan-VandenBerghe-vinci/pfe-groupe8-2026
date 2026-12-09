@@ -29,6 +29,7 @@ type SectionGestionnaire =
   'apercu' | 'seances' | 'clients' | 'abonnements' | 'statistiques' | 'fermetures';
 type ModeInscriptionClient = 'credit' | 'gratuite';
 type FiltreStatutAbonnement = 'tous' | StatutAbonnementGestionnaire;
+type FiltreClients = 'tous' | 'inactifs';
 
 @Component({
   selector: 'app-gestionnaire',
@@ -72,6 +73,7 @@ export class Gestionnaire {
   protected readonly suggestionsAbonnementsOuvertes = signal(false);
   protected readonly filtreStatutAbonnement = signal<FiltreStatutAbonnement>('tous');
   protected readonly filtreActiviteAbonnement = signal('toutes');
+  protected readonly filtreClients = signal<FiltreClients>(this.lireFiltreClientsRoute());
   protected readonly abonnementEnProlongation = signal<string | null>(null);
   protected readonly prolongationEnCours = signal<string | null>(null);
   protected readonly erreurProlongation = signal('');
@@ -133,6 +135,15 @@ export class Gestionnaire {
         client.nom.toLocaleLowerCase().includes(recherche) ||
         client.email.toLocaleLowerCase().includes(recherche),
     );
+  });
+  protected readonly clientsAffiches = computed(() => {
+    if (this.filtreClients() === 'inactifs') {
+      return this.clients().filter(
+        (client) =>
+          client.a_reservation_recente === false && (!client.role || client.role === 'client'),
+      );
+    }
+    return this.clients();
   });
   protected readonly aideRechercheAbonnement = computed(() => {
     const recherche = this.rechercheAbonnement().trim().toLocaleLowerCase();
@@ -593,6 +604,10 @@ export class Gestionnaire {
     this.suggestionsAbonnementsOuvertes.set(false);
   }
 
+  protected filtrerClients(filtre: string): void {
+    this.filtreClients.set(filtre === 'inactifs' ? 'inactifs' : 'tous');
+  }
+
   protected filtrerAbonnementsParActivite(activite: string): void {
     this.filtreActiviteAbonnement.set(activite);
   }
@@ -765,6 +780,10 @@ export class Gestionnaire {
         this.erreurHistorique.set(this.messageErreurHistorique(error));
       },
     });
+  }
+
+  private lireFiltreClientsRoute(): FiltreClients {
+    return this.route.snapshot.queryParamMap.get('filtre') === 'inactifs' ? 'inactifs' : 'tous';
   }
 
   private lireSectionRoute(): SectionGestionnaire {

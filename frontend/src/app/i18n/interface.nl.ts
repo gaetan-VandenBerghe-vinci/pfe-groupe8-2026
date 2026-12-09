@@ -71,6 +71,7 @@ export const interfaceNl: Readonly<Record<string, string>> = {
   'Taux de remplissage': 'Bezettingsgraad',
   '{1} de {2} séances': '{1} van {2} lessen',
   'Séances annulées': 'Geannuleerde lessen',
+  'Voir les séances annulées': 'Geannuleerde lessen bekijken',
   'Indicateurs des 90 derniers jours': 'Kerncijfers van de afgelopen 90 dagen',
   'Période du {1} au {2}.': 'Periode van {1} tot {2}.',
   'Chargement des statistiques…': 'Statistieken laden…',
@@ -125,6 +126,12 @@ export const interfaceNl: Readonly<Record<string, string>> = {
   'SUIVI CLIENT': 'KLANTENOPVOLGING',
   'Les fiches clients seront accessibles ici.': 'De klantendossiers zullen hier beschikbaar zijn.',
   'Voir les clients': 'Klanten bekijken',
+  Filtre: 'Filter',
+  'Tous les clients': 'Alle klanten',
+  'Clients inactifs (sans réservation récente)': 'Inactieve klanten (zonder recente reservatie)',
+  'Aucun client inactif': 'Geen inactieve klanten',
+  'Tous les clients ont effectué une réservation récente.':
+    'Alle klanten hebben een recente reservatie gemaakt.',
   '{1} abonnement(s) actif(s) · {2} à renouveler sous 7 jours.':
     '{1} actief · {2} te verlengen binnen 7 dagen.',
   Consulter: 'Bekijken',
