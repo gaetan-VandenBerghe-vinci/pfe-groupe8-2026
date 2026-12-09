@@ -10,6 +10,9 @@ services:
       POSTGRES_DB: simple_api
     volumes:
       - pg_data:/var/lib/postgresql/data
+      # Scripts SQL exécutés automatiquement, dans l'ordre alphabétique,
+      # uniquement au tout premier démarrage (volume pg_data vide).
+      - ./database:/docker-entrypoint-initdb.d:ro
 
   mailpit:
     image: axllent/mailpit:latest
