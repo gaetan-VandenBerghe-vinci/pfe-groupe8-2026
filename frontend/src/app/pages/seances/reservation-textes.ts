@@ -2,6 +2,8 @@ const textes = {
   fr: {
     reserver: 'Réserver',
     reserverSansAbonnement: 'Réserver sans abonnement',
+    prenomInvite: 'Prénom',
+    prenomInviteInvalide: 'Indiquez votre prénom.',
     nomInvite: 'Nom',
     nomInviteInvalide: 'Indiquez votre nom.',
     emailInvite: 'Adresse e-mail',
@@ -111,6 +113,8 @@ const textes = {
   nl: {
     reserver: 'Reserveren',
     reserverSansAbonnement: 'Reserveren zonder abonnement',
+    prenomInvite: 'Voornaam',
+    prenomInviteInvalide: 'Vul uw voornaam in.',
     nomInvite: 'Naam',
     nomInviteInvalide: 'Vul uw naam in.',
     emailInvite: 'E-mailadres',

@@ -560,14 +560,14 @@ async fn lister_inscriptions_seance(
     let inscriptions = sqlx::query_as::<_, InscriptionGestionnaire>(
         "SELECT i.inscription_seance_id,
                 i.client_id,
-                COALESCE(c.nom, i.nom_invite) AS nom,
-                COALESCE(c.email, i.email_invite) AS email,
+                COALESCE(c.nom, i.nom_invite, '') AS nom,
+                COALESCE(c.email, i.email_invite, '') AS email,
                 (i.ligne_abonnement_id IS NOT NULL OR i.abonnement_id IS NOT NULL)
                     AS abonnement_utilise
          FROM inscriptions_seances AS i
          LEFT JOIN clients AS c ON c.client_id = i.client_id
          WHERE i.seance_id = $1 AND i.date_annulation IS NULL
-         ORDER BY COALESCE(c.nom, i.nom_invite), COALESCE(c.email, i.email_invite)",
+         ORDER BY COALESCE(c.nom, i.nom_invite, ''), COALESCE(c.email, i.email_invite, '')",
     )
     .bind(id_seance)
     .fetch_all(&etat_application.db)

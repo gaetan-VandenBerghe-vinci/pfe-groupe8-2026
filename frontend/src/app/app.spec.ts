@@ -771,7 +771,8 @@ describe('App', () => {
     await fixture.whenStable();
 
     for (const [id, valeur] of Object.entries({
-      'guest-name': 'Camille Test',
+      'guest-first-name': 'Camille',
+      'guest-name': 'Test',
       'guest-email': 'camille@kineline.test',
     })) {
       const champ = page.querySelector<HTMLInputElement>(`#${id}`)!;
@@ -868,7 +869,8 @@ describe('App', () => {
     expect(dialogue.textContent).toContain('34,00');
 
     for (const [id, valeur] of Object.entries({
-      'guest-name': 'Camille Test',
+      'guest-first-name': 'Camille',
+      'guest-name': 'Test',
       'guest-email': 'camille@kineline.test',
       'accompagnant-name': 'Lou Test',
     })) {

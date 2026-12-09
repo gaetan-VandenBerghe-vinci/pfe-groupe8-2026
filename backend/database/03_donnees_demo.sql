@@ -158,7 +158,13 @@ CROSS JOIN (
 ) AS h;
 
 INSERT INTO inscriptions_seances (seance_id, client_id, client_reservant_id, status_paiement)
-SELECT cible.seance_id, c.client_id, c.client_id, 'non_requis'
+SELECT cible.seance_id,
+       c.client_id,
+       c.client_id,
+       CASE
+           WHEN ROW_NUMBER() OVER (ORDER BY c.client_id) <= 10 THEN 'paye_en_ligne'
+           ELSE 'en_attente_comptoir'
+       END
 FROM clients AS c
 CROSS JOIN (
     SELECT s.seance_id

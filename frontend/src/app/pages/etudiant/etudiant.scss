@@ -15,7 +15,6 @@
 .week-panel,
 .section-heading,
 .session-card-top,
-.attendee,
 .attendee-name,
 .guest-input-row {
   display: flex;
@@ -185,9 +184,34 @@
 }
 
 .attendee {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 10.5rem;
+  align-items: center;
   gap: 0.75rem;
   padding: 0.7rem 0;
+
+  .payment-confirmed,
+  .payment-button {
+    justify-self: end;
+  }
+
+  .payment-confirmed {
+    color: #15583b;
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+}
+
+@media (max-width: 40rem) {
+  .attendee {
+    grid-template-columns: 1fr;
+
+    .presence-actions,
+    .payment-confirmed,
+    .payment-button {
+      justify-self: start;
+    }
+  }
 }
 
 .attendee-name {

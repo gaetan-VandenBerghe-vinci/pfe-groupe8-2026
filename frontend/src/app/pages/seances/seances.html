@@ -416,13 +416,25 @@
   <input
     id="guest-name"
     type="text"
-    autocomplete="name"
+    autocomplete="family-name"
     [formControl]="formulaireInvite.controls.nom"
-    maxlength="100"
+    maxlength="50"
     required
   />
   @if (formulaireInvite.controls.nom.touched && formulaireInvite.controls.nom.invalid) {
     <p class="field-error" role="alert">{{ textes.nomInviteInvalide }}</p>
+  }
+  <label for="guest-first-name">{{ textes.prenomInvite }}</label>
+  <input
+    id="guest-first-name"
+    type="text"
+    autocomplete="given-name"
+    [formControl]="formulaireInvite.controls.prenom"
+    maxlength="50"
+    required
+  />
+  @if (formulaireInvite.controls.prenom.touched && formulaireInvite.controls.prenom.invalid) {
+    <p class="field-error" role="alert">{{ textes.prenomInviteInvalide }}</p>
   }
   <label for="guest-email">{{ textes.emailInvite }}</label>
   <input

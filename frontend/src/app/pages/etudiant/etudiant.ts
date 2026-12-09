@@ -67,7 +67,11 @@ export class Etudiant {
   protected readonly formulaireInvite = new FormGroup({
     nom: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(100), Validators.pattern(/\S/)],
+      validators: [Validators.required, Validators.maxLength(50), Validators.pattern(/\S/)],
+    }),
+    prenom: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(50), Validators.pattern(/\S/)],
     }),
   });
   private requeteSeances = 0;
@@ -177,16 +181,22 @@ export class Etudiant {
     }
 
     const nom = this.formulaireInvite.controls.nom.value.trim();
+    const prenom = this.formulaireInvite.controls.prenom.value.trim();
     if (!nom) {
       this.formulaireInvite.controls.nom.setErrors({ whitespace: true });
       return;
     }
+    if (!prenom) {
+      this.formulaireInvite.controls.prenom.setErrors({ whitespace: true });
+      return;
+    }
+    const nomComplet = `${prenom} ${nom}`;
 
     this.operationEnCours.set(true);
     this.erreurOperation.set(null);
     this.messageSucces.set(null);
     this.aqualine
-      .inscrireInviteEtudiant(seance.seance_id, nom)
+      .inscrireInviteEtudiant(seance.seance_id, nomComplet)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
@@ -201,7 +211,7 @@ export class Etudiant {
           );
           this.messageSucces.set({
             texte: '{1} a été inscrit à la séance.',
-            parametres: { 1: nom },
+            parametres: { 1: nomComplet },
           });
           this.chargerPresences(seance.seance_id);
         },

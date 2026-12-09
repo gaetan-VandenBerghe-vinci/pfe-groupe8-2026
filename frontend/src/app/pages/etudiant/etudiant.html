@@ -232,20 +232,42 @@
           </div>
           <div class="guest-form-controls">
             <label for="nom-invite">{{ langue.t('etud.nomPersonne') }}</label>
+            <input
+              id="nom-invite"
+              type="text"
+              formControlName="nom"
+              autocomplete="off"
+              maxlength="50"
+              required
+              [attr.aria-invalid]="
+                formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched
+              "
+              [attr.aria-describedby]="
+                formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched
+                  ? 'nom-invite-erreur'
+                  : null
+              "
+            />
+            @if (formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched) {
+              <p class="field-error" id="nom-invite-erreur">
+                {{ langue.t('etud.nomErreur') }}
+              </p>
+            }
+            <label for="prenom-invite">{{ langue.t('etud.prenomPersonne') }}</label>
             <div class="guest-input-row">
               <input
-                id="nom-invite"
+                id="prenom-invite"
                 type="text"
-                formControlName="nom"
+                formControlName="prenom"
                 autocomplete="off"
-                maxlength="100"
+                maxlength="50"
                 required
                 [attr.aria-invalid]="
-                  formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched
+                  formulaireInvite.controls.prenom.invalid && formulaireInvite.controls.prenom.touched
                 "
                 [attr.aria-describedby]="
-                  formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched
-                    ? 'nom-invite-erreur'
+                  formulaireInvite.controls.prenom.invalid && formulaireInvite.controls.prenom.touched
+                    ? 'prenom-invite-erreur'
                     : null
                 "
               />
@@ -259,9 +281,11 @@
                 {{ operationEnCours() ? langue.t('En cours…') : langue.t('Inscrire') }}
               </button>
             </div>
-            @if (formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched) {
-              <p class="field-error" id="nom-invite-erreur">
-                {{ langue.t('etud.nomErreur') }}
+            @if (
+              formulaireInvite.controls.prenom.invalid && formulaireInvite.controls.prenom.touched
+            ) {
+              <p class="field-error" id="prenom-invite-erreur">
+                {{ langue.t('etud.prenomErreur') }}
               </p>
             }
             @if (seance.etat !== 'planifiee') {

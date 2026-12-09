@@ -163,9 +163,13 @@ export class Seances {
   protected readonly connecte = this.auth.isAuthenticated;
   protected readonly accordTarifUnitaire = new FormControl(false, { nonNullable: true });
   protected readonly formulaireInvite = new FormGroup({
+    prenom: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.maxLength(50), Validators.pattern(/\S/)],
+    }),
     nom: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(100), Validators.pattern(/\S/)],
+      validators: [Validators.required, Validators.maxLength(50), Validators.pattern(/\S/)],
     }),
     email: new FormControl('', {
       nonNullable: true,
@@ -456,10 +460,10 @@ export class Seances {
       this.formulaireInvite.markAllAsTouched();
       return;
     }
-    const { nom, email } = this.formulaireInvite.getRawValue();
+    const { prenom, nom, email } = this.formulaireInvite.getRawValue();
     this.enregistrerReservation(
       this.aqualine.reserverCommeInvite(seance.seance_id, {
-        nom: nom.trim(),
+        nom: `${prenom.trim()} ${nom.trim()}`,
         email: email.trim(),
       }),
       true,
@@ -513,12 +517,12 @@ export class Seances {
       tarif_unitaire_centimes: confirmation.tarif,
     };
     const utiliserCredit = connecte && confirmation.utiliserCredit;
-    const { nom, email } = this.formulaireInvite.getRawValue();
+    const { prenom, nom, email } = this.formulaireInvite.getRawValue();
     const requete: Observable<ReservationInviteCreee | void> = connecte
       ? this.aqualine.reserverDuo(seance.seance_id, utiliserCredit, accompagnant)
       : this.aqualine.reserverCommeInvite(
           seance.seance_id,
-          { nom: nom.trim(), email: email.trim() },
+          { nom: `${prenom.trim()} ${nom.trim()}`, email: email.trim() },
           accompagnant,
         );
     this.confirmation.set({ etat: 'envoi' });

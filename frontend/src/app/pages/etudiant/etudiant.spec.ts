@@ -119,8 +119,11 @@ describe('Etudiant', () => {
     expect(page.querySelector('.payment-confirmed')?.textContent).toContain('Payé');
 
     const champNom = page.querySelector<HTMLInputElement>('#nom-invite')!;
-    champNom.value = 'Alex Sans Compte';
+    champNom.value = 'Sans Compte';
     champNom.dispatchEvent(new Event('input'));
+    const champPrenom = page.querySelector<HTMLInputElement>('#prenom-invite')!;
+    champPrenom.value = 'Alex';
+    champPrenom.dispatchEvent(new Event('input'));
     page.querySelector<HTMLFormElement>('.guest-form')!.dispatchEvent(new Event('submit'));
     const inscription = http.expectOne({
       method: 'POST',
