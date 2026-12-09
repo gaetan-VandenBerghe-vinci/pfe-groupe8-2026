@@ -113,6 +113,13 @@ export interface StatistiquesActiviteGestionnaire {
   taux_remplissage: number;
 }
 
+export type PeriodeStatistiquesGestionnaire =
+  | 'aujourd_hui'
+  | 'semaine'
+  | 'mois'
+  | '90_jours'
+  | 'an';
+
 export interface StatistiquesGestionnaire {
   periode_debut: string;
   periode_fin: string;
@@ -174,10 +181,18 @@ export class GestionnaireService {
     );
   }
 
-  listerStatistiques(): Observable<StatistiquesGestionnaire> {
+  listerStatistiques(
+    periode: PeriodeStatistiquesGestionnaire = '90_jours',
+  ): Observable<StatistiquesGestionnaire> {
+    if (periode === '90_jours') {
+      return this.http.get<StatistiquesGestionnaire>(
+        `${this.apiGestionnaireUrl}/statistiques`,
+        this.options,
+      );
+    }
     return this.http.get<StatistiquesGestionnaire>(
       `${this.apiGestionnaireUrl}/statistiques`,
-      this.options,
+      { ...this.options, params: { periode } },
     );
   }
 

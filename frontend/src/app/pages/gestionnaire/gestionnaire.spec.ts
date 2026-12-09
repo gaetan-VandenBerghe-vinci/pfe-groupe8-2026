@@ -1006,6 +1006,61 @@ describe('Gestionnaire', () => {
     expect(pageClients.textContent).toContain('Alice Active');
     expect(pageClients.textContent).toContain('Bob Inactif');
   });
+
+  it('permet de changer la période des statistiques', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/statistiques');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/statistiques').flush({
+      periode_debut: '2026-01-01',
+      periode_fin: '2026-03-31',
+      seances_totales: 12,
+      seances_annulees: 2,
+      taux_annulation: 16.7,
+      reservations: 6,
+      places_totales: 60,
+      taux_remplissage: 10,
+      clients_total: 2,
+      clients_actifs: 1,
+      clients_inactifs: 1,
+      taux_inactivite: 50,
+      activites: [],
+    });
+    await fixture.whenStable();
+
+    const page = harness.routeNativeElement!;
+    const select = page.querySelector<HTMLSelectElement>('#periode-statistiques')!;
+    expect(select.value).toBe('90_jours');
+
+    select.value = 'semaine';
+    select.dispatchEvent(new Event('change'));
+    http.expectOne('http://localhost:3000/gestionnaire/statistiques?periode=semaine').flush({
+      periode_debut: '2026-03-25',
+      periode_fin: '2026-03-31',
+      seances_totales: 4,
+      seances_annulees: 0,
+      taux_annulation: 0,
+      reservations: 8,
+      places_totales: 40,
+      taux_remplissage: 20,
+      clients_total: 2,
+      clients_actifs: 2,
+      clients_inactifs: 0,
+      taux_inactivite: 0,
+      activites: [],
+    });
+    await fixture.whenStable();
+
+    expect(page.querySelector('.coming-badge')?.textContent).toContain('1 semaine');
+    expect(page.textContent).toContain('25/03/2026');
+    expect(page.textContent).toContain('20,0 %');
+  });
 });
 
 const profilGestionnaire = {

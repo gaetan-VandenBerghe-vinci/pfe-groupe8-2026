@@ -148,6 +148,11 @@ pub struct ResultatFermetureGestionnaire {
     pub credits_restitues: usize,
 }
 
+#[derive(Deserialize)]
+pub struct RequeteStatistiquesGestionnaire {
+    pub periode: Option<String>,
+}
+
 #[derive(FromRow)]
 pub struct StatistiquesActiviteBrutes {
     pub activite: String,

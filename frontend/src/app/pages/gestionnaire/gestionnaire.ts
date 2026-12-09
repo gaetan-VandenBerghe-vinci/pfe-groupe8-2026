@@ -12,6 +12,7 @@ import {
   GestionnaireService,
   InscriptionGestionnaire,
   PeriodeFermetureGestionnaire,
+  PeriodeStatistiquesGestionnaire,
   ProfilGestionnaire,
   ResultatProlongationAbonnement,
   ResultatFermetureGestionnaire,
@@ -64,6 +65,7 @@ export class Gestionnaire {
   protected readonly clients = signal<ClientGestionnaire[]>([]);
   protected readonly abonnements = signal<AbonnementGestionnaire[]>([]);
   protected readonly statistiques = signal<StatistiquesGestionnaire | null>(null);
+  protected readonly periodeStatistiques = signal<PeriodeStatistiquesGestionnaire>('90_jours');
   protected readonly chargementAbonnements = signal(false);
   protected readonly chargementStatistiques = signal(false);
   protected readonly erreurAbonnements = signal('');
@@ -807,6 +809,37 @@ export class Gestionnaire {
     this.chargerStatistiques();
   }
 
+  protected changerPeriodeStatistiques(periode: string): void {
+    switch (periode) {
+      case 'aujourd_hui':
+      case 'semaine':
+      case 'mois':
+      case '90_jours':
+      case 'an':
+        this.periodeStatistiques.set(periode);
+        break;
+      default:
+        this.periodeStatistiques.set('90_jours');
+    }
+    this.chargerStatistiques();
+  }
+
+  protected libellePeriodeStatistiques(): string {
+    switch (this.periodeStatistiques()) {
+      case 'aujourd_hui':
+        return 'Aujourd’hui';
+      case 'semaine':
+        return '1 semaine';
+      case 'mois':
+        return '1 mois';
+      case 'an':
+        return '1 an';
+      case '90_jours':
+      default:
+        return '90 derniers jours';
+    }
+  }
+
   protected formaterDateStatistiques(dateIso: string): string {
     const [annee, mois, jour] = dateIso.split('-');
     return `${jour}/${mois}/${annee}`;
@@ -822,7 +855,7 @@ export class Gestionnaire {
   private chargerStatistiques(): void {
     this.chargementStatistiques.set(true);
     this.erreurStatistiques.set('');
-    this.api.listerStatistiques().subscribe({
+    this.api.listerStatistiques(this.periodeStatistiques()).subscribe({
       next: (statistiques) => {
         this.statistiques.set(statistiques);
         this.chargementStatistiques.set(false);

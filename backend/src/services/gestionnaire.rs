@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     routing::{delete, get, put},
 };
@@ -15,9 +15,9 @@ use crate::{
         AbonnementGestionnaire, AbonnementProlongeGestionnaire, ClientGestionnaire,
         ClientRetireGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
         InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
-        PeriodeFermetureRequete, ProlongerAbonnementRequete, ResultatFermetureGestionnaire,
-        SeanceAnnuleeGestionnaire, SeanceGestionnaire, StatistiquesActiviteBrutes,
-        StatistiquesActiviteGestionnaire, StatistiquesGestionnaire,
+        PeriodeFermetureRequete, ProlongerAbonnementRequete, RequeteStatistiquesGestionnaire,
+        ResultatFermetureGestionnaire, SeanceAnnuleeGestionnaire, SeanceGestionnaire,
+        StatistiquesActiviteBrutes, StatistiquesActiviteGestionnaire, StatistiquesGestionnaire,
     },
     services::{liste_attente, notifications::ServiceNotifications},
     state::AppState,
@@ -285,12 +285,16 @@ async fn lister_clients_gestionnaire(
 async fn lister_statistiques_gestionnaire(
     State(etat_application): State<AppState>,
     entetes: HeaderMap,
+    Query(requete): Query<RequeteStatistiquesGestionnaire>,
 ) -> Result<Json<StatistiquesGestionnaire>, StatusCode> {
     verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
         .await?;
 
+    let decalage_jours = decalage_jours_periode(requete.periode.as_deref())?;
+
     let (periode_debut, periode_fin): (NaiveDate, NaiveDate) =
-        sqlx::query_as("SELECT CURRENT_DATE - 89, CURRENT_DATE")
+        sqlx::query_as("SELECT CURRENT_DATE - $1::integer, CURRENT_DATE")
+            .bind(decalage_jours)
             .fetch_one(&etat_application.db)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -399,6 +403,17 @@ async fn lister_statistiques_gestionnaire(
         taux_inactivite: pourcentage(clients_inactifs, clients_total),
         activites,
     }))
+}
+
+fn decalage_jours_periode(periode: Option<&str>) -> Result<i32, StatusCode> {
+    match periode {
+        None | Some("90_jours") => Ok(89),
+        Some("aujourd_hui") => Ok(0),
+        Some("semaine") => Ok(6),
+        Some("mois") => Ok(29),
+        Some("an") => Ok(364),
+        Some(_) => Err(StatusCode::BAD_REQUEST),
+    }
 }
 
 fn pourcentage(partie: i64, total: i64) -> f64 {
@@ -1335,7 +1350,9 @@ pub async fn deconnexion() -> StatusCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{peut_reactiver_seance, pourcentage, valider_periode_fermeture};
+    use super::{
+        decalage_jours_periode, peut_reactiver_seance, pourcentage, valider_periode_fermeture,
+    };
     use crate::models::gestionnaire::PeriodeFermetureRequete;
     use axum::http::StatusCode;
     use chrono::NaiveDate;
@@ -1379,5 +1396,19 @@ mod tests {
         assert!(peut_reactiver_seance(true, false));
         assert!(!peut_reactiver_seance(false, false));
         assert!(!peut_reactiver_seance(true, true));
+    }
+
+    #[test]
+    fn mappe_les_periodes_de_statistiques_valides() {
+        assert_eq!(decalage_jours_periode(None), Ok(89));
+        assert_eq!(decalage_jours_periode(Some("aujourd_hui")), Ok(0));
+        assert_eq!(decalage_jours_periode(Some("semaine")), Ok(6));
+        assert_eq!(decalage_jours_periode(Some("mois")), Ok(29));
+        assert_eq!(decalage_jours_periode(Some("90_jours")), Ok(89));
+        assert_eq!(decalage_jours_periode(Some("an")), Ok(364));
+        assert_eq!(
+            decalage_jours_periode(Some("inconnue")),
+            Err(StatusCode::BAD_REQUEST)
+        );
     }
 }

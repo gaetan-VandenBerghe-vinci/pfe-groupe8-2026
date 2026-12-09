@@ -76,6 +76,12 @@ export const interfaceNl: Readonly<Record<string, string>> = {
   'Période du {1} au {2}.': 'Periode van {1} tot {2}.',
   'Chargement des statistiques…': 'Statistieken laden…',
   '90 derniers jours': 'Afgelopen 90 dagen',
+  Période: 'Periode',
+  'Aujourd’hui': 'Vandaag',
+  '1 semaine': '1 week',
+  '1 mois': '1 maand',
+  '1 an': '1 jaar',
+  'Indicateurs par activité — {1}': 'Kerncijfers per activiteit — {1}',
   'Statistiques des séances': 'Lesstatistieken',
   'ACTIVITÉ DU CENTRE': 'ACTIVITEIT VAN HET CENTRUM',
   'La durée s’ajoute à la date de fin actuelle. Si elle est déjà dépassée, la prolongation part d’aujourd’hui.':

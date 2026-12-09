@@ -998,7 +998,25 @@
                   <span class="eyebrow">{{ langue.t('ACTIVITÉ DU CENTRE') }}</span>
                   <h1 id="titre-statistiques">{{ langue.t('Statistiques des séances') }}</h1>
                 </div>
-                <span class="coming-badge">{{ langue.t('90 derniers jours') }}</span>
+                <span class="coming-badge">{{ langue.t(libellePeriodeStatistiques()) }}</span>
+              </div>
+
+              <div class="clients-toolbar" style="margin-bottom: 1rem;">
+                <div class="manager-field" style="max-width: 18rem;">
+                  <label for="periode-statistiques">{{ langue.t('Période') }}</label>
+                  <select
+                    id="periode-statistiques"
+                    #selectPeriode
+                    [value]="periodeStatistiques()"
+                    (change)="changerPeriodeStatistiques(selectPeriode.value)"
+                  >
+                    <option value="aujourd_hui">{{ langue.t('Aujourd’hui') }}</option>
+                    <option value="semaine">{{ langue.t('1 semaine') }}</option>
+                    <option value="mois">{{ langue.t('1 mois') }}</option>
+                    <option value="90_jours">{{ langue.t('90 derniers jours') }}</option>
+                    <option value="an">{{ langue.t('1 an') }}</option>
+                  </select>
+                </div>
               </div>
 
               @if (chargementStatistiques()) {
@@ -1106,7 +1124,9 @@
                     <table>
                       <caption>
                         {{
-                          langue.t('Indicateurs par activité sur les 90 derniers jours')
+                          langue.t('Indicateurs par activité — {1}', {
+                            '1': langue.t(libellePeriodeStatistiques()),
+                          })
                         }}
                       </caption>
                       <thead>
