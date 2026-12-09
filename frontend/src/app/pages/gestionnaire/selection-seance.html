@@ -13,7 +13,7 @@
     [disabled]="indisponible()"
     (click)="ouvrirCalendrier()"
   >
-    {{ selection() ? 'Changer de séance' : 'Choisir une séance' }}
+    {{ selection() ? langue.t('Changer de séance') : langue.t('Choisir une séance') }}
   </button>
 </div>
 
@@ -26,11 +26,11 @@
 >
   <div class="calendrier-contenu">
     <header class="calendrier-entete">
-      <h2 id="titre-choix-seance">Choisir une séance</h2>
+      <h2 id="titre-choix-seance">{{ langue.t('gest.choisirSeance') }}</h2>
       <button
         type="button"
         class="button button-outline fermer-calendrier"
-        aria-label="Fermer le calendrier"
+        [attr.aria-label]="langue.t('Fermer le calendrier')"
         (click)="fermerCalendrier()"
         autofocus
       >
@@ -40,9 +40,9 @@
 
     <div class="calendrier-outils">
       <label class="filtre-activite">
-        Activité
+        {{ langue.t('Activité') }}
         <select #filtre [value]="activite()" (change)="activite.set(filtre.value)">
-          <option value="">Toutes les activités</option>
+          <option value="">{{ langue.t('gest.toutesActivites') }}</option>
           @for (nom of activites(); track nom) {
             <option [value]="nom">{{ nom }}</option>
           }
@@ -53,7 +53,7 @@
         <button
           type="button"
           class="button button-outline"
-          aria-label="Semaine précédente"
+          [attr.aria-label]="langue.t('seances.semainePrec')"
           [disabled]="decalage() === 0"
           (click)="changerSemaine(-1)"
         >
@@ -63,7 +63,7 @@
         <button
           type="button"
           class="button button-outline"
-          aria-label="Semaine suivante"
+          [attr.aria-label]="langue.t('seances.semaineSuiv')"
           [disabled]="!peutAvancer()"
           (click)="changerSemaine(1)"
         >
@@ -73,7 +73,7 @@
     </div>
 
     @if (semaineVide()) {
-      <p class="semaine-vide" role="status">Aucune séance pour cette semaine.</p>
+      <p class="semaine-vide" role="status">{{ langue.t('gest.aucuneSeanceSemaine') }}</p>
     } @else {
       <div class="calendrier-semaine">
         @for (jour of jours(); track jour.date) {
@@ -104,11 +104,11 @@
                       >
                       <small [class.complet]="seance.places_restantes === 0">
                         @if (seance.places_restantes === 0) {
-                          Complet
+                          {{ langue.t('gest.complet') }}
                         } @else if (seance.places_restantes === 1) {
-                          1 place libre
+                          {{ langue.t('gest.unePlaceLibre') }}
                         } @else {
-                          {{ seance.places_restantes }} places libres
+                          {{ langue.t('gest.placesLibres', { n: seance.places_restantes }) }}
                         }
                       </small>
                     </button>

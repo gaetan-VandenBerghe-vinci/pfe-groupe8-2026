@@ -15,12 +15,8 @@ import { Router } from '@angular/router';
 import { ModifierPresenceEtudiant, PresenceEtudiant, Seance } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
-import { construireSemaine, maintenantABruxelles } from '../calendrier-semaines';
-
-const formatDate = new Intl.DateTimeFormat('fr-BE', {
-  dateStyle: 'full',
-  timeZone: 'UTC',
-});
+import { construireSemaine, localiserSemaine, maintenantABruxelles } from '../calendrier-semaines';
+import { LangueService, type MessageTraduisible } from '../../services/langue.service';
 
 @Component({
   selector: 'app-etudiant',
@@ -29,6 +25,7 @@ const formatDate = new Intl.DateTimeFormat('fr-BE', {
   styleUrl: './etudiant.scss',
 })
 export class Etudiant {
+  protected readonly langue = inject(LangueService);
   private readonly aqualine = inject(AqualineService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -46,11 +43,14 @@ export class Etudiant {
   protected readonly erreurSeances = signal<string | null>(null);
   protected readonly erreurPresences = signal<string | null>(null);
   protected readonly erreurOperation = signal<string | null>(null);
-  protected readonly messageSucces = signal<string | null>(null);
+  protected readonly messageSucces = signal<MessageTraduisible | null>(null);
   protected readonly operationEnCours = signal(false);
 
   protected readonly semaine = computed(() =>
-    construireSemaine(maintenantABruxelles().date, this.decalage()),
+    localiserSemaine(
+      construireSemaine(maintenantABruxelles().date, this.decalage()),
+      this.langue.localeDate(),
+    ),
   );
   protected readonly joursAvecSeances = computed(() =>
     this.semaine().jours.map((jour) => ({
@@ -114,7 +114,7 @@ export class Etudiant {
   }
 
   protected dateFormatee(date: string): string {
-    return formatDate.format(new Date(`${date}T00:00:00Z`));
+    return this.langue.date(date, 'full');
   }
 
   protected libelleActivite(activite: string): string {
@@ -157,7 +157,7 @@ export class Etudiant {
       .subscribe({
         next: () => {
           this.operationEnCours.set(false);
-          this.messageSucces.set(messageSucces);
+          this.messageSucces.set({ texte: messageSucces });
           this.titreInscrits()?.nativeElement.focus({ preventScroll: true });
           this.chargerPresences(seanceId);
         },
@@ -199,7 +199,10 @@ export class Etudiant {
                 : item,
             ),
           );
-          this.messageSucces.set(`${nom} a été inscrit à la séance.`);
+          this.messageSucces.set({
+            texte: '{1} a été inscrit à la séance.',
+            parametres: { 1: nom },
+          });
           this.chargerPresences(seance.seance_id);
         },
         error: (error: unknown) => {

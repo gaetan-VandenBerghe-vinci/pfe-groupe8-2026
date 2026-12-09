@@ -22,6 +22,7 @@ import {
   UniteProlongationAbonnement,
 } from '../../services/gestionnaire.service';
 import { SelectionSeance } from './selection-seance';
+import { LangueService, type MessageTraduisible } from '../../services/langue.service';
 
 type EtatGestionnaire = 'verification' | 'tableau' | 'erreur';
 type SectionGestionnaire =
@@ -35,6 +36,7 @@ type FiltreStatutAbonnement = 'tous' | StatutAbonnementGestionnaire;
   templateUrl: './gestionnaire.html',
 })
 export class Gestionnaire {
+  protected readonly langue = inject(LangueService);
   private readonly api = inject(GestionnaireService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
@@ -55,7 +57,7 @@ export class Gestionnaire {
   protected readonly chargementHistoriqueClients = signal(false);
   protected readonly erreurHistoriqueClients = signal('');
   protected readonly operationEnCours = signal(false);
-  protected readonly messageSucces = signal('');
+  protected readonly messageSucces = signal<MessageTraduisible | null>(null);
   protected readonly seances = signal<SeanceGestionnaire[]>([]);
   protected readonly seancesAnnulees = signal<SeanceAnnuleeGestionnaire[]>([]);
   protected readonly clients = signal<ClientGestionnaire[]>([]);
@@ -73,7 +75,7 @@ export class Gestionnaire {
   protected readonly abonnementEnProlongation = signal<string | null>(null);
   protected readonly prolongationEnCours = signal<string | null>(null);
   protected readonly erreurProlongation = signal('');
-  protected readonly messageProlongation = signal('');
+  protected readonly messageProlongation = signal<MessageTraduisible | null>(null);
   protected readonly inscriptions = signal<InscriptionGestionnaire[]>([]);
   protected readonly clientsRetires = signal<ClientRetireGestionnaire[]>([]);
   protected readonly seanceSelectionneeId = signal<number | null>(null);
@@ -92,7 +94,7 @@ export class Gestionnaire {
   protected readonly periodeEnModification = signal<number | null>(null);
   protected readonly periodeEnSuppression = signal<number | null>(null);
   protected readonly erreurFermeture = signal('');
-  protected readonly messageFermeture = signal('');
+  protected readonly messageFermeture = signal<MessageTraduisible | null>(null);
   protected readonly seanceSelectionnee = computed(
     () => this.seances().find((seance) => seance.seance_id === this.seanceSelectionneeId()) ?? null,
   );
@@ -109,7 +111,7 @@ export class Gestionnaire {
   );
   protected readonly activitesAbonnements = computed(() =>
     [...new Set(this.abonnements().map((abonnement) => abonnement.activite))].sort((a, b) =>
-      a.localeCompare(b, 'fr'),
+      a.localeCompare(b, this.langue.localeDate()),
     ),
   );
   protected readonly abonnementsFiltres = computed(() => {
@@ -244,7 +246,7 @@ export class Gestionnaire {
     this.clientChoisiId.set(null);
     this.suggestionsClientsOuvertes.set(false);
     this.inscriptionEnConfirmation.set(null);
-    this.messageSucces.set('');
+    this.messageSucces.set(null);
     this.inscriptions.set([]);
     this.clientsRetires.set([]);
     this.erreurHistoriqueClients.set('');
@@ -329,7 +331,7 @@ export class Gestionnaire {
   ): void {
     this.operationEnCours.set(true);
     this.erreur.set('');
-    this.messageSucces.set('');
+    this.messageSucces.set(null);
     this.api.ajouterClient(idSeance, idClient, utiliserCredit).subscribe({
       next: (resultat) => {
         this.operationEnCours.set(false);
@@ -339,11 +341,19 @@ export class Gestionnaire {
           this.clientChoisiId.set(null);
           this.suggestionsClientsOuvertes.set(false);
         }
-        const clientInscrit = depuisHistorique ? 'Client réinscrit' : 'Client ajouté';
         this.messageSucces.set(
           resultat.seances_restantes === null
-            ? `${clientInscrit} gratuitement (aucun crédit déduit).`
-            : `${clientInscrit}. Il reste ${resultat.seances_restantes} crédit(s) à son abonnement.`,
+            ? {
+                texte: depuisHistorique
+                  ? 'Client réinscrit gratuitement (aucun crédit déduit).'
+                  : 'Client ajouté gratuitement (aucun crédit déduit).',
+              }
+            : {
+                texte: depuisHistorique
+                  ? 'Client réinscrit. Il reste {1} crédit(s) à son abonnement.'
+                  : 'Client ajouté. Il reste {1} crédit(s) à son abonnement.',
+                parametres: { 1: resultat.seances_restantes },
+              },
         );
         this.chargerInscriptions(idSeance);
         if (this.sectionActive() === 'seances') {
@@ -360,7 +370,7 @@ export class Gestionnaire {
 
   protected demanderRetrait(idInscription: number): void {
     this.inscriptionEnConfirmation.set(idInscription);
-    this.messageSucces.set('');
+    this.messageSucces.set(null);
   }
 
   protected annulerRetrait(): void {
@@ -381,8 +391,11 @@ export class Gestionnaire {
         this.inscriptionEnConfirmation.set(null);
         this.messageSucces.set(
           resultat.seances_restantes === null
-            ? 'Client retiré de la séance.'
-            : `Client retiré. Un crédit a été restitué (solde : ${resultat.seances_restantes}).`,
+            ? { texte: 'Client retiré de la séance.' }
+            : {
+                texte: 'Client retiré. Un crédit a été restitué (solde : {1}).',
+                parametres: { 1: resultat.seances_restantes },
+              },
         );
         this.chargerInscriptions(idSeance);
         if (this.sectionActive() === 'seances') {
@@ -467,7 +480,7 @@ export class Gestionnaire {
 
     this.operationFermetureEnCours.set(true);
     this.erreurFermeture.set('');
-    this.messageFermeture.set('');
+    this.messageFermeture.set(null);
     const idPeriode = this.periodeEnModification();
     const requetePeriode = {
       ...periode,
@@ -492,7 +505,7 @@ export class Gestionnaire {
     this.periodeEnModification.set(periode.periode_fermeture_id);
     this.periodeEnSuppression.set(null);
     this.erreurFermeture.set('');
-    this.messageFermeture.set('');
+    this.messageFermeture.set(null);
     this.formulairePeriodeFermeture.setValue({
       date_debut: this.formaterDatePeriode(periode.date_debut),
       date_fin: this.formaterDatePeriode(periode.date_fin),
@@ -504,7 +517,7 @@ export class Gestionnaire {
     this.periodeEnModification.set(null);
     this.formulairePeriodeFermeture.reset();
     this.erreurFermeture.set('');
-    this.messageFermeture.set('');
+    this.messageFermeture.set(null);
   }
 
   protected demanderSuppressionPeriode(idPeriode: number): void {
@@ -521,14 +534,15 @@ export class Gestionnaire {
   protected supprimerPeriodeFermeture(idPeriode: number): void {
     this.operationFermetureEnCours.set(true);
     this.erreurFermeture.set('');
-    this.messageFermeture.set('');
+    this.messageFermeture.set(null);
     this.api.supprimerPeriodeFermeture(idPeriode).subscribe({
       next: () => {
         this.operationFermetureEnCours.set(false);
         this.periodeEnSuppression.set(null);
-        this.messageFermeture.set(
-          'Période supprimée. Les séances déjà annulées ne sont pas réactivées automatiquement.',
-        );
+        this.messageFermeture.set({
+          texte:
+            'Période supprimée. Les séances déjà annulées ne sont pas réactivées automatiquement.',
+        });
         this.chargerDonneesGestionnaire();
       },
       error: (error: HttpErrorResponse) => {
@@ -649,7 +663,7 @@ export class Gestionnaire {
   protected ouvrirProlongation(abonnement: AbonnementGestionnaire): void {
     this.abonnementEnProlongation.set(this.cleAbonnement(abonnement));
     this.erreurProlongation.set('');
-    this.messageProlongation.set('');
+    this.messageProlongation.set(null);
   }
 
   protected fermerProlongation(): void {
@@ -686,7 +700,7 @@ export class Gestionnaire {
     const cle = this.cleAbonnement(abonnement);
     this.prolongationEnCours.set(cle);
     this.erreurProlongation.set('');
-    this.messageProlongation.set('');
+    this.messageProlongation.set(null);
     this.api
       .prolongerAbonnement(abonnement.source, abonnement.abonnement_id, quantite, unite)
       .subscribe({
@@ -777,7 +791,7 @@ export class Gestionnaire {
   }
 
   protected formaterPourcentage(valeur: number): string {
-    return `${new Intl.NumberFormat('fr-BE', {
+    return `${new Intl.NumberFormat(this.langue.localeDate(), {
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     }).format(valeur)} %`;
@@ -847,10 +861,14 @@ export class Gestionnaire {
     );
     this.prolongationEnCours.set(null);
     this.abonnementEnProlongation.set(null);
-    this.messageProlongation.set(
-      `${abonnement.nom} · ${abonnement.activite} : abonnement prolongé jusqu’au ` +
-        `${this.formaterDatePeriode(resultat.date_fin)}.`,
-    );
+    this.messageProlongation.set({
+      texte: '{1} · {2} : abonnement prolongé jusqu’au {3}.',
+      parametres: {
+        1: abonnement.nom,
+        2: abonnement.activite,
+        3: this.formaterDatePeriode(resultat.date_fin),
+      },
+    });
   }
 
   private messageErreurProlongation(error: HttpErrorResponse): string {
@@ -982,11 +1000,15 @@ export class Gestionnaire {
     this.operationFermetureEnCours.set(false);
     this.periodeEnModification.set(null);
     this.formulairePeriodeFermeture.reset();
-    this.messageFermeture.set(
-      `Période enregistrée : ${resultat.seances_annulees} séance(s) annulée(s), ` +
-        `${resultat.inscriptions_annulees} inscription(s) annulée(s) et ` +
-        `${resultat.credits_restitues} crédit(s) restitué(s).`,
-    );
+    this.messageFermeture.set({
+      texte:
+        'Période enregistrée : {1} séance(s) annulée(s), {2} inscription(s) annulée(s) et {3} crédit(s) restitué(s).',
+      parametres: {
+        1: resultat.seances_annulees,
+        2: resultat.inscriptions_annulees,
+        3: resultat.credits_restitues,
+      },
+    });
     this.chargerDonneesGestionnaire();
   }
 

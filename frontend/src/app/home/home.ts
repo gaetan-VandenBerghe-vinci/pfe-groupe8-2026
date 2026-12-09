@@ -1,6 +1,7 @@
 import { NgOptimizedImage } from '@angular/common';
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { LangueService } from '../services/langue.service';
 
 interface ClickBubble {
   id: number;
@@ -34,6 +35,7 @@ interface ActiviteAquatique {
   host: { '(document:click)': 'afficherBulles($event)' },
 })
 export class Home {
+  protected readonly langue = inject(LangueService);
   imageManquante = signal<Record<string, boolean>>({});
   bulles = signal<ClickBubble[]>([]);
   private prochaineBulleId = 0;

@@ -1,9 +1,10 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, TitleStrategy, provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
+import { TitrePage } from './i18n/titre-page';
 import { Seance } from './models/aqualine.model';
 import { authInterceptor } from './services/auth.interceptor';
 import { AuthService } from './services/auth.service';
@@ -11,12 +12,14 @@ import { AuthService } from './services/auth.service';
 describe('App', () => {
   beforeEach(async () => {
     localStorage.removeItem('kineline.auth-session');
+    localStorage.removeItem('kineline.langue');
     // Il est déjà lundi à Bruxelles, même si la date UTC est encore dimanche.
     vi.setSystemTime(new Date('2026-03-29T22:30:00Z'));
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
         provideRouter(routes),
+        { provide: TitleStrategy, useClass: TitrePage },
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
       ],
@@ -26,6 +29,7 @@ describe('App', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
     TestBed.inject(AuthService).logout();
+    localStorage.removeItem('kineline.langue');
     vi.useRealTimers();
   });
 
@@ -33,6 +37,97 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
+  });
+
+  it('bascule la page et son titre en néerlandais sans vider le formulaire', async () => {
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+    const http = TestBed.inject(HttpTestingController);
+    await router.navigateByUrl('/connexion');
+    await fixture.whenStable();
+
+    const email = page.querySelector<HTMLInputElement>('#login-email')!;
+    const motDePasse = page.querySelector<HTMLInputElement>('#login-password')!;
+    email.value = 'client@example.com';
+    motDePasse.value = 'mot-de-passe';
+    email.dispatchEvent(new Event('input'));
+    motDePasse.dispatchEvent(new Event('input'));
+    page.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    http
+      .expectOne('http://localhost:3000/auth/login')
+      .flush(
+        { error: 'Email ou mot de passe invalide.' },
+        { status: 401, statusText: 'Unauthorized' },
+      );
+    await fixture.whenStable();
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain(
+      'Email ou mot de passe invalide.',
+    );
+
+    const boutonNl = page.querySelector<HTMLButtonElement>('.language-switch button[lang="nl"]')!;
+    boutonNl.click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/connexion');
+    expect(page.querySelector('#auth-title')?.textContent).toContain('Blij u terug te zien');
+    expect(page.querySelector('#login-email')).toBe(email);
+    expect(email.value).toBe('client@example.com');
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain(
+      'Ongeldig e-mailadres of wachtwoord.',
+    );
+    expect(document.documentElement.lang).toBe('nl');
+    expect(document.title).toBe('Aanmelden | Kineline');
+    expect(boutonNl.getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('kineline.langue')).toBe('nl');
+
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    expect(page.querySelector('h1')?.textContent).toContain('Drie manieren om te bewegen');
+    expect(document.title).toBe('Kineline');
+  });
+
+  it('reprend la préférence enregistrée et permet de revenir au français', async () => {
+    localStorage.setItem('kineline.langue', 'nl');
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    await TestBed.inject(Router).navigateByUrl('/connexion');
+    await fixture.whenStable();
+    expect(page.querySelector('.activity-menu summary')?.textContent).toBe('Activiteiten');
+
+    page.querySelector<HTMLButtonElement>('.language-switch button[lang="fr"]')!.click();
+    await fixture.whenStable();
+    expect(page.querySelector('.activity-menu summary')?.textContent).toBe('Activités');
+    expect(document.documentElement.lang).toBe('fr');
+    expect(document.title).toBe('Connexion | Kineline');
+    expect(localStorage.getItem('kineline.langue')).toBe('fr');
+  });
+
+  it('traduit le calendrier et les jours fériés sans recharger le planning', async () => {
+    vi.setSystemTime(new Date('2026-04-06T09:00:00Z'));
+    const fixture = TestBed.createComponent(App);
+    const page = fixture.nativeElement as HTMLElement;
+    const http = TestBed.inject(HttpTestingController);
+    await TestBed.inject(Router).navigateByUrl('/seances/aquabike');
+    await fixture.whenStable();
+
+    const periode = 'du=2026-04-06&au=2026-04-12';
+    http
+      .expectOne(`http://localhost:3000/reservations/seances?activite=aquabike&${periode}`)
+      .flush([]);
+    http
+      .expectOne(`http://localhost:3000/seances/jours-feries?${periode}`)
+      .flush([{ date: '2026-04-06', nom: 'Lundi de Pâques' }]);
+    http.expectOne(`http://localhost:3000/seances/fermetures?${periode}`).flush([]);
+    await fixture.whenStable();
+
+    page.querySelector<HTMLButtonElement>('.language-switch button[lang="nl"]')!.click();
+    await fixture.whenStable();
+
+    expect(page.querySelector('h1')?.textContent).toContain('Sessies Aquabike');
+    expect(page.querySelector('#week-heading')?.textContent).toContain('april');
+    expect(page.querySelector('.day-name')?.textContent).toBe('maandag');
+    expect(page.querySelector('.holiday-label')?.textContent).toContain('Paasmaandag');
+    http.expectNone((req) => req.url.startsWith('http://localhost:3000'));
   });
 
   it('affiche un lien vers les séances de chacune des trois activités', async () => {

@@ -1,11 +1,13 @@
+@let textes = textesReservation();
+
 <main class="planning">
-  <a class="back-link" routerLink="/">← Retour aux activités</a>
+  <a class="back-link" routerLink="/">{{ langue.t('res.retour') }}</a>
 
   <h1 #titrePage tabindex="-1">
     @if (nomActivite(); as nom) {
-      Séances {{ nom }}
+      {{ langue.t('seances.titre', { nom: nom }) }}
     } @else {
-      Activité introuvable
+      {{ langue.t('seances.introuvable') }}
     }
   </h1>
 
@@ -19,10 +21,10 @@
             [attr.aria-disabled]="decalage() === 0"
             (click)="changerSemaine(-1)"
           >
-            <span aria-hidden="true">←</span> Semaine précédente
+            <span aria-hidden="true">←</span> {{ langue.t('seances.semainePrec') }}
           </button>
           <button type="button" class="next" (click)="changerSemaine(1)">
-            Semaine suivante <span aria-hidden="true">→</span>
+            {{ langue.t('seances.semaineSuiv') }} <span aria-hidden="true">→</span>
           </button>
         </div>
       </header>
@@ -30,10 +32,10 @@
       @let resultat = planning();
       @switch (resultat.etat) {
         @case ('chargement') {
-          <p class="message" role="status">Chargement des séances…</p>
+          <p class="message" role="status">{{ langue.t('seances.chargement') }}</p>
         }
         @case ('erreur') {
-          <p class="message" role="alert">Impossible de charger les séances pour le moment.</p>
+          <p class="message" role="alert">{{ langue.t('seances.erreur') }}</p>
         }
         @case ('charge') {
           <div class="calendar">
@@ -53,13 +55,13 @@
                 <div class="day-content">
                   @if (jourFerie) {
                     <p class="holiday-label">
-                      <strong>Jour férié</strong>
-                      <span>{{ jourFerie }}</span>
+                      <strong>{{ langue.t('seances.jourFerie') }}</strong>
+                      <span>{{ langue.jourFerie(jourFerie) }}</span>
                     </p>
                   }
                   @if (motifsFermeture.length > 0) {
                     <p class="holiday-label closure-label" role="status">
-                      <strong>Fermeture du centre</strong>
+                      <strong>{{ langue.t('seances.fermetureCentre') }}</strong>
                       @for (motif of motifsFermeture; track motif) {
                         <span>{{ motif }}</span>
                       }
@@ -105,14 +107,16 @@
                       }
                     </ul>
                   } @else if (!jourFerie && !motifsFermeture.length && resultat.jours.size) {
-                    <p class="empty-day">Aucune séance</p>
+                    <p class="empty-day">{{ langue.t('seances.aucuneSeance') }}</p>
                   }
                 </div>
               </div>
             }
           </div>
           @if (!resultat.jours.size && !resultat.fermetures.size) {
-            <p class="message" role="status">Aucune séance à venir cette semaine.</p>
+            <p class="message" role="status">
+              {{ langue.t('Aucune séance à venir cette semaine.') }}
+            </p>
           }
         }
       }

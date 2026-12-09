@@ -16,17 +16,17 @@
 
   <section class="intro-hero">
     <div class="intro-content">
-      <span class="eyebrow">Centre Kineline • Cours de 45 min</span>
-      <h1>Trois façons de bouger dans l’eau</h1>
+      <span class="eyebrow">{{ langue.t('home.eyebrow') }}</span>
+      <h1>{{ langue.t('home.titre') }}</h1>
       <p>
-        Faites défiler pour découvrir nos disciplines aquatiques : <strong>Aquabike</strong>,
-        <strong>Aquapower</strong> et <strong>Aquagym</strong>. 21 cours par semaine, 6j/7, avec
-        plus de 200 client(e)s et 3 coachs.
+        {{ langue.t('home.intro1') }} <strong>Aquabike</strong>, <strong>Aquapower</strong>
+        {{ langue.t('et') }} <strong>Aquagym</strong
+        >{{ langue.t('. 21 cours par semaine, 6j/7, avec plus de 200 client(e)s et 3 coachs.') }}
       </p>
       <div class="hero-pills">
-        <span>21 cours / semaine</span>
-        <span>Lundi au samedi</span>
-        <span>+200 client(e)s</span>
+        <span>{{ langue.t('home.pill1') }}</span>
+        <span>{{ langue.t('home.pill2') }}</span>
+        <span>{{ langue.t('home.pill3') }}</span>
       </div>
     </div>
   </section>
@@ -38,20 +38,20 @@
           <div class="info-inner">
             <div class="top-line">
               <span class="num">{{ act.numero }}</span>
-              <span class="pill-info">{{ act.rythme }}</span>
-              <span class="price-tag">{{ act.tarifUnite }}</span>
+              <span class="pill-info">{{ langue.t(act.rythme) }}</span>
+              <span class="price-tag">{{ langue.t(act.tarifUnite) }}</span>
             </div>
 
-            <h2>{{ act.titre }}</h2>
-            <p class="sous-titre">{{ act.sousTitre }}</p>
-            <p class="description">{{ act.description }}</p>
+            <h2>{{ langue.t(act.titre) }}</h2>
+            <p class="sous-titre">{{ langue.t(act.sousTitre) }}</p>
+            <p class="description">{{ langue.t(act.description) }}</p>
 
             <a
               class="schedule-link"
               [routerLink]="['/seances', act.id]"
-              [attr.aria-label]="'Voir les séances — ' + act.titre"
+              [attr.aria-label]="langue.t('Voir les séances — {1}', { '1': langue.t(act.titre) })"
             >
-              Voir les séances <span aria-hidden="true">→</span>
+              {{ langue.t('home.voirSeances') }} <span aria-hidden="true">→</span>
             </a>
           </div>
         </div>
@@ -59,14 +59,16 @@
         <div class="diag-media" [style.--accent]="act.accentCouleur">
           @if (imageManquante()[act.id]) {
             <div class="temp-visual">
-              <span class="temp-badge">Visuel temporaire</span>
-              <strong>{{ act.titre }}</strong>
-              <small>Déposez votre photo dans {{ act.placeholderPath }}</small>
+              <span class="temp-badge">{{ langue.t('home.visuelTemp') }}</span>
+              <strong>{{ langue.t(act.titre) }}</strong>
+              <small>{{
+                langue.t('Déposez votre photo dans {1}', { '1': act.placeholderPath })
+              }}</small>
             </div>
           } @else {
             <img
               [ngSrc]="act.imageUrl"
-              [alt]="act.titre"
+              [alt]="langue.t(act.titre)"
               fill
               (error)="marquerImageAbsente(act.id)"
             />

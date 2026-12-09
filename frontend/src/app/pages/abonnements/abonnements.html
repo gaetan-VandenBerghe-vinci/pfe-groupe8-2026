@@ -1,19 +1,19 @@
 <main class="subscriptions-page">
   @if (auth.isAuthenticated()) {
-    <section class="my-subscriptions" aria-label="Mes abonnements">
+    <section class="my-subscriptions" [attr.aria-label]="langue.t('abo.mesTitres')">
       <div class="my-subscriptions-header">
-        <h2>Mes abonnements</h2>
+        <h2>{{ langue.t('abo.mesTitres') }}</h2>
       </div>
 
       @if (mesAbonnements(); as etat) {
         @if (etat.statut === 'chargement') {
-          <p class="my-subscriptions-status" role="status">Chargement de vos abonnements…</p>
+          <p class="my-subscriptions-status" role="status">{{ langue.t('abo.chargement') }}</p>
         } @else if (etat.statut === 'erreur') {
           <p class="my-subscriptions-error" role="alert">
-            Impossible de charger vos abonnements pour le moment.
+            {{ langue.t('abo.erreur') }}
           </p>
         } @else if (etat.abonnements.length === 0) {
-          <p class="my-subscriptions-empty">Vous n’avez pas encore d’abonnement.</p>
+          <p class="my-subscriptions-empty">{{ langue.t('abo.aucun') }}</p>
         } @else {
           <div class="my-subscriptions-categories">
             @for (groupe of groupesMesAbonnements(); track groupe.code) {
@@ -27,7 +27,7 @@
                       [class.inactive]="abo.statut !== 'ACTIF' && abo.statut !== 'EN_ATTENTE'"
                     >
                       <div class="my-subscription-top">
-                        <strong>{{ abo.seances_total }} séances</strong>
+                        <strong>{{ langue.t('{1} séances', { '1': abo.seances_total }) }}</strong>
                         <span
                           class="status-pill"
                           [class.active]="abo.statut === 'ACTIF'"
@@ -37,11 +37,13 @@
                         </span>
                       </div>
                       <p class="my-subscription-credits">
-                        <strong>{{ abo.seances_restantes }}</strong> / {{ abo.seances_total }}
-                        séances restantes
+                        <strong>{{ abo.seances_restantes }}</strong>
+                        {{ langue.t('/ {1} séances restantes', { '1': abo.seances_total }) }}
                       </p>
                       <p class="my-subscription-dates">
-                        Valable du {{ abo.date_debut }} au {{ abo.date_fin }}
+                        {{
+                          langue.t('abo.valableDuAu', { debut: abo.date_debut, fin: abo.date_fin })
+                        }}
                       </p>
                     </article>
                   }
@@ -55,15 +57,14 @@
   }
 
   <header class="subscriptions-hero">
-    <span class="eyebrow">Tarifs &amp; Forfaits • Kineline Tubize</span>
-    <h1>Nos abonnements et tarifs</h1>
+    <span class="eyebrow">{{ langue.t('abo.eyebrow') }}</span>
+    <h1>{{ langue.t('abo.titre') }}</h1>
     <p>
-      Consultez l’ensemble des formules disponibles à l’unité ou par abonnement pour nos cours
-      d’Aquabike, Aquapower et Aquagym.
+      {{ langue.t('abo.sousTitre') }}
     </p>
   </header>
 
-  <section class="plans-grid" aria-label="Liste des forfaits disponibles">
+  <section class="plans-grid" [attr.aria-label]="langue.t('Liste des forfaits disponibles')">
     @for (section of sections; track section.code) {
       <article class="plan-card" [attr.data-activite]="section.code">
         <div class="plan-card-header">
@@ -73,7 +74,7 @@
         <ul class="plan-list">
           @for (formule of section.formules; track formule.cle) {
             <li class="plan-item">
-              <span class="plan-label">{{ formule.libelle }}</span>
+              <span class="plan-label">{{ langue.t(formule.libelle) }}</span>
               <span class="plan-price">{{ formule.prix }}</span>
             </li>
           }
@@ -82,10 +83,12 @@
         <div class="plan-footer">
           @if (section.lienSeances) {
             <a class="plan-link" [routerLink]="section.lienSeances">
-              Voir les séances <span aria-hidden="true">→</span>
+              {{ langue.t('home.voirSeances') }} <span aria-hidden="true">→</span>
             </a>
           }
-          <a class="buy-button" [routerLink]="['/abonnements/acheter', section.code]">Acheter</a>
+          <a class="buy-button" [routerLink]="['/abonnements/acheter', section.code]">{{
+            langue.t('abo.acheter')
+          }}</a>
         </div>
       </article>
     }

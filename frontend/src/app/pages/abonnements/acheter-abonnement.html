@@ -1,38 +1,44 @@
 <main class="checkout-page">
-  <a class="back-link" routerLink="/abonnements">← Retour aux abonnements</a>
+  <a class="back-link" routerLink="/abonnements">{{ langue.t('abo.retour') }}</a>
 
   @if (section(); as activite) {
     <section class="checkout-card">
       <header class="checkout-header">
-        <span class="eyebrow">Souscription d’abonnement</span>
+        <span class="eyebrow">{{ langue.t('abo.achat.eyebrow') }}</span>
         <h1>{{ activite.titre }}</h1>
-        <p>Sélectionnez la formule d’abonnement souhaitée puis validez le paiement en ligne.</p>
+        <p>{{ langue.t('abo.achat.intro') }}</p>
       </header>
 
       @if (etat(); as etatActuel) {
         @if (etatActuel.statut === 'valide') {
           <div class="success-panel" role="status">
-            <h2>Paiement confirmé — Abonnement activé</h2>
+            <h2>{{ langue.t('abo.achat.succesTitre') }}</h2>
             <p>
-              Votre <strong>{{ formuleSelectionnee()?.libelle }}</strong> pour
-              <strong>{{ activite.titre }}</strong> est désormais actif sur votre compte.
+              {{ langue.t('Votre') }}
+              <strong>{{ langue.t(formuleSelectionnee()?.libelle ?? '') }}</strong>
+              {{ langue.t('pour') }} <strong>{{ activite.titre }}</strong>
+              {{ langue.t('est désormais actif sur votre compte.') }}
             </p>
             <p class="validity-dates">
-              Valable du <strong>{{ etatActuel.resultat.date_debut }}</strong> au
-              <strong>{{ etatActuel.resultat.date_fin }}</strong>.
+              {{ langue.t('Valable du') }} <strong>{{ etatActuel.resultat.date_debut }}</strong>
+              {{ langue.t('au') }} <strong>{{ etatActuel.resultat.date_fin }}</strong>.
             </p>
-            <p class="redirect-info">Redirection vers la page d’accueil dans 3 secondes…</p>
+            <p class="redirect-info">{{ langue.t('abo.achat.redirection') }}</p>
             <div class="success-actions">
-              <a class="primary-button" routerLink="/">Retour à l’accueil</a>
+              <a class="primary-button" routerLink="/">{{ langue.t('abo.achat.retourAccueil') }}</a>
               @if (activite.lienSeances) {
                 <a class="secondary-link" [routerLink]="activite.lienSeances">
-                  Réserver une séance →
+                  {{ langue.t('abo.achat.reserverSeance') }}
                 </a>
               }
             </div>
           </div>
         } @else {
-          <div class="formula-list" role="radiogroup" [attr.aria-label]="'Formules ' + activite.titre">
+          <div
+            class="formula-list"
+            role="radiogroup"
+            [attr.aria-label]="langue.t('Formules {1}', { '1': activite.titre })"
+          >
             @for (formule of formules(); track formule.cle) {
               <label
                 class="formula-option"
@@ -45,18 +51,21 @@
                   [checked]="formuleSelectionnee()?.cle === formule.cle"
                   (change)="selectionnerFormule(formule.cle)"
                 />
-                <span class="formula-name">{{ formule.libelle }}</span>
+                <span class="formula-name">{{ langue.t(formule.libelle) }}</span>
                 <span class="formula-price">{{ formule.prix }}</span>
               </label>
             }
           </div>
 
-          <section class="payment-simulation" aria-label="Moyens de paiement acceptés">
+          <section
+            class="payment-simulation"
+            [attr.aria-label]="langue.t('Moyens de paiement acceptés')"
+          >
             <div class="payment-methods-header">
-              <h2>Paiement en ligne</h2>
+              <h2>{{ langue.t('abo.achat.paiementTitre') }}</h2>
             </div>
 
-            <p class="accepted-label">Moyens de paiement acceptés :</p>
+            <p class="accepted-label">{{ langue.t('abo.achat.moyensAcceptes') }}</p>
             <div class="payment-logos" aria-label="Bancontact, Visa, Mastercard, Apple Pay">
               <span class="payment-badge" title="Bancontact">
                 <svg viewBox="0 0 64 40" width="52" height="32" aria-hidden="true">
@@ -116,19 +125,19 @@
 
             @if (connexionRequise()) {
               <div class="auth-notice" role="alert">
-                <p>Vous devez être connecté(e) à votre compte pour acheter un abonnement.</p>
+                <p>{{ langue.t('abo.achat.connexionRequise') }}</p>
                 <a
                   class="login-redirect-button"
                   routerLink="/connexion"
                   [queryParams]="{ returnUrl: '/abonnements/acheter/' + activite.code }"
                 >
-                  Se connecter
+                  {{ langue.t('nav.connexion') }}
                 </a>
               </div>
             }
 
             @if (etatActuel.statut === 'erreur') {
-              <p class="error-message" role="alert">{{ etatActuel.message }}</p>
+              <p class="error-message" role="alert">{{ langue.message(etatActuel.message) }}</p>
             }
 
             <button
@@ -138,9 +147,9 @@
               (click)="payerEnLigne()"
             >
               @if (etatActuel.statut === 'en_cours') {
-                Validation en cours…
+                {{ langue.t('abo.achat.validationEnCours') }}
               } @else {
-                Payer en ligne — {{ formuleSelectionnee()?.prix }}
+                {{ langue.t('abo.achat.payerEnLigne', { prix: formuleSelectionnee()?.prix }) }}
               }
             </button>
           </section>
@@ -149,8 +158,10 @@
     </section>
   } @else {
     <div class="not-found" role="alert">
-      <p>Cette activité d’abonnement est introuvable.</p>
-      <a class="primary-button" routerLink="/abonnements">Retour aux abonnements</a>
+      <p>{{ langue.t('abo.achat.introuvable') }}</p>
+      <a class="primary-button" routerLink="/abonnements">{{
+        langue.t('Retour aux abonnements')
+      }}</a>
     </div>
   }
 </main>

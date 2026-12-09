@@ -1,36 +1,61 @@
 <header #entete class="topbar">
-  <a class="brand" routerLink="/" aria-label="Kineline, accueil">
+  <a class="brand" routerLink="/" [attr.aria-label]="langue.t('Kineline, accueil')">
     <span class="logo">kine<span>LINE</span></span>
     <span class="sub">Aqualine • Tubize</span>
   </a>
 
-  <nav class="nav" aria-label="Navigation principale">
+  <nav class="nav" [attr.aria-label]="langue.t('nav.label')">
     <details #menuActivites class="activity-menu">
-      <summary>Activités</summary>
+      <summary>{{ langue.t('nav.activites') }}</summary>
       <div class="activity-submenu">
         <a routerLink="/" fragment="aquabike" (click)="fermerMenuActivites()">Aquabike</a>
         <a routerLink="/" fragment="aquapower" (click)="fermerMenuActivites()">Aquapower</a>
         <a routerLink="/" fragment="aquagym" (click)="fermerMenuActivites()">Aquagym</a>
       </div>
     </details>
-    <a routerLink="/abonnements">Abonnements</a>
+    <a routerLink="/abonnements">{{ langue.t('nav.abonnements') }}</a>
     @if (auth.isAuthenticated()) {
-      <a routerLink="/reservations">Mes réservations</a>
+      <a routerLink="/reservations">{{ langue.t('nav.reservations') }}</a>
     }
     @if (auth.user()?.role === 'gestionnaire') {
-      <a routerLink="/gestionnaire">Gestionnaire</a>
+      <a routerLink="/gestionnaire">{{ langue.t('nav.gestionnaire') }}</a>
     }
     @if (auth.user()?.role === 'etudiant') {
-      <a routerLink="/etudiant">Espace étudiant</a>
+      <a routerLink="/etudiant">{{ langue.t('nav.etudiant') }}</a>
     }
     @if (auth.user(); as utilisateur) {
-      <span class="user-greeting" [attr.aria-label]="'Compte connecté : ' + utilisateur.name">
+      <span
+        class="user-greeting"
+        [attr.aria-label]="langue.t('Compte connecté : {1}', { '1': utilisateur.name })"
+      >
         {{ utilisateur.name }}
       </span>
-      <button class="logout-button" type="button" (click)="deconnecter()">Se déconnecter</button>
+      <button class="logout-button" type="button" (click)="deconnecter()">
+        {{ langue.t('nav.deconnexion') }}
+      </button>
     } @else {
-      <a routerLink="/connexion">Se connecter</a>
+      <a routerLink="/connexion">{{ langue.t('nav.connexion') }}</a>
     }
+    <div class="language-switch" role="group" [attr.aria-label]="langue.t('nav.langueLabel')">
+      <button
+        type="button"
+        lang="fr"
+        aria-label="FR – Français"
+        [attr.aria-pressed]="langue.langue() === 'fr'"
+        (click)="langue.definirLangue('fr')"
+      >
+        FR
+      </button>
+      <button
+        type="button"
+        lang="nl"
+        aria-label="NL – Nederlands"
+        [attr.aria-pressed]="langue.langue() === 'nl'"
+        (click)="langue.definirLangue('nl')"
+      >
+        NL
+      </button>
+    </div>
   </nav>
 </header>
 
@@ -40,8 +65,8 @@
 
 <footer id="contact" class="footer">
   <div>
-    <strong>Kinéline SPRL — Tubize</strong>
-    <p>Aquabike • Aquapower • Aquagym • Kinésithérapie</p>
+    <strong>{{ langue.t('footer.titre') }}</strong>
+    <p>{{ langue.t('footer.sousTitre') }}</p>
   </div>
   <div class="footer-links">
     <span>+32(0)2 355 33 24</span>

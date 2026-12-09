@@ -12,29 +12,35 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, catchError, map, of, startWith, switchMap } from 'rxjs';
 import { AqualineService } from '../../services/aqualine.service';
+import { LangueService } from '../../services/langue.service';
 
 @Component({
   selector: 'app-annulation-invite',
   imports: [RouterLink],
   template: `
     <main>
-      <a routerLink="/">← Retour aux activités</a>
-      <h1 #titre tabindex="-1">Annuler une réservation</h1>
+      <a routerLink="/">{{ langue.t('res.retour') }}</a>
+      <h1 #titre tabindex="-1">{{ langue.t('invite.titre') }}</h1>
       @let resultat = consultation();
       @switch (resultat.etat) {
         @case ('chargement') {
-          <p role="status">Recherche de la réservation…</p>
+          <p role="status">{{ langue.t('invite.recherche') }}</p>
         }
         @case ('lien-invalide') {
-          <p role="alert">Ce lien de réservation est invalide.</p>
+          <p role="alert">{{ langue.t('invite.lienInvalide') }}</p>
         }
         @case ('erreur') {
-          <p role="alert">Impossible de charger la réservation. Réessayez plus tard.</p>
+          <p role="alert">{{ langue.t('invite.erreur') }}</p>
         }
         @case ('charge') {
           <p>
-            {{ resultat.reservation.activite }} le {{ resultat.reservation.date_seance }} à
-            {{ resultat.reservation.heure_debut }}.
+            {{
+              langue.t('{1} le {2} à {3}.', {
+                '1': resultat.reservation.activite,
+                '2': resultat.reservation.date_seance,
+                '3': resultat.reservation.heure_debut,
+              })
+            }}
           </p>
           @let action = annulation();
           @if (resultat.reservation.participants; as participants) {
@@ -48,26 +54,28 @@ import { AqualineService } from '../../services/aqualine.service';
                   @if (
                     participant.reservation_annulee || (selectionne && action?.etat === 'annulee')
                   ) {
-                    <p role="status">Cette place a été annulée.</p>
+                    <p role="status">{{ langue.t('invite.placeAnnulee') }}</p>
                   } @else if (
                     !participant.annulation_possible ||
                     (selectionne && action?.etat === 'trop-tard')
                   ) {
-                    <p role="status">Le délai d’annulation est dépassé.</p>
+                    <p role="status">{{ langue.t('invite.delaiDepasse') }}</p>
                   } @else {
                     @if (selectionne && action?.etat === 'erreur') {
-                      <p role="alert">Impossible d’annuler cette place. Réessayez plus tard.</p>
+                      <p role="alert">{{ langue.t('invite.erreurAnnulation') }}</p>
                     }
                     <button
                       type="button"
                       [disabled]="action?.jeton === resultat.jeton && action?.etat === 'envoi'"
-                      [attr.aria-label]="'Annuler la place de ' + participant.nom"
+                      [attr.aria-label]="
+                        langue.t('invite.annulerPlaceDe', { nom: participant.nom })
+                      "
                       (click)="confirmer(resultat.jeton, participant.inscription_seance_id)"
                     >
                       {{
                         selectionne && action?.etat === 'envoi'
-                          ? 'Annulation en cours…'
-                          : 'Annuler cette place'
+                          ? langue.t('Annulation en cours…')
+                          : langue.t('Annuler cette place')
                       }}
                     </button>
                   }
@@ -78,15 +86,15 @@ import { AqualineService } from '../../services/aqualine.service';
             resultat.reservation.reservation_annulee ||
             (action?.jeton === resultat.jeton && action?.etat === 'annulee')
           ) {
-            <p role="status">Votre réservation a été annulée.</p>
+            <p role="status">{{ langue.t('invite.resAnnulee') }}</p>
           } @else if (
             !resultat.reservation.annulation_possible ||
             (action?.jeton === resultat.jeton && action?.etat === 'trop-tard')
           ) {
-            <p role="status">Le délai d’annulation est dépassé.</p>
+            <p role="status">{{ langue.t('invite.delaiDepasse') }}</p>
           } @else {
             @if (action?.jeton === resultat.jeton && action?.etat === 'erreur') {
-              <p role="alert">Impossible d’annuler la réservation. Réessayez plus tard.</p>
+              <p role="alert">{{ langue.t('invite.erreurAnnulationRes') }}</p>
             }
             <button
               type="button"
@@ -95,8 +103,8 @@ import { AqualineService } from '../../services/aqualine.service';
             >
               {{
                 action?.jeton === resultat.jeton && action?.etat === 'envoi'
-                  ? 'Annulation en cours…'
-                  : 'Confirmer l’annulation'
+                  ? langue.t('Annulation en cours…')
+                  : langue.t('Confirmer l’annulation')
               }}
             </button>
           }
@@ -144,6 +152,7 @@ import { AqualineService } from '../../services/aqualine.service';
   `,
 })
 export class AnnulationInvitePage {
+  protected readonly langue = inject(LangueService);
   private readonly aqualine = inject(AqualineService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);

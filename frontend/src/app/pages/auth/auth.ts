@@ -13,6 +13,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { ApiError, AuthResponse } from '../../models/auth.model';
 import { AuthService, SessionStorageError } from '../../services/auth.service';
+import { LangueService } from '../../services/langue.service';
 
 type AuthMode = 'login' | 'register';
 
@@ -23,6 +24,7 @@ type AuthMode = 'login' | 'register';
   styleUrl: './auth.scss',
 })
 export class Auth {
+  protected readonly langue = inject(LangueService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -69,6 +71,13 @@ export class Auth {
     },
     { validators: samePasswords },
   );
+
+  protected texteErreur(message: string): string {
+    const texte = this.langue.t(message);
+    return this.langue.langue() === 'nl' && texte === message
+      ? this.langue.t('Impossible de traiter la demande. Vérifiez vos informations et réessayez.')
+      : texte;
+  }
 
   protected setMode(mode: AuthMode): void {
     this.mode.set(mode);

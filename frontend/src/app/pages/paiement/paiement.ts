@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { EtatPaiementAbonnement, ModePaiement } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { texteErreurReservation } from '../seances/reservation-textes';
+import { LangueService } from '../../services/langue.service';
 
 type ContextePaiement =
   | {
@@ -30,15 +31,25 @@ type EtatPagePaiement = 'pret' | 'envoi' | 'termine' | 'erreur';
   styleUrl: './paiement.scss',
 })
 export class Paiement {
+  protected readonly langue = inject(LangueService);
   private readonly router = inject(Router);
   private readonly aqualine = inject(AqualineService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly contexte = signal<ContextePaiement | null>(null);
-  protected readonly montantFormate = signal<string | null>(null);
+  protected readonly montantFormate = computed(() => {
+    const contexte = this.contexte();
+    return contexte ? this.langue.prix(contexte.montantCentimes) : null;
+  });
   protected readonly etat = signal<EtatPagePaiement>('erreur');
   protected readonly modePaiement = signal<ModePaiement | null>(null);
   protected readonly resultatAbonnement = signal<EtatPaiementAbonnement | null>(null);
-  protected readonly messageErreur = signal('Le montant à payer est introuvable.');
+  private readonly erreurPaiement = signal<{ texte: string } | { code: string }>({
+    texte: 'Le montant à payer est introuvable.',
+  });
+  protected readonly messageErreur = computed(() => {
+    const erreur = this.erreurPaiement();
+    return 'code' in erreur ? this.erreurCode(erreur.code) : this.langue.t(erreur.texte);
+  });
 
   constructor() {
     const state: unknown =
@@ -90,11 +101,6 @@ export class Paiement {
     }
 
     this.contexte.set(contexte);
-    this.montantFormate.set(
-      new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR' }).format(
-        montantCentimes / 100,
-      ),
-    );
     this.etat.set('pret');
   }
 
@@ -128,7 +134,7 @@ export class Paiement {
       .subscribe({
         next: (resultat) => {
           if (resultat.statut !== 'paye' && resultat.statut !== 'en_attente_comptoir') {
-            this.messageErreur.set('Le paiement simulé n’a pas pu être confirmé.');
+            this.erreurPaiement.set({ texte: 'Le paiement simulé n’a pas pu être confirmé.' });
             this.etat.set('erreur');
             return;
           }
@@ -145,24 +151,24 @@ export class Paiement {
   }
 
   protected erreurCode(code: string): string {
-    return texteErreurReservation(code);
+    return texteErreurReservation(code, this.langue.langueReservation());
   }
 
   private afficherErreur(error: unknown): void {
-    this.messageErreur.set(this.erreur(error));
+    this.erreurPaiement.set(this.erreur(error));
     this.etat.set('erreur');
   }
 
-  private erreur(error: unknown): string {
+  private erreur(error: unknown): { texte: string } | { code: string } {
     if (error instanceof HttpErrorResponse && typeof error.error === 'object' && error.error) {
       const code: unknown = Reflect.get(error.error, 'code');
       if (typeof code === 'string') {
         if (code === 'simulation_indisponible') {
-          return 'La simulation de paiement est uniquement disponible en développement.';
+          return { texte: 'La simulation de paiement est uniquement disponible en développement.' };
         }
-        return texteErreurReservation(code);
+        return { code };
       }
     }
-    return 'Le paiement n’a pas pu être enregistré. Réessayez.';
+    return { texte: 'Le paiement n’a pas pu être enregistré. Réessayez.' };
   }
 }
