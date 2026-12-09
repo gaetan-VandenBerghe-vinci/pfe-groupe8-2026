@@ -17,19 +17,13 @@ import { AttenteSeance, Reservation } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
 import { obtenirTextesReservation, texteErreurReservation } from '../seances/reservation-textes';
+import { LangueService } from '../../services/langue.service';
 
 const nomsActivites = new Map([
   ['aquabike', 'Aquabike'],
   ['aquagym', 'Aquagym'],
   ['aquapower', 'Aquapower'],
 ]);
-
-const formateurDateFrancais = new Intl.DateTimeFormat('fr-BE', {
-  dateStyle: 'long',
-  timeZone: 'UTC',
-});
-
-const formateurPrix = new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR' });
 
 type EtatPageReservations =
   | { etat: 'chargement' }
@@ -43,6 +37,7 @@ type EtatPageReservations =
   styleUrl: './reservations.scss',
 })
 export class Reservations {
+  protected readonly langue = inject(LangueService);
   private readonly aqualine = inject(AqualineService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
@@ -57,9 +52,13 @@ export class Reservations {
   );
   protected readonly annulationEnCours = signal<number | null>(null);
   protected readonly reservationAAnnuler = signal<Reservation | null>(null);
-  protected readonly messageAction = signal<{ texte: string; erreur: boolean } | null>(null);
+  protected readonly messageAction = signal<
+    { etat: 'annulee' | 'attente-quittee' } | { etat: 'erreur'; code: string } | null
+  >(null);
   protected readonly retraitAttenteEnCours = signal(false);
-  protected readonly textes = obtenirTextesReservation();
+  protected readonly textesReservation = computed(() =>
+    obtenirTextesReservation(this.langue.langueReservation()),
+  );
 
   protected readonly page = toSignal<EtatPageReservations, EtatPageReservations>(
     toObservable(this.requete).pipe(
@@ -96,11 +95,11 @@ export class Reservations {
   }
 
   protected dateFormatee(date: string): string {
-    return formateurDateFrancais.format(new Date(`${date}T00:00:00Z`));
+    return this.langue.date(date);
   }
 
   protected prixFormate(centimes: number): string {
-    return formateurPrix.format(centimes / 100);
+    return this.langue.prix(centimes);
   }
 
   protected statut(reservation: Reservation): string {
@@ -109,6 +108,19 @@ export class Reservations {
     if (reservation.etat === 'terminee') return 'Terminée';
     return 'Confirmée';
   }
+
+  protected readonly texteAction = computed(() => {
+    const message = this.messageAction();
+    if (!message) return '';
+    switch (message.etat) {
+      case 'annulee':
+        return this.textesReservation().annulationSucces;
+      case 'attente-quittee':
+        return this.textesReservation().attenteQuittee;
+      case 'erreur':
+        return texteErreurReservation(message.code, this.langue.langueReservation());
+    }
+  });
 
   protected demanderAnnulation(reservation: Reservation): void {
     if (
@@ -150,7 +162,7 @@ export class Reservations {
       )
       .subscribe({
         next: () => {
-          this.messageAction.set({ texte: this.textes.annulationSucces, erreur: false });
+          this.messageAction.set({ etat: 'annulee' });
           this.actualisation.update((value) => value + 1);
         },
         error: (erreur: HttpErrorResponse) => {
@@ -159,8 +171,8 @@ export class Reservations {
             return;
           }
           this.messageAction.set({
-            texte: texteErreurReservation(this.codeErreur(erreur)),
-            erreur: true,
+            etat: 'erreur',
+            code: this.codeErreur(erreur),
           });
           if (erreur.status === 404 || erreur.status === 409) {
             this.actualisation.update((value) => value + 1);
@@ -182,7 +194,7 @@ export class Reservations {
       )
       .subscribe({
         next: () => {
-          this.messageAction.set({ texte: this.textes.attenteQuittee, erreur: false });
+          this.messageAction.set({ etat: 'attente-quittee' });
           this.titrePage().nativeElement.focus({ preventScroll: true });
           this.actualisation.update((value) => value + 1);
         },
@@ -192,8 +204,8 @@ export class Reservations {
             return;
           }
           this.messageAction.set({
-            texte: texteErreurReservation(this.codeErreur(erreur)),
-            erreur: true,
+            etat: 'erreur',
+            code: this.codeErreur(erreur),
           });
           if (erreur.status === 404) {
             this.titrePage().nativeElement.focus({ preventScroll: true });

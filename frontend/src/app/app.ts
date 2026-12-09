@@ -2,6 +2,7 @@ import { ViewportScroller } from '@angular/common';
 import { Component, ElementRef, inject, viewChild } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { AuthService } from './services/auth.service';
+import { LangueService } from './services/langue.service';
 
 @Component({
   selector: 'app-root',
@@ -13,6 +14,7 @@ import { AuthService } from './services/auth.service';
   },
 })
 export class App {
+  protected readonly langue = inject(LangueService);
   protected readonly auth = inject(AuthService);
   private readonly entete = viewChild<ElementRef<HTMLElement>>('entete');
   private readonly menuActivites = viewChild<ElementRef<HTMLDetailsElement>>('menuActivites');

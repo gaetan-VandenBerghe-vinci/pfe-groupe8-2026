@@ -2,73 +2,81 @@
   @if (etat() === 'verification') {
     <main class="status-screen">
       <span class="loader" aria-hidden="true"></span>
-      <p role="status">Vérification de votre accès…</p>
+      <p role="status">{{ langue.t('Vérification de votre accès…') }}</p>
     </main>
   } @else if (etat() === 'erreur') {
     <main class="status-screen">
       <span class="status-icon" aria-hidden="true">!</span>
-      <h1>Connexion au serveur impossible</h1>
-      <p role="alert">{{ erreur() }}</p>
-      <button class="button button-primary" type="button" (click)="reessayer()">Réessayer</button>
+      <h1>{{ langue.t('Connexion au serveur impossible') }}</h1>
+      <p role="alert">{{ langue.t(erreur()) }}</p>
+      <button class="button button-primary" type="button" (click)="reessayer()">
+        {{ langue.t('etud.reessayer') }}
+      </button>
     </main>
   } @else {
     <main class="manager-shell">
-      <aside class="sidebar" aria-label="Navigation gestionnaire">
-        <a class="sidebar-brand" routerLink="/" aria-label="Kinéline, retour à l’accueil">
+      <aside class="sidebar" [attr.aria-label]="langue.t('Navigation gestionnaire')">
+        <a
+          class="sidebar-brand"
+          routerLink="/"
+          [attr.aria-label]="langue.t('Kinéline, retour à l’accueil')"
+        >
           <span class="brand-mark" aria-hidden="true">k</span>
-          <span>Kinéline <small>GESTION AQUATIQUE</small></span>
+          <span
+            >Kinéline <small>{{ langue.t('GESTION AQUATIQUE') }}</small></span
+          >
         </a>
 
-        <p class="nav-caption">ESPACE DE TRAVAIL</p>
+        <p class="nav-caption">{{ langue.t('ESPACE DE TRAVAIL') }}</p>
         <nav class="side-nav">
           <a
             routerLink="/gestionnaire"
             [class.active]="sectionActive() === 'apercu'"
             [attr.aria-current]="sectionActive() === 'apercu' ? 'location' : null"
           >
-            <span aria-hidden="true">◈</span> Vue d’ensemble
+            <span aria-hidden="true">◈</span> {{ langue.t('Vue d’ensemble') }}
           </a>
           <a
             routerLink="/gestionnaire/seances"
             [class.active]="sectionActive() === 'seances'"
             [attr.aria-current]="sectionActive() === 'seances' ? 'location' : null"
           >
-            <span aria-hidden="true">▦</span> Séances
+            <span aria-hidden="true">▦</span> {{ langue.t('gest.seances') }}
           </a>
           <a
             routerLink="/gestionnaire/abonnements"
             [class.active]="sectionActive() === 'abonnements'"
             [attr.aria-current]="sectionActive() === 'abonnements' ? 'location' : null"
           >
-            <span aria-hidden="true">◷</span> Abonnements
+            <span aria-hidden="true">◷</span> {{ langue.t('gest.abonnements') }}
           </a>
           <a
             routerLink="/gestionnaire/statistiques"
             [class.active]="sectionActive() === 'statistiques'"
             [attr.aria-current]="sectionActive() === 'statistiques' ? 'location' : null"
           >
-            <span aria-hidden="true">▤</span> Statistiques
+            <span aria-hidden="true">▤</span> {{ langue.t('gest.statistiques') }}
           </a>
           <a
             routerLink="/gestionnaire/clients"
             [class.active]="sectionActive() === 'clients'"
             [attr.aria-current]="sectionActive() === 'clients' ? 'location' : null"
           >
-            <span aria-hidden="true">♙</span> Clients
+            <span aria-hidden="true">♙</span> {{ langue.t('gest.clients') }}
           </a>
           <a
             routerLink="/gestionnaire/fermetures"
             [class.active]="sectionActive() === 'fermetures'"
             [attr.aria-current]="sectionActive() === 'fermetures' ? 'location' : null"
           >
-            <span aria-hidden="true">▤</span> Fermetures
+            <span aria-hidden="true">▤</span> {{ langue.t('gest.fermetures') }}
           </a>
         </nav>
 
         <div class="sidebar-note">
           <span class="note-icon" aria-hidden="true">✦</span>
-          <strong>Petit à petit</strong>
-          <p>Vos outils de gestion arrivent ici, dans un espace unique.</p>
+          <strong>{{ langue.t('Petit à petit') }}</strong>
+          <p>{{ langue.t('Vos outils de gestion arrivent ici, dans un espace unique.') }}</p>
         </div>
 
         <div class="sidebar-user">
@@ -77,12 +85,12 @@
           </span>
           <span class="user-details">
             <strong>{{ profil()?.name }}</strong>
-            <small>Gestionnaire</small>
+            <small>{{ langue.t('nav.gestionnaire') }}</small>
           </span>
           <button
             class="logout-icon"
             type="button"
-            aria-label="Se déconnecter"
+            [attr.aria-label]="langue.t('nav.deconnexion')"
             (click)="deconnecter()"
           >
             ↗
@@ -93,29 +101,32 @@
       <div class="dashboard">
         <header class="dashboard-topbar">
           <div class="breadcrumb">
-            <span>Kineline</span><span aria-hidden="true">/</span> Gestion
+            <span>Kineline</span><span aria-hidden="true">/</span> {{ langue.t('Gestion') }}
           </div>
           <div class="topbar-actions">
-            <span class="live-status"><span aria-hidden="true"></span> Espace sécurisé</span>
+            <span class="live-status"
+              ><span aria-hidden="true"></span> {{ langue.t('Espace sécurisé') }}</span
+            >
             <button class="button button-quiet" type="button" (click)="deconnecter()">
-              Déconnexion
+              {{ langue.t('Déconnexion') }}
             </button>
           </div>
         </header>
 
         <div class="dashboard-content">
           @if (erreur()) {
-            <p class="form-error" role="alert">{{ erreur() }}</p>
+            <p class="form-error" role="alert">{{ langue.t(erreur()) }}</p>
           }
 
           @if (sectionActive() === 'apercu') {
             <section class="welcome-row" aria-labelledby="titre-apercu">
               <div>
-                <span class="eyebrow">ESPACE GESTIONNAIRE</span>
+                <span class="eyebrow">{{ langue.t('gest.eyebrow') }}</span>
                 <h1 id="titre-apercu">
-                  Bonjour, {{ profil()?.name }} <span aria-hidden="true">☀</span>
+                  {{ langue.t('Bonjour, {1}', { '1': profil()?.name }) }}
+                  <span aria-hidden="true">☀</span>
                 </h1>
-                <p>Gérez les inscriptions aux prochaines séances du centre.</p>
+                <p>{{ langue.t('Gérez les inscriptions aux prochaines séances du centre.') }}</p>
               </div>
               <div class="welcome-mark" aria-hidden="true">
                 <span class="sun-disc"></span>
@@ -124,22 +135,22 @@
               </div>
             </section>
 
-            <section class="stats-grid" aria-label="Indicateurs du centre">
+            <section class="stats-grid" [attr.aria-label]="langue.t('Indicateurs du centre')">
               <article class="stat-card">
                 <span class="stat-icon mint" aria-hidden="true">▦</span>
-                <span class="stat-label">Séances à venir</span>
+                <span class="stat-label">{{ langue.t('Séances à venir') }}</span>
                 <strong>{{ seances().length }}</strong>
-                <small>Séances planifiées</small>
+                <small>{{ langue.t('Séances planifiées') }}</small>
               </article>
               <article class="stat-card">
                 <span class="stat-icon blue" aria-hidden="true">♙</span>
-                <span class="stat-label">Clients inscrits</span>
+                <span class="stat-label">{{ langue.t('Clients inscrits') }}</span>
                 <strong>{{ inscriptions().length }}</strong>
-                <small>Pour la séance sélectionnée</small>
+                <small>{{ langue.t('Pour la séance sélectionnée') }}</small>
               </article>
               <article class="stat-card">
                 <span class="stat-icon peach" aria-hidden="true">◷</span>
-                <span class="stat-label">Abonnements actifs</span>
+                <span class="stat-label">{{ langue.t('Abonnements actifs') }}</span>
                 <strong>
                   {{
                     chargementAbonnements()
@@ -149,40 +160,48 @@
                         : abonnementsActifs().length
                   }}
                 </strong>
-                <small>Avec des crédits et une validité en cours</small>
+                <small>{{ langue.t('Avec des crédits et une validité en cours') }}</small>
               </article>
               <article class="stat-card">
                 <span class="stat-icon lavender" aria-hidden="true">✦</span>
-                <span class="stat-label">À traiter</span>
+                <span class="stat-label">{{ langue.t('À traiter') }}</span>
                 <strong>—</strong>
-                <small>Demandes à connecter</small>
+                <small>{{ langue.t('Demandes à connecter') }}</small>
               </article>
             </section>
           }
 
           @if (sectionActive() === 'seances' || sectionActive() === 'apercu') {
-            <section class="content-grid" aria-label="Gestion des séances">
+            <section class="content-grid" [attr.aria-label]="langue.t('Gestion des séances')">
               <article class="content-card schedule-card">
                 <div class="card-heading">
                   <div>
-                    <span class="eyebrow">ORGANISATION</span>
+                    <span class="eyebrow">{{ langue.t('ORGANISATION') }}</span>
                     @if (sectionActive() === 'apercu') {
-                      <h2>Les prochaines séances</h2>
+                      <h2>{{ langue.t('Les prochaines séances') }}</h2>
                     } @else {
-                      <h1>Les prochaines séances</h1>
+                      <h1>{{ langue.t('Les prochaines séances') }}</h1>
                     }
                   </div>
-                  <span class="coming-badge">{{ seances().length }} séance(s)</span>
+                  <span class="coming-badge">{{
+                    langue.t('{1} séance(s)', { '1': seances().length })
+                  }}</span>
                 </div>
                 @if (chargementGestionnaire()) {
                   <p class="manager-feedback" role="status">
-                    Chargement des séances et des clients…
+                    {{ langue.t('Chargement des séances et des clients…') }}
                   </p>
                 } @else if (seances().length === 0) {
                   <div class="empty-state">
                     <span class="empty-illustration" aria-hidden="true">◌</span>
-                    <strong>Aucune séance à venir</strong>
-                    <p>Les séances futures apparaîtront ici dès qu’elles seront disponibles.</p>
+                    <strong>{{ langue.t('Aucune séance à venir') }}</strong>
+                    <p>
+                      {{
+                        langue.t(
+                          'Les séances futures apparaîtront ici dès qu’elles seront disponibles.'
+                        )
+                      }}
+                    </p>
                   </div>
                 } @else {
                   <div class="enrollment-manager">
@@ -196,8 +215,12 @@
 
                       @if (seanceSelectionnee(); as seance) {
                         <p class="places-summary" aria-live="polite">
-                          {{ seance.places_restantes }} place(s) restante(s) sur
-                          {{ seance.places_max }}
+                          {{
+                            langue.t('{1} place(s) restante(s) sur {2}', {
+                              '1': seance.places_restantes,
+                              '2': seance.places_max,
+                            })
+                          }}
                         </p>
                       }
 
@@ -207,7 +230,9 @@
                       >
                         <div class="client-entry">
                           <div class="manager-field">
-                            <label for="client-a-ajouter">Ajouter un client</label>
+                            <label for="client-a-ajouter">{{
+                              langue.t('Ajouter un client')
+                            }}</label>
                             <div
                               class="client-search"
                               (focusout)="fermerSuggestionsClients($event)"
@@ -221,7 +246,7 @@
                                 aria-controls="clients-disponibles"
                                 [attr.aria-expanded]="suggestionsClientsOuvertes()"
                                 autocomplete="off"
-                                placeholder="Nom ou adresse e-mail"
+                                [attr.placeholder]="langue.t('Nom ou adresse e-mail')"
                                 [value]="rechercheClient()"
                                 (focus)="ouvrirSuggestionsClients()"
                                 (input)="changerRechercheClient(champRechercheClient.value)"
@@ -237,10 +262,12 @@
                                   class="client-suggestions"
                                   id="clients-disponibles"
                                   role="listbox"
-                                  aria-label="Comptes clients disponibles"
+                                  [attr.aria-label]="langue.t('Comptes clients disponibles')"
                                 >
                                   @if (clientsFiltres().length === 0) {
-                                    <p class="client-no-results">Aucun client correspondant.</p>
+                                    <p class="client-no-results">
+                                      {{ langue.t('Aucun client correspondant.') }}
+                                    </p>
                                   } @else {
                                     @for (client of clientsFiltres(); track client.client_id) {
                                       <button
@@ -266,11 +293,11 @@
                               id="aide-recherche-client"
                               aria-live="polite"
                             >
-                              {{ aideRechercheClient() }}
+                              {{ langue.t(aideRechercheClient()) }}
                             </small>
                           </div>
                           <fieldset class="enrollment-mode" [disabled]="operationEnCours()">
-                            <legend>Mode d’inscription</legend>
+                            <legend>{{ langue.t('Mode d’inscription') }}</legend>
                             <label for="mode-inscription-credit">
                               <input
                                 id="mode-inscription-credit"
@@ -279,7 +306,7 @@
                                 [checked]="modeInscription() === 'credit'"
                                 (change)="changerModeInscription('credit')"
                               />
-                              Déduire un crédit du forfait
+                              {{ langue.t('Déduire un crédit du forfait') }}
                             </label>
                             <label for="mode-inscription-gratuite">
                               <input
@@ -289,7 +316,7 @@
                                 [checked]="modeInscription() === 'gratuite'"
                                 (change)="changerModeInscription('gratuite')"
                               />
-                              Inscrire gratuitement
+                              {{ langue.t('Inscrire gratuitement') }}
                             </label>
                           </fieldset>
                         </div>
@@ -303,30 +330,46 @@
                             operationEnCours()
                           "
                         >
-                          {{ operationEnCours() ? 'En cours…' : 'Ajouter à la séance' }}
+                          {{
+                            operationEnCours()
+                              ? langue.t('En cours…')
+                              : langue.t('Ajouter à la séance')
+                          }}
                         </button>
                       </form>
 
-                      @if (messageSucces()) {
-                        <p class="manager-success" role="status">{{ messageSucces() }}</p>
+                      @if (messageSucces(); as succesInscription) {
+                        <p class="manager-success" role="status">
+                          {{ langue.message(succesInscription) }}
+                        </p>
                       }
 
                       <div class="enrolled-clients">
                         <div class="enrolled-heading">
-                          <h2>Clients inscrits ({{ inscriptions().length }})</h2>
+                          <h2>
+                            {{ langue.t('Clients inscrits ({1})', { '1': inscriptions().length }) }}
+                          </h2>
                           <button
                             class="button button-quiet"
                             type="button"
                             [disabled]="chargementInscriptions()"
                             (click)="actualiserInscriptions()"
                           >
-                            {{ chargementInscriptions() ? 'Actualisation…' : 'Actualiser' }}
+                            {{
+                              chargementInscriptions()
+                                ? langue.t('Actualisation…')
+                                : langue.t('Actualiser')
+                            }}
                           </button>
                         </div>
                         @if (chargementInscriptions()) {
-                          <p class="no-enrollments" role="status">Chargement des inscriptions…</p>
+                          <p class="no-enrollments" role="status">
+                            {{ langue.t('Chargement des inscriptions…') }}
+                          </p>
                         } @else if (inscriptions().length === 0) {
-                          <p class="no-enrollments">Aucun client n’est encore inscrit.</p>
+                          <p class="no-enrollments">
+                            {{ langue.t('Aucun client n’est encore inscrit.') }}
+                          </p>
                         } @else {
                           <ul>
                             @for (
@@ -339,11 +382,11 @@
                                   <span>{{ inscription.email }}</span>
                                   <small>
                                     @if (inscription.client_id === null) {
-                                      Invité · sans abonnement
+                                      {{ langue.t('Invité · sans abonnement') }}
                                     } @else if (inscription.abonnement_utilise) {
-                                      Crédit d’abonnement
+                                      {{ langue.t('Crédit d’abonnement') }}
                                     } @else {
-                                      Sans crédit
+                                      {{ langue.t('Sans crédit') }}
                                     }
                                   </small>
                                 </div>
@@ -351,14 +394,14 @@
                                   inscriptionEnConfirmation() === inscription.inscription_seance_id
                                 ) {
                                   <div class="withdraw-confirmation">
-                                    <span>Confirmer le retrait ?</span>
+                                    <span>{{ langue.t('Confirmer le retrait ?') }}</span>
                                     <button
                                       class="button button-danger"
                                       type="button"
                                       [disabled]="operationEnCours()"
                                       (click)="confirmerRetrait(inscription)"
                                     >
-                                      Confirmer
+                                      {{ langue.t('Confirmer') }}
                                     </button>
                                     <button
                                       class="button button-quiet"
@@ -366,7 +409,7 @@
                                       [disabled]="operationEnCours()"
                                       (click)="annulerRetrait()"
                                     >
-                                      Garder
+                                      {{ langue.t('Garder') }}
                                     </button>
                                   </div>
                                 } @else {
@@ -376,7 +419,7 @@
                                     [disabled]="operationEnCours()"
                                     (click)="demanderRetrait(inscription.inscription_seance_id)"
                                   >
-                                    Retirer
+                                    {{ langue.t('Retirer') }}
                                   </button>
                                 }
                               </li>
@@ -387,21 +430,32 @@
 
                       @if (sectionActive() === 'seances') {
                         <div class="enrolled-clients removed-clients">
-                          <h3>Historique des clients retirés ({{ clientsRetires().length }})</h3>
+                          <h3>
+                            {{
+                              langue.t('Historique des clients retirés ({1})', {
+                                '1': clientsRetires().length,
+                              })
+                            }}
+                          </h3>
                           @if (chargementHistoriqueClients()) {
                             <p class="no-enrollments" role="status">
-                              Chargement de l’historique des retraits…
+                              {{ langue.t('Chargement de l’historique des retraits…') }}
                             </p>
                           } @else if (erreurHistoriqueClients()) {
                             <p class="manager-error" role="alert">
-                              {{ erreurHistoriqueClients() }}
+                              {{ langue.t(erreurHistoriqueClients()) }}
                             </p>
                           } @else if (clientsRetires().length === 0) {
-                            <p class="no-enrollments">Aucun client retiré de cette séance.</p>
+                            <p class="no-enrollments">
+                              {{ langue.t('Aucun client retiré de cette séance.') }}
+                            </p>
                           } @else {
                             <p class="history-help">
-                              Une réinscription utilise un crédit d’abonnement disponible, le cas
-                              échéant.
+                              {{
+                                langue.t(
+                                  'Une réinscription utilise un crédit d’abonnement disponible, le cas échéant.'
+                                )
+                              }}
                             </p>
                             <ul>
                               @for (client of clientsRetires(); track client.client_id) {
@@ -410,11 +464,13 @@
                                     <strong>{{ client.nom }}</strong>
                                     <span>{{ client.email }}</span>
                                     <small>
-                                      Retiré le {{ client.date_retrait }} ·
                                       {{
-                                        client.abonnement_utilise
-                                          ? 'Crédit restitué'
-                                          : 'Sans crédit'
+                                        langue.t('Retiré le {1} · {2}', {
+                                          '1': client.date_retrait,
+                                          '2': client.abonnement_utilise
+                                            ? langue.t('Crédit restitué')
+                                            : langue.t('Sans crédit'),
+                                        })
                                       }}
                                     </small>
                                   </div>
@@ -428,7 +484,7 @@
                                     "
                                     (click)="reinscrireClient(client)"
                                   >
-                                    Réinscrire
+                                    {{ langue.t('Réinscrire') }}
                                   </button>
                                 </li>
                               }
@@ -450,27 +506,36 @@
             >
               <div class="card-heading">
                 <div>
-                  <span class="eyebrow">SUIVI DU PLANNING</span>
-                  <h2 id="titre-historique-seances">Historique des séances annulées</h2>
+                  <span class="eyebrow">{{ langue.t('SUIVI DU PLANNING') }}</span>
+                  <h2 id="titre-historique-seances">
+                    {{ langue.t('Historique des séances annulées') }}
+                  </h2>
                 </div>
-                <span class="coming-badge">{{ seancesAnnulees().length }} séance(s)</span>
+                <span class="coming-badge">{{
+                  langue.t('{1} séance(s)', { '1': seancesAnnulees().length })
+                }}</span>
               </div>
               <p class="history-note">
-                Une séance ne peut être réactivée que si elle est à venir et qu’aucune période de
-                fermeture ne couvre sa date. Les inscriptions annulées ne sont pas rétablies.
+                {{
+                  langue.t(
+                    'Une séance ne peut être réactivée que si elle est à venir et qu’aucune période de fermeture ne couvre sa date. Les inscriptions annulées ne sont pas rétablies.'
+                  )
+                }}
               </p>
               @if (erreurHistorique()) {
-                <p class="form-error" role="alert">{{ erreurHistorique() }}</p>
+                <p class="form-error" role="alert">{{ langue.t(erreurHistorique()) }}</p>
               }
               @if (messageHistorique()) {
-                <p class="manager-success" role="status">{{ messageHistorique() }}</p>
+                <p class="manager-success" role="status">{{ langue.t(messageHistorique()) }}</p>
               }
               @if (chargementHistorique()) {
                 <p class="manager-feedback" role="status">
-                  Chargement de l’historique des séances…
+                  {{ langue.t('Chargement de l’historique des séances…') }}
                 </p>
               } @else if (seancesAnnulees().length === 0) {
-                <p class="no-enrollments">Aucune séance annulée dans l’historique.</p>
+                <p class="no-enrollments">
+                  {{ langue.t('Aucune séance annulée dans l’historique.') }}
+                </p>
               } @else {
                 <ul class="annulled-session-list">
                   @for (seance of seancesAnnulees(); track seance.seance_id) {
@@ -480,10 +545,16 @@
                           {{ seance.activite }} · {{ formaterDatePeriode(seance.date) }}
                         </strong>
                         <span>{{ seance.heure_debut }} — {{ seance.heure_fin }}</span>
-                        <small>Motif : {{ seance.motif_annulation ?? 'Non renseigné' }}</small>
+                        <small>{{
+                          langue.t('Motif : {1}', {
+                            '1': seance.motif_annulation
+                              ? langue.motifAnnulation(seance.motif_annulation)
+                              : langue.t('Non renseigné'),
+                          })
+                        }}</small>
                         @if (seance.motif_blocage_reactivation) {
                           <small class="history-blocked">
-                            {{ seance.motif_blocage_reactivation }}
+                            {{ langue.t(seance.motif_blocage_reactivation) }}
                           </small>
                         }
                       </div>
@@ -498,8 +569,8 @@
                       >
                         {{
                           operationReactivationId() === seance.seance_id
-                            ? 'Réactivation…'
-                            : 'Réactiver la séance'
+                            ? langue.t('Réactivation…')
+                            : langue.t('Réactiver la séance')
                         }}
                       </button>
                     </li>
@@ -514,23 +585,27 @@
               <article class="content-card">
                 <div class="card-heading">
                   <div>
-                    <span class="eyebrow">SUIVI CLIENT</span>
-                    <h2>Abonnements</h2>
+                    <span class="eyebrow">{{ langue.t('SUIVI CLIENT') }}</span>
+                    <h2>{{ langue.t('gest.abonnements') }}</h2>
                   </div>
                   <a class="button button-outline" routerLink="/gestionnaire/abonnements">
-                    Consulter
+                    {{ langue.t('Consulter') }}
                   </a>
                 </div>
                 <div class="compact-empty">
                   <span aria-hidden="true">◷</span>
                   @if (chargementAbonnements()) {
-                    <p role="status">Chargement des abonnements…</p>
+                    <p role="status">{{ langue.t('Chargement des abonnements…') }}</p>
                   } @else if (erreurAbonnements()) {
-                    <p role="alert">{{ erreurAbonnements() }}</p>
+                    <p role="alert">{{ langue.t(erreurAbonnements()) }}</p>
                   } @else {
                     <p>
-                      {{ abonnementsActifs().length }} abonnement(s) actif(s) ·
-                      {{ abonnementsAEcheanceProche().length }} à renouveler sous 7 jours.
+                      {{
+                        langue.t('{1} abonnement(s) actif(s) · {2} à renouveler sous 7 jours.', {
+                          '1': abonnementsActifs().length,
+                          '2': abonnementsAEcheanceProche().length,
+                        })
+                      }}
                     </p>
                   }
                 </div>
@@ -539,16 +614,16 @@
               <article class="content-card">
                 <div class="card-heading">
                   <div>
-                    <span class="eyebrow">VOTRE COMMUNAUTÉ</span>
-                    <h2>Clients</h2>
+                    <span class="eyebrow">{{ langue.t('VOTRE COMMUNAUTÉ') }}</span>
+                    <h2>{{ langue.t('gest.clients') }}</h2>
                   </div>
                   <a class="button button-outline" routerLink="/gestionnaire/clients">
-                    Voir les clients
+                    {{ langue.t('Voir les clients') }}
                   </a>
                 </div>
                 <div class="compact-empty">
                   <span aria-hidden="true">♙</span>
-                  <p>Les fiches clients seront accessibles ici.</p>
+                  <p>{{ langue.t('Les fiches clients seront accessibles ici.') }}</p>
                 </div>
               </article>
             </section>
@@ -558,50 +633,70 @@
             <section class="content-card subscriptions-card" aria-labelledby="titre-abonnements">
               <div class="card-heading">
                 <div>
-                  <span class="eyebrow">SUIVI CLIENT</span>
-                  <h1 id="titre-abonnements">Abonnements des clients</h1>
+                  <span class="eyebrow">{{ langue.t('SUIVI CLIENT') }}</span>
+                  <h1 id="titre-abonnements">{{ langue.t('Abonnements des clients') }}</h1>
                 </div>
                 <span class="coming-badge">
-                  {{ abonnementsFiltres().length }} / {{ abonnements().length }} abonnement(s)
+                  {{
+                    langue.t('{1} / {2} abonnement(s)', {
+                      '1': abonnementsFiltres().length,
+                      '2': abonnements().length,
+                    })
+                  }}
                 </span>
               </div>
               <p class="subscriptions-intro">
-                Consultez les forfaits, les crédits restants et les dates de validité. Les
-                abonnements actifs arrivent en premier à leur date d’échéance.
+                {{
+                  langue.t(
+                    'Consultez les forfaits, les crédits restants et les dates de validité. Les abonnements actifs arrivent en premier à leur date d’échéance.'
+                  )
+                }}
               </p>
 
               @if (erreurAbonnements()) {
-                <p class="form-error" role="alert">{{ erreurAbonnements() }}</p>
+                <p class="form-error" role="alert">{{ langue.t(erreurAbonnements()) }}</p>
                 <button
                   class="button button-outline"
                   type="button"
                   (click)="reessayerAbonnements()"
                 >
-                  Réessayer
+                  {{ langue.t('etud.reessayer') }}
                 </button>
               }
 
               @if (chargementAbonnements()) {
-                <p class="manager-feedback" role="status">Chargement des abonnements…</p>
+                <p class="manager-feedback" role="status">
+                  {{ langue.t('Chargement des abonnements…') }}
+                </p>
               } @else if (!erreurAbonnements()) {
-                <div class="subscription-summary" role="group" aria-label="Résumé des abonnements">
+                <div
+                  class="subscription-summary"
+                  role="group"
+                  [attr.aria-label]="langue.t('Résumé des abonnements')"
+                >
                   <article>
-                    <span>Abonnements actifs</span>
+                    <span>{{ langue.t('Abonnements actifs') }}</span>
                     <strong>{{ abonnementsActifs().length }}</strong>
                   </article>
                   <article>
-                    <span>Crédits disponibles</span>
+                    <span>{{ langue.t('Crédits disponibles') }}</span>
                     <strong>{{ creditsDisponiblesAbonnements() }}</strong>
                   </article>
                   <article>
-                    <span>Échéance sous 7 jours</span>
+                    <span>{{ langue.t('Échéance sous 7 jours') }}</span>
                     <strong>{{ abonnementsAEcheanceProche().length }}</strong>
                   </article>
                 </div>
 
-                <div class="subscription-filters" role="group" aria-label="Filtres des abonnements">
+                <div
+                  class="subscription-filters"
+                  role="group"
+                  [attr.aria-label]="langue.t('Filtres des abonnements')"
+                >
                   <div class="manager-field">
-                    <label for="recherche-abonnements">Rechercher un client</label>
+                    <label for="recherche-abonnements">{{
+                      langue.t('Rechercher un client')
+                    }}</label>
                     <div
                       class="client-search subscription-client-search"
                       (focusout)="fermerSuggestionsAbonnements($event)"
@@ -615,7 +710,7 @@
                         aria-controls="clients-abonnements-disponibles"
                         [attr.aria-expanded]="suggestionsAbonnementsOuvertes()"
                         autocomplete="off"
-                        placeholder="Nom ou adresse e-mail"
+                        [attr.placeholder]="langue.t('Nom ou adresse e-mail')"
                         [value]="rechercheAbonnement()"
                         (focus)="ouvrirSuggestionsAbonnements()"
                         (input)="changerRechercheAbonnement(champRechercheAbonnement.value)"
@@ -631,10 +726,12 @@
                           class="client-suggestions"
                           id="clients-abonnements-disponibles"
                           role="listbox"
-                          aria-label="Comptes clients"
+                          [attr.aria-label]="langue.t('Comptes clients')"
                         >
                           @if (clientsFiltresAbonnements().length === 0) {
-                            <p class="client-no-results">Aucun client correspondant.</p>
+                            <p class="client-no-results">
+                              {{ langue.t('Aucun client correspondant.') }}
+                            </p>
                           } @else {
                             @for (client of clientsFiltresAbonnements(); track client.client_id) {
                               <button
@@ -656,36 +753,36 @@
                       }
                     </div>
                     <small class="search-help" id="aide-recherche-abonnements" aria-live="polite">
-                      {{ aideRechercheAbonnement() }}
+                      {{ langue.t(aideRechercheAbonnement()) }}
                     </small>
                   </div>
                   <div class="manager-field">
-                    <label for="filtre-statut-abonnements">Statut</label>
+                    <label for="filtre-statut-abonnements">{{ langue.t('Statut') }}</label>
                     <select
                       id="filtre-statut-abonnements"
                       #filtreStatut
                       [value]="filtreStatutAbonnement()"
                       (change)="filtrerAbonnementsParStatut(filtreStatut.value)"
                     >
-                      <option value="tous">Tous les statuts</option>
-                      <option value="actif">Actif</option>
-                      <option value="a_venir">À venir</option>
-                      <option value="epuise">Épuisé</option>
-                      <option value="expire">Expiré</option>
-                      <option value="suspendu">Suspendu</option>
-                      <option value="en_attente">En attente</option>
-                      <option value="annule">Annulé</option>
+                      <option value="tous">{{ langue.t('Tous les statuts') }}</option>
+                      <option value="actif">{{ langue.t('abo.statut.ACTIF') }}</option>
+                      <option value="a_venir">{{ langue.t('À venir') }}</option>
+                      <option value="epuise">{{ langue.t('Épuisé') }}</option>
+                      <option value="expire">{{ langue.t('Expiré') }}</option>
+                      <option value="suspendu">{{ langue.t('abo.statut.SUSPENDU') }}</option>
+                      <option value="en_attente">{{ langue.t('En attente') }}</option>
+                      <option value="annule">{{ langue.t('abo.statut.ANNULE') }}</option>
                     </select>
                   </div>
                   <div class="manager-field">
-                    <label for="filtre-activite-abonnements">Activité</label>
+                    <label for="filtre-activite-abonnements">{{ langue.t('Activité') }}</label>
                     <select
                       id="filtre-activite-abonnements"
                       #filtreActivite
                       [value]="filtreActiviteAbonnement()"
                       (change)="filtrerAbonnementsParActivite(filtreActivite.value)"
                     >
-                      <option value="toutes">Toutes les activités</option>
+                      <option value="toutes">{{ langue.t('gest.toutesActivites') }}</option>
                       @for (activite of activitesAbonnements(); track activite) {
                         <option [value]="activite">{{ activite }}</option>
                       }
@@ -693,39 +790,53 @@
                   </div>
                 </div>
 
-                @if (messageProlongation()) {
-                  <p class="manager-success" role="status">{{ messageProlongation() }}</p>
+                @if (messageProlongation(); as succesProlongation) {
+                  <p class="manager-success" role="status">
+                    {{ langue.message(succesProlongation) }}
+                  </p>
                 }
                 @if (erreurProlongation()) {
-                  <p class="form-error" role="alert">{{ erreurProlongation() }}</p>
+                  <p class="form-error" role="alert">{{ langue.t(erreurProlongation()) }}</p>
                 }
 
                 @if (abonnements().length === 0) {
                   <div class="subscription-empty">
-                    <strong>Aucun abonnement client pour le moment</strong>
-                    <p>Les forfaits apparaîtront ici après leur activation sur un compte client.</p>
+                    <strong>{{ langue.t('Aucun abonnement client pour le moment') }}</strong>
+                    <p>
+                      {{
+                        langue.t(
+                          'Les forfaits apparaîtront ici après leur activation sur un compte client.'
+                        )
+                      }}
+                    </p>
                   </div>
                 } @else if (abonnementsFiltres().length === 0) {
                   <div class="subscription-empty">
-                    <strong>Aucun résultat</strong>
-                    <p>Modifiez la recherche ou les filtres pour afficher des abonnements.</p>
+                    <strong>{{ langue.t('Aucun résultat') }}</strong>
+                    <p>
+                      {{
+                        langue.t(
+                          'Modifiez la recherche ou les filtres pour afficher des abonnements.'
+                        )
+                      }}
+                    </p>
                   </div>
                 } @else {
                   <div
                     class="subscription-table-wrap"
                     role="region"
-                    aria-label="Liste des abonnements clients"
+                    [attr.aria-label]="langue.t('Liste des abonnements clients')"
                     tabindex="0"
                   >
                     <table>
                       <thead>
                         <tr>
-                          <th scope="col">Client</th>
-                          <th scope="col">Activité et forfait</th>
-                          <th scope="col">Crédits restants</th>
-                          <th scope="col">Validité</th>
-                          <th scope="col">Statut</th>
-                          <th scope="col">Action</th>
+                          <th scope="col">{{ langue.t('Client') }}</th>
+                          <th scope="col">{{ langue.t('Activité et forfait') }}</th>
+                          <th scope="col">{{ langue.t('Crédits restants') }}</th>
+                          <th scope="col">{{ langue.t('Validité') }}</th>
+                          <th scope="col">{{ langue.t('Statut') }}</th>
+                          <th scope="col">{{ langue.t('Action') }}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -740,19 +851,31 @@
                             </td>
                             <td>
                               <strong>{{ abonnement.activite }}</strong>
-                              <span>{{ abonnement.seances_total }} séances</span>
+                              <span>{{
+                                langue.t('{1} séances', { '1': abonnement.seances_total })
+                              }}</span>
                             </td>
                             <td>
                               <strong>{{ abonnement.seances_restantes }}</strong>
-                              <span>sur {{ abonnement.seances_total }}</span>
+                              <span>{{
+                                langue.t('sur {1}', { '1': abonnement.seances_total })
+                              }}</span>
                             </td>
                             <td>
-                              <strong>Du {{ formaterDatePeriode(abonnement.date_debut) }}</strong>
-                              <span>au {{ formaterDatePeriode(abonnement.date_fin) }}</span>
+                              <strong>{{
+                                langue.t('Du {1}', {
+                                  '1': formaterDatePeriode(abonnement.date_debut),
+                                })
+                              }}</strong>
+                              <span>{{
+                                langue.t('au {1}', {
+                                  '1': formaterDatePeriode(abonnement.date_fin),
+                                })
+                              }}</span>
                             </td>
                             <td>
                               <span [class]="'subscription-status status-' + abonnement.statut">
-                                {{ libelleStatutAbonnement(abonnement.statut) }}
+                                {{ langue.t(libelleStatutAbonnement(abonnement.statut)) }}
                               </span>
                             </td>
                             <td class="subscription-actions">
@@ -764,7 +887,7 @@
                                     [disabled]="prolongationEnCours() !== null"
                                     (click)="fermerProlongation()"
                                   >
-                                    Fermer
+                                    {{ langue.t('Fermer') }}
                                   </button>
                                 } @else {
                                   <button
@@ -772,19 +895,18 @@
                                     type="button"
                                     [disabled]="prolongationEnCours() !== null"
                                     [attr.aria-label]="
-                                      'Prolonger l’abonnement de ' +
-                                      abonnement.nom +
-                                      ' (' +
-                                      abonnement.activite +
-                                      ')'
+                                      langue.t('Prolonger l’abonnement de {1} ({2})', {
+                                        '1': abonnement.nom,
+                                        '2': abonnement.activite,
+                                      })
                                     "
                                     (click)="ouvrirProlongation(abonnement)"
                                   >
-                                    Prolonger
+                                    {{ langue.t('Prolonger') }}
                                   </button>
                                 }
                               } @else {
-                                <span>Non prolongeable</span>
+                                <span>{{ langue.t('Non prolongeable') }}</span>
                               }
                             </td>
                           </tr>
@@ -806,7 +928,7 @@
                                     <label
                                       [attr.for]="'quantite-extension-' + cleAbonnement(abonnement)"
                                     >
-                                      Durée à ajouter
+                                      {{ langue.t('Durée à ajouter') }}
                                     </label>
                                     <input
                                       [id]="'quantite-extension-' + cleAbonnement(abonnement)"
@@ -822,20 +944,23 @@
                                     <label
                                       [attr.for]="'unite-extension-' + cleAbonnement(abonnement)"
                                     >
-                                      Unité
+                                      {{ langue.t('Unité') }}
                                     </label>
                                     <select
                                       [id]="'unite-extension-' + cleAbonnement(abonnement)"
                                       #uniteExtension
                                     >
-                                      <option value="jours">Jours</option>
-                                      <option value="mois">Mois</option>
-                                      <option value="annees">Années</option>
+                                      <option value="jours">{{ langue.t('Jours') }}</option>
+                                      <option value="mois">{{ langue.t('Mois') }}</option>
+                                      <option value="annees">{{ langue.t('Années') }}</option>
                                     </select>
                                   </div>
                                   <p class="subscription-extension-help">
-                                    La durée s’ajoute à la date de fin actuelle. Si elle est déjà
-                                    dépassée, la prolongation part d’aujourd’hui.
+                                    {{
+                                      langue.t(
+                                        'La durée s’ajoute à la date de fin actuelle. Si elle est déjà dépassée, la prolongation part d’aujourd’hui.'
+                                      )
+                                    }}
                                   </p>
                                   <div class="subscription-extension-actions">
                                     <button
@@ -845,8 +970,8 @@
                                     >
                                       {{
                                         prolongationEnCours() === cleAbonnement(abonnement)
-                                          ? 'Prolongation…'
-                                          : 'Confirmer'
+                                          ? langue.t('Prolongation…')
+                                          : langue.t('Confirmer')
                                       }}
                                     </button>
                                     <button
@@ -855,7 +980,7 @@
                                       [disabled]="prolongationEnCours() !== null"
                                       (click)="fermerProlongation()"
                                     >
-                                      Annuler
+                                      {{ langue.t('Annuler') }}
                                     </button>
                                   </div>
                                 </form>
@@ -875,81 +1000,112 @@
             <section class="content-card analytics-card" aria-labelledby="titre-statistiques">
               <div class="card-heading">
                 <div>
-                  <span class="eyebrow">ACTIVITÉ DU CENTRE</span>
-                  <h1 id="titre-statistiques">Statistiques des séances</h1>
+                  <span class="eyebrow">{{ langue.t('ACTIVITÉ DU CENTRE') }}</span>
+                  <h1 id="titre-statistiques">{{ langue.t('Statistiques des séances') }}</h1>
                 </div>
-                <span class="coming-badge">90 derniers jours</span>
+                <span class="coming-badge">{{ langue.t('90 derniers jours') }}</span>
               </div>
 
               @if (chargementStatistiques()) {
-                <p class="manager-feedback" role="status">Chargement des statistiques…</p>
+                <p class="manager-feedback" role="status">
+                  {{ langue.t('Chargement des statistiques…') }}
+                </p>
               } @else if (erreurStatistiques()) {
-                <p class="form-error" role="alert">{{ erreurStatistiques() }}</p>
+                <p class="form-error" role="alert">{{ langue.t(erreurStatistiques()) }}</p>
                 <button
                   class="button button-outline"
                   type="button"
                   (click)="reessayerStatistiques()"
                 >
-                  Réessayer
+                  {{ langue.t('etud.reessayer') }}
                 </button>
               } @else if (statistiques(); as donnees) {
                 <p class="analytics-period">
-                  Période du {{ formaterDateStatistiques(donnees.periode_debut) }} au
-                  {{ formaterDateStatistiques(donnees.periode_fin) }}.
+                  {{
+                    langue.t('Période du {1} au {2}.', {
+                      '1': formaterDateStatistiques(donnees.periode_debut),
+                      '2': formaterDateStatistiques(donnees.periode_fin),
+                    })
+                  }}
                 </p>
 
-                <div class="analytics-summary" aria-label="Indicateurs des 90 derniers jours">
+                <div
+                  class="analytics-summary"
+                  [attr.aria-label]="langue.t('Indicateurs des 90 derniers jours')"
+                >
                   <article>
-                    <span>Séances annulées</span>
+                    <span>{{ langue.t('Séances annulées') }}</span>
                     <strong>{{ donnees.seances_annulees }}</strong>
                     <small>
-                      {{ formaterPourcentage(donnees.taux_annulation) }} de
-                      {{ donnees.seances_totales }} séances
+                      {{
+                        langue.t('{1} de {2} séances', {
+                          '1': formaterPourcentage(donnees.taux_annulation),
+                          '2': donnees.seances_totales,
+                        })
+                      }}
                     </small>
                   </article>
                   <article>
-                    <span>Taux de remplissage</span>
+                    <span>{{ langue.t('Taux de remplissage') }}</span>
                     <strong>{{ formaterPourcentage(donnees.taux_remplissage) }}</strong>
                     <small>
-                      {{ donnees.reservations }} réservations pour {{ donnees.places_totales }}
-                      places prévues
+                      {{
+                        langue.t('{1} réservations pour {2} places prévues', {
+                          '1': donnees.reservations,
+                          '2': donnees.places_totales,
+                        })
+                      }}
                     </small>
                   </article>
                   <article>
-                    <span>Comptes sans réservation récente</span>
+                    <span>{{ langue.t('Comptes sans réservation récente') }}</span>
                     <strong>{{ donnees.clients_inactifs }}</strong>
                     <small>
-                      {{ formaterPourcentage(donnees.taux_inactivite) }} de
-                      {{ donnees.clients_total }} comptes clients
+                      {{
+                        langue.t('{1} de {2} comptes clients', {
+                          '1': formaterPourcentage(donnees.taux_inactivite),
+                          '2': donnees.clients_total,
+                        })
+                      }}
                     </small>
                   </article>
                 </div>
 
                 <p class="analytics-note">
-                  Le remplissage mesure les réservations, pas les présences. L’inactivité est
-                  calculée à partir des réservations non annulées; les connexions ne sont pas
-                  suivies.
+                  {{
+                    langue.t(
+                      'Le remplissage mesure les réservations, pas les présences. L’inactivité est calculée à partir des réservations non annulées; les connexions ne sont pas suivies.'
+                    )
+                  }}
                 </p>
 
                 @if (donnees.activites.length === 0) {
                   <div class="analytics-empty">
-                    <strong>Aucune séance sur cette période</strong>
-                    <p>Les indicateurs apparaîtront dès que des séances seront enregistrées.</p>
+                    <strong>{{ langue.t('Aucune séance sur cette période') }}</strong>
+                    <p>
+                      {{
+                        langue.t(
+                          'Les indicateurs apparaîtront dès que des séances seront enregistrées.'
+                        )
+                      }}
+                    </p>
                   </div>
                 } @else {
                   <div class="analytics-table-wrap">
                     <table>
                       <caption>
-                        Indicateurs par activité sur les 90 derniers jours
+                        {{
+                          langue.t('Indicateurs par activité sur les 90 derniers jours')
+                        }}
                       </caption>
                       <thead>
                         <tr>
-                          <th scope="col">Activité</th>
-                          <th scope="col">Séances planifiées</th>
-                          <th scope="col">Annulées</th>
-                          <th scope="col">Réservations</th>
-                          <th scope="col">Capacité cumulée</th>
-                          <th scope="col">Remplissage</th>
+                          <th scope="col">{{ langue.t('Activité') }}</th>
+                          <th scope="col">{{ langue.t('Séances planifiées') }}</th>
+                          <th scope="col">{{ langue.t('Annulées') }}</th>
+                          <th scope="col">{{ langue.t('Réservations') }}</th>
+                          <th scope="col">{{ langue.t('Capacité cumulée') }}</th>
+                          <th scope="col">{{ langue.t('Remplissage') }}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -967,10 +1123,10 @@
                                   max="100"
                                   [value]="activite.taux_remplissage"
                                   [attr.aria-label]="
-                                    activite.activite +
-                                    ' : ' +
-                                    formaterPourcentage(activite.taux_remplissage) +
-                                    ' de remplissage'
+                                    langue.t('{1} : {2} de remplissage', {
+                                      '1': activite.activite,
+                                      '2': formaterPourcentage(activite.taux_remplissage),
+                                    })
                                   "
                                 ></progress>
                               </div>
@@ -989,19 +1145,25 @@
             <section class="content-card" aria-labelledby="titre-clients">
               <div class="card-heading">
                 <div>
-                  <span class="eyebrow">VOTRE COMMUNAUTÉ</span>
-                  <h1 id="titre-clients">Clients</h1>
+                  <span class="eyebrow">{{ langue.t('VOTRE COMMUNAUTÉ') }}</span>
+                  <h1 id="titre-clients">{{ langue.t('gest.clients') }}</h1>
                 </div>
-                <span class="coming-badge">{{ clients().length }} client(s)</span>
+                <span class="coming-badge">{{
+                  langue.t('{1} client(s)', { '1': clients().length })
+                }}</span>
               </div>
               <div class="enrolled-clients">
                 @if (chargementGestionnaire()) {
-                  <p class="manager-feedback" role="status">Chargement des clients…</p>
+                  <p class="manager-feedback" role="status">
+                    {{ langue.t('Chargement des clients…') }}
+                  </p>
                 } @else if (clients().length === 0) {
                   <div class="empty-state">
                     <span class="empty-illustration" aria-hidden="true">♙</span>
-                    <strong>Aucun client disponible</strong>
-                    <p>Les clients apparaîtront ici dès qu’ils seront enregistrés.</p>
+                    <strong>{{ langue.t('Aucun client disponible') }}</strong>
+                    <p>
+                      {{ langue.t('Les clients apparaîtront ici dès qu’ils seront enregistrés.') }}
+                    </p>
                   </div>
                 } @else {
                   <ul>
@@ -1023,25 +1185,29 @@
             <section class="content-card closure-manager">
               <div class="card-heading">
                 <div>
-                  <span class="eyebrow">CALENDRIER DU CENTRE</span>
+                  <span class="eyebrow">{{ langue.t('CALENDRIER DU CENTRE') }}</span>
                   @if (sectionActive() === 'apercu') {
-                    <h2>Périodes de congé et de fermeture</h2>
+                    <h2>{{ langue.t('Périodes de congé et de fermeture') }}</h2>
                   } @else {
-                    <h1>Périodes de congé et de fermeture</h1>
+                    <h1>{{ langue.t('Périodes de congé et de fermeture') }}</h1>
                   }
                 </div>
-                <span class="coming-badge">{{ periodesFermeture().length }} période(s)</span>
+                <span class="coming-badge">{{
+                  langue.t('{1} période(s)', { '1': periodesFermeture().length })
+                }}</span>
               </div>
               <p class="closure-warning">
-                L’ajout ou la modification d’une période annule les séances futures concernées ainsi
-                que leurs inscriptions. Les crédits d’abonnement utilisés sont restitués. Supprimer
-                une période ne réactive pas automatiquement les séances déjà annulées.
+                {{
+                  langue.t(
+                    'L’ajout ou la modification d’une période annule les séances futures concernées ainsi que leurs inscriptions. Les crédits d’abonnement utilisés sont restitués. Supprimer une période ne réactive pas automatiquement les séances déjà annulées.'
+                  )
+                }}
               </p>
               @if (erreurFermeture()) {
-                <p class="form-error" role="alert">{{ erreurFermeture() }}</p>
+                <p class="form-error" role="alert">{{ langue.t(erreurFermeture()) }}</p>
               }
-              @if (messageFermeture()) {
-                <p class="manager-success" role="status">{{ messageFermeture() }}</p>
+              @if (messageFermeture(); as succesFermeture) {
+                <p class="manager-success" role="status">{{ langue.message(succesFermeture) }}</p>
               }
 
               <div class="closure-layout">
@@ -1054,19 +1220,19 @@
                   <h2>
                     {{
                       periodeEnModification() === null
-                        ? 'Ajouter une période'
-                        : 'Modifier la période'
+                        ? langue.t('Ajouter une période')
+                        : langue.t('Modifier la période')
                     }}
                   </h2>
                   <div class="closure-date-fields">
                     <div class="manager-field">
-                      <label for="fermeture-date-debut">Date de début</label>
+                      <label for="fermeture-date-debut">{{ langue.t('Date de début') }}</label>
                       <div class="date-picker-field">
                         <input
                           id="fermeture-date-debut"
                           type="text"
                           inputmode="numeric"
-                          placeholder="JJ/MM/AAAA"
+                          [attr.placeholder]="langue.t('JJ/MM/AAAA')"
                           maxlength="10"
                           formControlName="date_debut"
                           aria-describedby="format-date-fermeture"
@@ -1074,7 +1240,9 @@
                         <button
                           class="button button-outline calendar-button"
                           type="button"
-                          aria-label="Choisir la date de début dans le calendrier"
+                          [attr.aria-label]="
+                            langue.t('Choisir la date de début dans le calendrier')
+                          "
                           (click)="ouvrirCalendrier(calendrierDateDebut)"
                         >
                           <svg
@@ -1093,7 +1261,7 @@
                           #calendrierDateDebut
                           class="native-date-picker"
                           type="date"
-                          lang="fr-BE"
+                          [attr.lang]="langue.localeDate()"
                           tabindex="-1"
                           aria-hidden="true"
                           [value]="
@@ -1106,13 +1274,13 @@
                       </div>
                     </div>
                     <div class="manager-field">
-                      <label for="fermeture-date-fin">Date de fin</label>
+                      <label for="fermeture-date-fin">{{ langue.t('Date de fin') }}</label>
                       <div class="date-picker-field">
                         <input
                           id="fermeture-date-fin"
                           type="text"
                           inputmode="numeric"
-                          placeholder="JJ/MM/AAAA"
+                          [attr.placeholder]="langue.t('JJ/MM/AAAA')"
                           maxlength="10"
                           formControlName="date_fin"
                           aria-describedby="format-date-fermeture"
@@ -1120,7 +1288,7 @@
                         <button
                           class="button button-outline calendar-button"
                           type="button"
-                          aria-label="Choisir la date de fin dans le calendrier"
+                          [attr.aria-label]="langue.t('Choisir la date de fin dans le calendrier')"
                           (click)="ouvrirCalendrier(calendrierDateFin)"
                         >
                           <svg
@@ -1139,7 +1307,7 @@
                           #calendrierDateFin
                           class="native-date-picker"
                           type="date"
-                          lang="fr-BE"
+                          [attr.lang]="langue.localeDate()"
                           tabindex="-1"
                           aria-hidden="true"
                           [value]="dateVersIso(formulairePeriodeFermeture.controls.date_fin.value)"
@@ -1151,16 +1319,16 @@
                     </div>
                   </div>
                   <small class="search-help" id="format-date-fermeture">
-                    Format attendu : JJ/MM/AAAA (ex. 14/07/2026).
+                    {{ langue.t('Format attendu : JJ/MM/AAAA (ex. 14/07/2026).') }}
                   </small>
                   <div class="manager-field">
-                    <label for="fermeture-motif">Motif de la fermeture</label>
+                    <label for="fermeture-motif">{{ langue.t('Motif de la fermeture') }}</label>
                     <input
                       id="fermeture-motif"
                       type="text"
                       maxlength="200"
                       formControlName="motif"
-                      placeholder="Ex. congés d’été"
+                      [attr.placeholder]="langue.t('Ex. congés d’été')"
                     />
                   </div>
                   <div class="closure-form-actions">
@@ -1171,10 +1339,10 @@
                     >
                       {{
                         operationFermetureEnCours()
-                          ? 'Enregistrement…'
+                          ? langue.t('Enregistrement…')
                           : periodeEnModification() === null
-                            ? 'Ajouter la fermeture'
-                            : 'Enregistrer les modifications'
+                            ? langue.t('Ajouter la fermeture')
+                            : langue.t('Enregistrer les modifications')
                       }}
                     </button>
                     @if (periodeEnModification() !== null) {
@@ -1184,18 +1352,22 @@
                         [disabled]="operationFermetureEnCours()"
                         (click)="annulerModificationPeriode()"
                       >
-                        Annuler
+                        {{ langue.t('Annuler') }}
                       </button>
                     }
                   </div>
                 </form>
 
                 <div class="closure-list">
-                  <h2>Périodes enregistrées</h2>
+                  <h2>{{ langue.t('Périodes enregistrées') }}</h2>
                   @if (chargementFermetures()) {
-                    <p class="no-enrollments" role="status">Chargement des périodes…</p>
+                    <p class="no-enrollments" role="status">
+                      {{ langue.t('Chargement des périodes…') }}
+                    </p>
                   } @else if (periodesFermeture().length === 0) {
-                    <p class="no-enrollments">Aucune période de fermeture n’est enregistrée.</p>
+                    <p class="no-enrollments">
+                      {{ langue.t('Aucune période de fermeture n’est enregistrée.') }}
+                    </p>
                   } @else {
                     <ul>
                       @for (periode of periodesFermeture(); track periode.periode_fermeture_id) {
@@ -1211,14 +1383,14 @@
                           </div>
                           @if (periodeEnSuppression() === periode.periode_fermeture_id) {
                             <div class="withdraw-confirmation">
-                              <span>Supprimer cette période ?</span>
+                              <span>{{ langue.t('Supprimer cette période ?') }}</span>
                               <button
                                 class="button button-danger"
                                 type="button"
                                 [disabled]="operationFermetureEnCours()"
                                 (click)="supprimerPeriodeFermeture(periode.periode_fermeture_id)"
                               >
-                                Confirmer
+                                {{ langue.t('Confirmer') }}
                               </button>
                               <button
                                 class="button button-quiet"
@@ -1226,7 +1398,7 @@
                                 [disabled]="operationFermetureEnCours()"
                                 (click)="annulerSuppressionPeriode()"
                               >
-                                Garder
+                                {{ langue.t('Garder') }}
                               </button>
                             </div>
                           } @else {
@@ -1237,7 +1409,7 @@
                                 [disabled]="operationFermetureEnCours()"
                                 (click)="modifierPeriodeFermeture(periode)"
                               >
-                                Modifier
+                                {{ langue.t('Modifier') }}
                               </button>
                               <button
                                 class="button button-outline"
@@ -1245,7 +1417,7 @@
                                 [disabled]="operationFermetureEnCours()"
                                 (click)="demanderSuppressionPeriode(periode.periode_fermeture_id)"
                               >
-                                Supprimer
+                                {{ langue.t('Supprimer') }}
                               </button>
                             </div>
                           }

@@ -1,13 +1,22 @@
-import { Component, ElementRef, computed, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { SeanceGestionnaire } from '../../services/gestionnaire.service';
 import {
   construireSemaine,
   dateLocaleVersIso,
   decalagePourDate,
+  localiserSemaine,
   maintenantABruxelles,
 } from '../calendrier-semaines';
-
-const formatDate = new Intl.DateTimeFormat('fr-BE', { dateStyle: 'full', timeZone: 'UTC' });
+import { LangueService } from '../../services/langue.service';
 
 function dateIsoSeance(date: string): string | null {
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -20,6 +29,7 @@ function dateIsoSeance(date: string): string | null {
   styleUrl: './selection-seance.scss',
 })
 export class SelectionSeance {
+  protected readonly langue = inject(LangueService);
   readonly seances = input.required<readonly SeanceGestionnaire[]>();
   readonly selection = input.required<SeanceGestionnaire | null>();
   readonly indisponible = input(false);
@@ -33,7 +43,7 @@ export class SelectionSeance {
 
   protected readonly activites = computed(() =>
     [...new Set(this.seances().map((seance) => seance.activite))].sort((a, b) =>
-      a.localeCompare(b, 'fr-BE'),
+      a.localeCompare(b, this.langue.localeDate()),
     ),
   );
   private readonly seancesParDate = computed(() => {
@@ -49,7 +59,10 @@ export class SelectionSeance {
     return parDate;
   });
   protected readonly semaine = computed(() =>
-    construireSemaine(this.aujourdhui(), this.decalage()),
+    localiserSemaine(
+      construireSemaine(this.aujourdhui(), this.decalage()),
+      this.langue.localeDate(),
+    ),
   );
   protected readonly peutAvancer = computed(() =>
     [...this.seancesParDate().keys()].some((date) => date > this.semaine().au),
@@ -101,6 +114,6 @@ export class SelectionSeance {
 
   protected formaterDate(date: string): string {
     const iso = dateIsoSeance(date);
-    return iso ? formatDate.format(new Date(`${iso}T00:00:00Z`)) : date;
+    return iso ? this.langue.date(iso, 'full') : date;
   }
 }

@@ -1,31 +1,31 @@
 <main class="student-page">
   <header class="page-heading">
     <div>
-      <span class="eyebrow">ESPACE ÉTUDIANT</span>
-      <h1 #titrePage tabindex="-1">Présences aux séances</h1>
-      <p>Consultez les inscrits de chaque séance, notez leur présence et confirmez leur paiement.</p>
+      <span class="eyebrow">{{ langue.t('etud.eyebrow') }}</span>
+      <h1 #titrePage tabindex="-1">{{ langue.t('etud.titre') }}</h1>
+      <p>{{ langue.t('etud.sousTitre') }}</p>
     </div>
   </header>
 
-  <section class="week-panel" aria-label="Choisir la semaine">
+  <section class="week-panel" [attr.aria-label]="langue.t('Choisir la semaine')">
     <button
       class="week-button"
       type="button"
-      aria-label="Semaine précédente"
+      [attr.aria-label]="langue.t('seances.semainePrec')"
       [disabled]="operationEnCours()"
       (click)="changerSemaine(-1)"
     >
-      <span aria-hidden="true">←</span> Précédente
+      <span aria-hidden="true">←</span> {{ langue.t('Précédente') }}
     </button>
     <h2 aria-live="polite">{{ semaine().libelle }}</h2>
     <button
       class="week-button"
       type="button"
-      aria-label="Semaine suivante"
+      [attr.aria-label]="langue.t('seances.semaineSuiv')"
       [disabled]="operationEnCours()"
       (click)="changerSemaine(1)"
     >
-      Suivante <span aria-hidden="true">→</span>
+      {{ langue.t('Suivante') }} <span aria-hidden="true">→</span>
     </button>
   </section>
 
@@ -33,8 +33,8 @@
     <section class="sessions-panel" aria-labelledby="titre-seances">
       <div class="section-heading">
         <div>
-          <span class="eyebrow">PLANNING</span>
-          <h2 id="titre-seances">Séances du jour</h2>
+          <span class="eyebrow">{{ langue.t('etud.planning') }}</span>
+          <h2 id="titre-seances">{{ langue.t('etud.seancesJour') }}</h2>
         </div>
         @if (etatSeances() === 'charge') {
           <span class="count-badge">{{ seancesDuJour().length }}</span>
@@ -42,7 +42,7 @@
       </div>
 
       @if (etatSeances() === 'charge') {
-        <nav class="day-strip" aria-label="Choisir un jour">
+        <nav class="day-strip" [attr.aria-label]="langue.t('Choisir un jour')">
           @for (jour of joursAvecSeances(); track jour.date) {
             <button
               type="button"
@@ -50,12 +50,14 @@
               [class.day-selected]="jour.date === jourSelectionne()"
               [attr.aria-pressed]="jour.date === jourSelectionne()"
               [attr.aria-label]="
-                jour.libelle +
-                ' ' +
-                jour.numero +
-                ', ' +
-                jour.nombreSeances +
-                (jour.nombreSeances === 1 ? ' séance' : ' séances')
+                langue.t(
+                  jour.nombreSeances === 1 ? '{1} {2}, {3} séance' : '{1} {2}, {3} séances',
+                  {
+                    '1': jour.libelle,
+                    '2': jour.numero,
+                    '3': jour.nombreSeances,
+                  }
+                )
               "
               [disabled]="operationEnCours()"
               (click)="choisirJour(jour.date)"
@@ -70,13 +72,13 @@
 
       @switch (etatSeances()) {
         @case ('chargement') {
-          <p class="feedback" role="status">Chargement des séances…</p>
+          <p class="feedback" role="status">{{ langue.t('etud.chargementSeances') }}</p>
         }
         @case ('erreur') {
           <div class="feedback feedback-error">
-            <p role="alert">{{ erreurSeances() }}</p>
+            <p role="alert">{{ langue.t(erreurSeances()) }}</p>
             <button type="button" class="button button-secondary" (click)="reessayerSeances()">
-              Réessayer
+              {{ langue.t('etud.reessayer') }}
             </button>
           </div>
         }
@@ -97,11 +99,13 @@
                     <span class="session-card-top">
                       <strong>{{ libelleActivite(seance.activite) }}</strong>
                       @if (seance.etat === 'annulee') {
-                        <span class="session-status cancelled">Annulée</span>
+                        <span class="session-status cancelled">{{ langue.t('etud.annulee') }}</span>
                       } @else if (seance.etat === 'terminee') {
-                        <span class="session-status">Terminée</span>
+                        <span class="session-status">{{ langue.t('etud.terminee') }}</span>
                       } @else {
-                        <span class="session-status upcoming">Planifiée</span>
+                        <span class="session-status upcoming">{{
+                          langue.t('etud.planifiee')
+                        }}</span>
                       }
                     </span>
                     <time class="session-date" [attr.datetime]="seance.date">
@@ -111,14 +115,14 @@
                       {{ seance.heure_debut }}–{{ seance.heure_fin }}
                     </span>
                     <span class="session-spaces">
-                      {{ seance.places_restantes }} place(s) restante(s)
+                      {{ langue.t('etud.placesRestantes', { n: seance.places_restantes }) }}
                     </span>
                   </button>
                 </li>
               }
             </ul>
           } @else {
-            <p class="feedback">Aucune séance pour ce jour.</p>
+            <p class="feedback">{{ langue.t('etud.aucuneSeanceJour') }}</p>
           }
         }
       }
@@ -128,33 +132,37 @@
       @if (seanceSelectionnee(); as seance) {
         <div class="section-heading attendance-heading">
           <div>
-            <span class="eyebrow">FEUILLE DE PRÉSENCE</span>
+            <span class="eyebrow">{{ langue.t('etud.feuillePresence') }}</span>
             <h2 id="titre-presences" #titreInscrits tabindex="-1">
               {{ libelleActivite(seance.activite) }}
             </h2>
             <p>{{ dateFormatee(seance.date) }} · {{ seance.heure_debut }}–{{ seance.heure_fin }}</p>
           </div>
           @if (etatPresences() === 'charge') {
-            <span class="count-badge">{{ presences().length }} inscrit(s)</span>
+            <span class="count-badge">{{
+              langue.t('etud.inscrits', { n: presences().length })
+            }}</span>
           }
         </div>
 
         @if (erreurOperation()) {
-          <p class="feedback-error operation-message" role="alert">{{ erreurOperation() }}</p>
+          <p class="feedback-error operation-message" role="alert">
+            {{ langue.t(erreurOperation()) }}
+          </p>
         }
-        @if (messageSucces()) {
-          <p class="feedback-success" role="status">{{ messageSucces() }}</p>
+        @if (messageSucces(); as message) {
+          <p class="feedback-success" role="status">{{ langue.message(message) }}</p>
         }
 
         @switch (etatPresences()) {
           @case ('chargement') {
-            <p class="feedback" role="status">Chargement de la liste des inscrits…</p>
+            <p class="feedback" role="status">{{ langue.t('etud.chargementInscrits') }}</p>
           }
           @case ('erreur') {
             <div class="feedback feedback-error">
-              <p role="alert">{{ erreurPresences() }}</p>
+              <p role="alert">{{ langue.t(erreurPresences()) }}</p>
               <button type="button" class="button button-secondary" (click)="reessayerPresences()">
-                Réessayer
+                {{ langue.t('etud.reessayer') }}
               </button>
             </div>
           }
@@ -169,7 +177,7 @@
                     <div
                       class="presence-actions"
                       role="group"
-                      [attr.aria-label]="'Présence de ' + presence.nom"
+                      [attr.aria-label]="langue.t('Présence de {1}', { '1': presence.nom })"
                     >
                       <button
                         type="button"
@@ -179,7 +187,7 @@
                         [disabled]="operationEnCours()"
                         (click)="modifierPresence(presence, true)"
                       >
-                        Présent
+                        {{ langue.t('etud.present') }}
                       </button>
                       <button
                         type="button"
@@ -189,39 +197,41 @@
                         [disabled]="operationEnCours()"
                         (click)="modifierPresence(presence, false)"
                       >
-                        Absent
+                        {{ langue.t('etud.absent') }}
                       </button>
                     </div>
                     @if (presence.paiement_effectue) {
-                      <strong class="payment-confirmed">Payé</strong>
+                      <strong class="payment-confirmed">{{ langue.t('etud.paye') }}</strong>
                     } @else {
                       <button
                         type="button"
                         class="presence-button payment-button"
-                        [attr.aria-label]="'Confirmer le paiement de ' + presence.nom"
+                        [attr.aria-label]="
+                          langue.t('Confirmer le paiement de {1}', { '1': presence.nom })
+                        "
                         [disabled]="operationEnCours()"
                         (click)="confirmerPaiement(presence)"
                       >
-                        Confirmer le paiement
+                        {{ langue.t('etud.confirmerPaiement') }}
                       </button>
                     }
                   </li>
                 }
               </ul>
             } @else {
-              <p class="feedback">Aucune inscription pour cette séance.</p>
+              <p class="feedback">{{ langue.t('etud.aucuneInscription') }}</p>
             }
           }
         }
 
         <form class="guest-form" [formGroup]="formulaireInvite" (ngSubmit)="inscrireInvite()">
           <div class="guest-form-copy">
-            <span class="eyebrow">INSCRIPTION MANUELLE</span>
-            <h3>Ajouter une personne sans compte</h3>
-            <p>Son inscription prendra une place dans la séance.</p>
+            <span class="eyebrow">{{ langue.t('etud.inscriptionManuelle') }}</span>
+            <h3>{{ langue.t('etud.ajouterSansCompte') }}</h3>
+            <p>{{ langue.t('etud.ajouterDesc') }}</p>
           </div>
           <div class="guest-form-controls">
-            <label for="nom-invite">Nom de la personne</label>
+            <label for="nom-invite">{{ langue.t('etud.nomPersonne') }}</label>
             <div class="guest-input-row">
               <input
                 id="nom-invite"
@@ -246,30 +256,30 @@
                   operationEnCours() || seance.etat !== 'planifiee' || seance.places_restantes === 0
                 "
               >
-                {{ operationEnCours() ? 'En cours…' : 'Inscrire' }}
+                {{ operationEnCours() ? langue.t('En cours…') : langue.t('Inscrire') }}
               </button>
             </div>
             @if (formulaireInvite.controls.nom.invalid && formulaireInvite.controls.nom.touched) {
               <p class="field-error" id="nom-invite-erreur">
-                Saisissez un nom de 100 caractères maximum.
+                {{ langue.t('etud.nomErreur') }}
               </p>
             }
             @if (seance.etat !== 'planifiee') {
               <p class="field-hint">
-                L’inscription manuelle est disponible pour les séances planifiées.
+                {{ langue.t('etud.hintPlanifiee') }}
               </p>
             } @else if (seance.places_restantes === 0) {
-              <p class="field-hint">Cette séance est complète.</p>
+              <p class="field-hint">{{ langue.t('etud.hintComplete') }}</p>
             }
           </div>
         </form>
       } @else if (etatSeances() === 'charge' && seances().length === 0) {
         <div class="empty-attendance">
-          <h2 id="titre-presences">Choisissez une séance</h2>
-          <p>Les personnes inscrites et leur présence apparaîtront ici.</p>
+          <h2 id="titre-presences">{{ langue.t('etud.choisirSeance') }}</h2>
+          <p>{{ langue.t('etud.choisirSeanceDesc') }}</p>
         </div>
       } @else {
-        <p class="feedback" role="status">Sélectionnez une séance pour afficher les inscrits.</p>
+        <p class="feedback" role="status">{{ langue.t('etud.selectionnerSeance') }}</p>
       }
     </section>
   </div>

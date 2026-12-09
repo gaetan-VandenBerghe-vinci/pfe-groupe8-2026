@@ -8,15 +8,6 @@ const horlogeBruxelles = new Intl.DateTimeFormat('fr-BE', {
   hourCycle: 'h23',
 });
 
-const formatSemaine = new Intl.DateTimeFormat('fr-BE', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-
-const formatJour = new Intl.DateTimeFormat('fr-BE', { timeZone: 'UTC', weekday: 'long' });
-
 export function maintenantABruxelles() {
   const parties = Object.fromEntries(
     horlogeBruxelles.formatToParts(new Date()).map(({ type, value }) => [type, value]),
@@ -47,18 +38,32 @@ export function construireSemaine(aujourdhui: string, decalage: number) {
   return {
     du: lundi.toISOString().slice(0, 10),
     au: dimanche.toISOString().slice(0, 10),
-    libelle: formatSemaine.formatRange(lundi, dimanche),
     jours: Array.from({ length: 7 }, (_, index) => {
       const jour = new Date(lundi);
       jour.setUTCDate(jour.getUTCDate() + index);
       const date = jour.toISOString().slice(0, 10);
       return {
         date,
-        libelle: formatJour.format(jour),
         numero: jour.getUTCDate(),
         aujourdhui: date === aujourdhui,
       };
     }),
+  };
+}
+
+export function localiserSemaine(semaine: ReturnType<typeof construireSemaine>, locale: string) {
+  const dates = new Intl.DateTimeFormat(locale, {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  const jours = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: 'long' });
+  const dateUtc = (date: string) => new Date(date + 'T00:00:00Z');
+  return {
+    ...semaine,
+    libelle: dates.formatRange(dateUtc(semaine.du), dateUtc(semaine.au)),
+    jours: semaine.jours.map((jour) => ({ ...jour, libelle: jours.format(dateUtc(jour.date)) })),
   };
 }
 

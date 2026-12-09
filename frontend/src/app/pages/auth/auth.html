@@ -1,55 +1,61 @@
 <main class="auth-page">
-  <section class="auth-story" aria-label="Bienvenue chez Kineline">
-    <a class="auth-brand" routerLink="/" aria-label="Kineline, retour à l’accueil">
+  <section class="auth-story" [attr.aria-label]="langue.t('Bienvenue chez Kineline')">
+    <a
+      class="auth-brand"
+      routerLink="/"
+      [attr.aria-label]="langue.t('Kineline, retour à l’accueil')"
+    >
       <span class="brand-mark" aria-hidden="true">k</span>
       <span>Kinéline <small>Aqualine · Tubize</small></span>
     </a>
     <div class="story-copy">
-      <span class="eyebrow">{{ mode() === 'login' ? 'Espace Kineline' : 'Nous rejoindre' }}</span>
+      <span class="eyebrow">{{
+        mode() === 'login' ? langue.t('Espace Kineline') : langue.t('Nous rejoindre')
+      }}</span>
       <h1>
         {{
           mode() === 'login'
-            ? 'Le quotidien du centre, en toute simplicité.'
-            : 'Créez votre espace personnel.'
+            ? langue.t('Le quotidien du centre, en toute simplicité.')
+            : langue.t('Créez votre espace personnel.')
         }}
       </h1>
       <p>
         {{
           mode() === 'login'
-            ? 'Connectez-vous pour retrouver vos réservations et votre espace.'
-            : 'Inscrivez-vous pour réserver vos séances chez Kineline.'
+            ? langue.t('Connectez-vous pour retrouver vos réservations et votre espace.')
+            : langue.t('Inscrivez-vous pour réserver vos séances chez Kineline.')
         }}
       </p>
     </div>
     <div class="story-bottom">
       <span class="watermark" aria-hidden="true">K</span>
-      <p>Centre aquatique et de kinésithérapie · Tubize</p>
+      <p>{{ langue.t('auth.centreSub') }}</p>
     </div>
   </section>
 
   <section class="auth-panel" aria-labelledby="auth-title">
-    <a class="back-link" routerLink="/">← Retour au site</a>
+    <a class="back-link" routerLink="/">{{ langue.t('auth.retourSite') }}</a>
     <div class="auth-card">
-      <span class="eyebrow">Accès sécurisé</span>
+      <span class="eyebrow">{{ langue.t('auth.accesSecurise') }}</span>
       <h2 id="auth-title">
-        {{ mode() === 'login' ? 'Ravi de vous revoir' : 'Créer votre compte' }}
+        {{ mode() === 'login' ? langue.t('Ravi de vous revoir') : langue.t('Créer votre compte') }}
       </h2>
       <p class="intro">
         {{
           mode() === 'login'
-            ? 'Connectez-vous pour retrouver votre espace.'
-            : 'Inscrivez-vous pour créer votre espace personnel.'
+            ? langue.t('Connectez-vous pour retrouver votre espace.')
+            : langue.t('Inscrivez-vous pour créer votre espace personnel.')
         }}
       </p>
 
-      <div class="mode-switch" role="group" aria-label="Choisir une action">
+      <div class="mode-switch" role="group" [attr.aria-label]="langue.t('Choisir une action')">
         <button
           type="button"
           [class.selected]="mode() === 'login'"
           [attr.aria-pressed]="mode() === 'login'"
           (click)="setMode('login')"
         >
-          Se connecter
+          {{ langue.t('auth.seConnecter') }}
         </button>
         <button
           type="button"
@@ -57,18 +63,18 @@
           [attr.aria-pressed]="mode() === 'register'"
           (click)="setMode('register')"
         >
-          Créer un compte
+          {{ langue.t('auth.creerCompte') }}
         </button>
       </div>
 
       @if (errorMessage(); as message) {
-        <p class="error-message" role="alert">{{ message }}</p>
+        <p class="error-message" role="alert">{{ texteErreur(message) }}</p>
       }
 
       @if (mode() === 'login') {
         <form [formGroup]="loginForm" (ngSubmit)="submitLogin()" novalidate>
           <div class="field">
-            <label for="login-email">Adresse e-mail</label>
+            <label for="login-email">{{ langue.t('auth.email') }}</label>
             <input
               id="login-email"
               type="email"
@@ -86,12 +92,12 @@
               "
             />
             @if (loginForm.controls.email.invalid && loginForm.controls.email.touched) {
-              <p class="field-error" id="login-email-error">Saisissez une adresse e-mail valide.</p>
+              <p class="field-error" id="login-email-error">{{ langue.t('auth.emailErreur') }}</p>
             }
           </div>
 
           <div class="field">
-            <label for="login-password">Mot de passe</label>
+            <label for="login-password">{{ langue.t('auth.mdp') }}</label>
             <input
               id="login-password"
               type="password"
@@ -108,18 +114,18 @@
               "
             />
             @if (loginForm.controls.password.invalid && loginForm.controls.password.touched) {
-              <p class="field-error" id="login-password-error">Saisissez votre mot de passe.</p>
+              <p class="field-error" id="login-password-error">{{ langue.t('auth.mdpErreur') }}</p>
             }
           </div>
 
           <button class="submit-button" type="submit" [disabled]="loading()">
-            {{ loading() ? 'Connexion…' : 'Se connecter' }}
+            {{ loading() ? langue.t('Connexion…') : langue.t('Se connecter') }}
           </button>
         </form>
       } @else {
         <form [formGroup]="registerForm" (ngSubmit)="submitRegister()" novalidate>
           <div class="field">
-            <label for="register-prenom">Prénom</label>
+            <label for="register-prenom">{{ langue.t('auth.prenom') }}</label>
             <input
               id="register-prenom"
               type="text"
@@ -137,12 +143,14 @@
               "
             />
             @if (registerForm.controls.prenom.invalid && registerForm.controls.prenom.touched) {
-              <p class="field-error" id="register-prenom-error">Saisissez votre prénom.</p>
+              <p class="field-error" id="register-prenom-error">
+                {{ langue.t('auth.prenomErreur') }}
+              </p>
             }
           </div>
 
           <div class="field">
-            <label for="register-nom">Nom</label>
+            <label for="register-nom">{{ langue.t('auth.nom') }}</label>
             <input
               id="register-nom"
               type="text"
@@ -160,12 +168,12 @@
               "
             />
             @if (registerForm.controls.nom.invalid && registerForm.controls.nom.touched) {
-              <p class="field-error" id="register-nom-error">Saisissez votre nom.</p>
+              <p class="field-error" id="register-nom-error">{{ langue.t('auth.nomErreur') }}</p>
             }
           </div>
 
           <div class="field">
-            <label for="register-date-naissance">Date de naissance</label>
+            <label for="register-date-naissance">{{ langue.t('auth.dateNaissance') }}</label>
             <input
               id="register-date-naissance"
               type="date"
@@ -189,13 +197,13 @@
               registerForm.controls.date_naissance.touched
             ) {
               <p class="field-error" id="register-date-naissance-error">
-                Saisissez une date de naissance valide, qui n’est pas dans le futur.
+                {{ langue.t('auth.dateNaissanceErreur') }}
               </p>
             }
           </div>
 
           <div class="field">
-            <label for="register-email">Adresse e-mail</label>
+            <label for="register-email">{{ langue.t('auth.email') }}</label>
             <input
               id="register-email"
               type="email"
@@ -215,13 +223,13 @@
             />
             @if (registerForm.controls.email.invalid && registerForm.controls.email.touched) {
               <p class="field-error" id="register-email-error">
-                Saisissez une adresse e-mail valide.
+                {{ langue.t('auth.emailErreur') }}
               </p>
             }
           </div>
 
           <div class="field">
-            <label for="register-password">Mot de passe</label>
+            <label for="register-password">{{ langue.t('auth.mdp') }}</label>
             <input
               id="register-password"
               type="password"
@@ -239,16 +247,16 @@
                   : null
               "
             />
-            <span class="field-hint">8 à 128 caractères.</span>
+            <span class="field-hint">{{ langue.t('auth.mdpHint') }}</span>
             @if (registerForm.controls.password.invalid && registerForm.controls.password.touched) {
               <p class="field-error" id="register-password-error">
-                Le mot de passe doit contenir au moins 8 caractères.
+                {{ langue.t('auth.mdpMinErreur') }}
               </p>
             }
           </div>
 
           <div class="field">
-            <label for="register-confirm-password">Confirmer le mot de passe</label>
+            <label for="register-confirm-password">{{ langue.t('auth.confirmerMdp') }}</label>
             <input
               id="register-confirm-password"
               type="password"
@@ -274,13 +282,13 @@
               registerForm.controls.confirmPassword.touched
             ) {
               <p class="field-error" id="register-confirm-password-error">
-                Les mots de passe doivent être identiques.
+                {{ langue.t('auth.confirmerMdpErreur') }}
               </p>
             }
           </div>
 
           <button class="submit-button" type="submit" [disabled]="loading()">
-            {{ loading() ? 'Création du compte…' : 'Créer mon compte' }}
+            {{ loading() ? langue.t('Création du compte…') : langue.t('Créer mon compte') }}
           </button>
         </form>
       }

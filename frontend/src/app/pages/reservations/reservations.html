@@ -1,19 +1,23 @@
-<main class="reservations">
-  <a class="back-link" routerLink="/">← Retour aux activités</a>
+@let textes = textesReservation();
 
-  <h1 #titrePage tabindex="-1">Mes réservations</h1>
+<main class="reservations">
+  <a class="back-link" routerLink="/">{{ langue.t('res.retour') }}</a>
+
+  <h1 #titrePage tabindex="-1">{{ langue.t('res.titre') }}</h1>
 
   @if (messageAction(); as message) {
-    <p class="message" [attr.role]="message.erreur ? 'alert' : 'status'">{{ message.texte }}</p>
+    <p class="message" [attr.role]="message.etat === 'erreur' ? 'alert' : 'status'">
+      {{ texteAction() }}
+    </p>
   }
 
   @let resultat = page();
   @switch (resultat.etat) {
     @case ('chargement') {
-      <p class="message" role="status">Chargement de vos réservations…</p>
+      <p class="message" role="status">{{ langue.t('res.chargement') }}</p>
     }
     @case ('erreur') {
-      <p class="message" role="alert">Impossible de charger les réservations pour le moment.</p>
+      <p class="message" role="alert">{{ langue.t('res.erreur') }}</p>
     }
     @case ('charge') {
       @if (resultat.reservations.length) {
@@ -26,7 +30,7 @@
               <div class="reservation-heading">
                 <h2>{{ nomActivite(reservation.activite) }}</h2>
                 <span class="status">
-                  {{ statut(reservation) }}
+                  {{ langue.t(statut(reservation)) }}
                 </span>
               </div>
               <p class="session-time">
@@ -34,17 +38,27 @@
                 · {{ reservation.heure_debut }}–{{ reservation.heure_fin }}
               </p>
               @if (reservation.nom_accompagnant; as nom) {
-                <p class="session-time">Place de {{ nom }}</p>
+                <p class="session-time">{{ langue.t('res.placeDe', { nom: nom }) }}</p>
               }
               @if (reservation.motif_annulation) {
-                <p class="cancellation-reason">{{ reservation.motif_annulation }}</p>
+                <p class="cancellation-reason">
+                  {{ langue.motifAnnulation(reservation.motif_annulation) }}
+                </p>
               }
               <p class="registration-date">
-                Inscription du {{ dateFormatee(reservation.inscrite_le.slice(0, 10)) }}
+                {{
+                  langue.t('res.inscriptionDu', {
+                    date: dateFormatee(reservation.inscrite_le.slice(0, 10)),
+                  })
+                }}
               </p>
               @if (reservation.prix_unitaire_centimes != null) {
                 <p class="session-time">
-                  {{ prixFormate(reservation.prix_unitaire_centimes) }} à régler sur place
+                  {{
+                    langue.t('res.aReglerSurPlace', {
+                      prix: prixFormate(reservation.prix_unitaire_centimes),
+                    })
+                  }}
                 </p>
               }
               @if (reservation.annulation_possible && !reservation.reservation_annulee) {
@@ -76,11 +90,11 @@
           }
         </ul>
       } @else {
-        <p class="message" role="status">Vous n’avez pas encore de réservation.</p>
+        <p class="message" role="status">{{ langue.t('res.aucune') }}</p>
       }
       @if (resultat.attentes.length) {
         <section class="liste-attente" aria-labelledby="titre-liste-attente">
-          <h2 id="titre-liste-attente">Liste d’attente</h2>
+          <h2 id="titre-liste-attente">{{ langue.t('res.listeAttente') }}</h2>
           <ul class="reservation-list">
             @for (attente of resultat.attentes; track attente.seance_id) {
               <li class="reservation">
@@ -129,7 +143,7 @@
           {{ reservation.heure_debut }}–{{ reservation.heure_fin }}
         </p>
         @if (reservation.nom_accompagnant; as nom) {
-          <p>Place de {{ nom }}</p>
+          <p>{{ langue.t('res.placeDe', { nom: nom }) }}</p>
         }
       }
     </div>

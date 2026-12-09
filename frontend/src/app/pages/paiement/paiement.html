@@ -1,5 +1,5 @@
 <main class="payment-page" aria-labelledby="payment-title">
-  <h1 id="payment-title">Montant à payer</h1>
+  <h1 id="payment-title">{{ langue.t('pay.titre') }}</h1>
 
   @if (contexte(); as paiement) {
     <p class="amount">{{ montantFormate() }}</p>
@@ -7,35 +7,37 @@
     @if (etat() === 'pret') {
       <div class="payment-actions">
         <button type="button" class="secondary" (click)="payer('cash_comptoir')">
-          Payer sur place
+          {{ langue.t('pay.payerSurPlace') }}
         </button>
         @if (paiement.type === 'abonnement' || paiement.inscriptionId !== null) {
-          <button type="button" (click)="payer('en_ligne')">Payer en ligne</button>
+          <button type="button" (click)="payer('en_ligne')">
+            {{ langue.t('pay.payerEnLigne') }}
+          </button>
         }
       </div>
-      <p class="notice">Le paiement en ligne est simulé pour le moment.</p>
+      <p class="notice">{{ langue.t('pay.notice') }}</p>
     } @else if (etat() === 'envoi') {
       @if (paiement.type === 'abonnement') {
-        <p role="status">Enregistrement de votre abonnement…</p>
+        <p role="status">{{ langue.t('pay.enregistrementAbo') }}</p>
       } @else {
-        <p role="status">Confirmation de votre réservation…</p>
+        <p role="status">{{ langue.t('pay.confirmationRes') }}</p>
       }
     } @else if (etat() === 'termine') {
       @if (paiement.type === 'abonnement') {
         @if (modePaiement() === 'cash_comptoir') {
           <p class="success" role="status">
-            Votre abonnement est activé. Le paiement sera à régler sur place.
+            {{ langue.t('pay.aboSurPlace') }}
           </p>
         } @else {
           <p class="success" role="status">
-            Paiement simulé confirmé : votre abonnement est activé.
+            {{ langue.t('pay.aboSimule') }}
           </p>
         }
         @if (resultatAbonnement()?.reservation_effectuee) {
-          <p>La séance choisie est également réservée.</p>
+          <p>{{ langue.t('pay.seanceReservee') }}</p>
         } @else {
           <p>
-            Votre abonnement est actif, mais la séance n’a pas pu être réservée.
+            {{ langue.t('pay.seanceNonReservee') }}
             @if (resultatAbonnement()?.code_erreur; as code) {
               {{ erreurCode(code) }}
             }
@@ -43,20 +45,20 @@
         }
       } @else if (modePaiement() === 'cash_comptoir') {
         <p class="success" role="status">
-          Votre réservation est confirmée. Vous pourrez payer sur place.
+          {{ langue.t('pay.resSurPlace') }}
         </p>
       } @else {
         <p class="success" role="status">
-          Paiement simulé confirmé : votre réservation est confirmée.
+          {{ langue.t('pay.resSimule') }}
         </p>
       }
     } @else {
       <p role="alert">{{ messageErreur() }}</p>
     }
 
-    <a [routerLink]="retour()">Retour</a>
+    <a [routerLink]="retour()">{{ langue.t('pay.retour') }}</a>
   } @else {
     <p role="alert">{{ messageErreur() }}</p>
-    <a routerLink="/">Retour aux activités</a>
+    <a routerLink="/">{{ langue.t('pay.retourActivites') }}</a>
   }
 </main>

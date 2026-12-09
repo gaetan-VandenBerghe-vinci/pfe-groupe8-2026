@@ -5,6 +5,7 @@ import { MonAbonnement } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
 import { SECTIONS_FORFAITS } from './abonnements-catalogue';
+import { LangueService } from '../../services/langue.service';
 
 interface GroupeMesAbonnements {
   code: string;
@@ -26,6 +27,7 @@ const ORDRE_CATEGORIES = ['aquabike', 'aquapower', 'aquagym'];
   styleUrl: './abonnements.scss',
 })
 export class Abonnements implements OnInit {
+  protected readonly langue = inject(LangueService);
   protected readonly auth = inject(AuthService);
   private readonly aqualine = inject(AqualineService);
   private readonly destroyRef = inject(DestroyRef);

@@ -7,12 +7,13 @@ import { SouscriptionAbonnementDemo } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
 import { FormuleAffichee, SECTIONS_FORFAITS, SectionForfait } from './abonnements-catalogue';
+import { LangueService, type MessageTraduisible } from '../../services/langue.service';
 
 type EtatPaiement =
   | { statut: 'saisie' }
   | { statut: 'en_cours' }
   | { statut: 'valide'; resultat: SouscriptionAbonnementDemo }
-  | { statut: 'erreur'; message: string };
+  | { statut: 'erreur'; message: MessageTraduisible };
 
 @Component({
   selector: 'app-acheter-abonnement',
@@ -21,6 +22,7 @@ type EtatPaiement =
   styleUrl: './acheter-abonnement.scss',
 })
 export class AcheterAbonnement {
+  protected readonly langue = inject(LangueService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly aqualine = inject(AqualineService);
@@ -99,19 +101,25 @@ export class AcheterAbonnement {
       });
   }
 
-  private messageErreur(err: unknown): string {
+  private messageErreur(err: unknown): MessageTraduisible {
     if (err instanceof HttpErrorResponse) {
       if (typeof err.error === 'object' && err.error && typeof err.error.message === 'string') {
-        return err.error.message;
+        return { texte: err.error.message };
       }
       if (err.status === 404) {
-        return 'Endpoint introuvable (404) : redémarrez le serveur backend pour activer la route.';
+        return {
+          texte:
+            'Endpoint introuvable (404) : redémarrez le serveur backend pour activer la route.',
+        };
       }
       if (err.status === 0) {
-        return 'Serveur backend inaccessible : vérifiez qu’il est bien démarré.';
+        return { texte: 'Serveur backend inaccessible : vérifiez qu’il est bien démarré.' };
       }
-      return `Impossible d’activer l’abonnement (erreur ${err.status}). Veuillez réessayer.`;
+      return {
+        texte: 'Impossible d’activer l’abonnement (erreur {1}). Veuillez réessayer.',
+        parametres: { 1: err.status },
+      };
     }
-    return 'Impossible d’activer l’abonnement pour le moment. Veuillez réessayer.';
+    return { texte: 'Impossible d’activer l’abonnement pour le moment. Veuillez réessayer.' };
   }
 }

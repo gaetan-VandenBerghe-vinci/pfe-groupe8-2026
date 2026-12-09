@@ -36,8 +36,14 @@ import {
 } from '../../models/aqualine.model';
 import { AqualineService } from '../../services/aqualine.service';
 import { AuthService } from '../../services/auth.service';
-import { construireSemaine, decalagePourDate, maintenantABruxelles } from '../calendrier-semaines';
+import {
+  construireSemaine,
+  decalagePourDate,
+  localiserSemaine,
+  maintenantABruxelles,
+} from '../calendrier-semaines';
 import { obtenirTextesReservation, texteErreurReservation } from './reservation-textes';
+import { LangueService } from '../../services/langue.service';
 
 type EtatReservationSimple =
   | {
@@ -86,11 +92,6 @@ const nomsActivites = new Map([
   ['aquapower', 'Aquapower'],
 ]);
 
-const formatDate = new Intl.DateTimeFormat('fr-BE', {
-  dateStyle: 'long',
-  timeZone: 'UTC',
-});
-
 function grouperSeances(seances: Seance[]) {
   const maintenant = maintenantABruxelles();
   const jours = new Map<string, Seance[]>();
@@ -135,6 +136,7 @@ function grouperMotifsFermeture(
   styleUrl: './seances.scss',
 })
 export class Seances {
+  protected readonly langue = inject(LangueService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly aqualine = inject(AqualineService);
@@ -155,7 +157,9 @@ export class Seances {
   protected readonly seanceSelectionnee = signal<Seance | null>(null);
   protected readonly confirmation = signal<EtatConfirmation>({ etat: 'ferme' });
   protected readonly montantReservationCentimes = signal<number | null>(null);
-  protected readonly textes = obtenirTextesReservation();
+  protected readonly textesReservation = computed(() =>
+    obtenirTextesReservation(this.langue.langueReservation()),
+  );
   protected readonly connecte = this.auth.isAuthenticated;
   protected readonly accordTarifUnitaire = new FormControl(false, { nonNullable: true });
   protected readonly formulaireInvite = new FormGroup({
@@ -190,19 +194,23 @@ export class Seances {
   private readonly choixRetour = this.lireChoixRetour();
   private retourTraite = false;
 
-  protected readonly semaine = computed(() =>
+  private readonly periode = computed(() =>
     construireSemaine(maintenantABruxelles().date, this.decalage()),
+  );
+
+  protected readonly semaine = computed(() =>
+    localiserSemaine(this.periode(), this.langue.localeDate()),
   );
 
   private readonly requete = computed(() => {
     if (!this.nomActivite()) return null;
 
-    const { du, au } = this.semaine();
+    const { du, au, jours } = this.periode();
     return {
       activite: this.activite(),
       du,
       au,
-      jours: this.semaine().jours,
+      jours,
       actualisation: this.actualisation(),
       connecte: this.connecte(),
     };
@@ -261,7 +269,7 @@ export class Seances {
   }
 
   protected dateFormatee(date: string): string {
-    return formatDate.format(new Date(`${date}T00:00:00Z`));
+    return this.langue.date(date);
   }
 
   protected ouvrirConfirmation(seance: Seance): void {
@@ -578,11 +586,11 @@ export class Seances {
   }
 
   protected dureeFormatee(formule: FormuleAbonnement): string {
-    if (formule.duree_jours === 365) return `1 ${this.textes.an}`;
+    if (formule.duree_jours === 365) return `1 ${this.textesReservation().an}`;
     if ([42, 105, 175].includes(formule.duree_jours)) {
-      return `${formule.duree_jours / 7} ${this.textes.semaines}`;
+      return `${formule.duree_jours / 7} ${this.textesReservation().semaines}`;
     }
-    return `${formule.duree_jours} ${this.textes.jours}`;
+    return `${formule.duree_jours} ${this.textesReservation().jours}`;
   }
 
   protected reservationsEnLigneAutorisees(): boolean {
@@ -597,10 +605,7 @@ export class Seances {
   }
 
   protected formaterCentimes(centimes: number): string {
-    return new Intl.NumberFormat('fr-BE', {
-      style: 'currency',
-      currency: 'EUR',
-    }).format(centimes / 100);
+    return this.langue.prix(centimes);
   }
 
   protected connexionRequise(): boolean {
@@ -621,7 +626,7 @@ export class Seances {
   }
 
   protected erreurReservation(code: string | null | undefined): string {
-    return texteErreurReservation(code);
+    return texteErreurReservation(code, this.langue.langueReservation());
   }
 
   protected codeErreurCredits(): string | null {
