@@ -145,8 +145,8 @@
               <article class="stat-card">
                 <span class="stat-icon blue" aria-hidden="true">♙</span>
                 <span class="stat-label">{{ langue.t('Clients inscrits') }}</span>
-                <strong>{{ inscriptions().length }}</strong>
-                <small>{{ langue.t('Pour la séance sélectionnée') }}</small>
+                <strong>{{ nombreClientsInscrits() }}</strong>
+                <small>{{ langue.t('Comptes clients enregistrés') }}</small>
               </article>
               <article class="stat-card">
                 <span class="stat-icon peach" aria-hidden="true">◷</span>
@@ -161,12 +161,6 @@
                   }}
                 </strong>
                 <small>{{ langue.t('Avec des crédits et une validité en cours') }}</small>
-              </article>
-              <article class="stat-card">
-                <span class="stat-icon lavender" aria-hidden="true">✦</span>
-                <span class="stat-label">{{ langue.t('À traiter') }}</span>
-                <strong>—</strong>
-                <small>{{ langue.t('Demandes à connecter') }}</small>
               </article>
             </section>
           }

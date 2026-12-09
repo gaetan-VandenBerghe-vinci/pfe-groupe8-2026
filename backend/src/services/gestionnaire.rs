@@ -272,6 +272,7 @@ async fn lister_clients_gestionnaire(
                 (car.client_id IS NOT NULL) AS a_reservation_recente
          FROM clients AS c
          LEFT JOIN clients_ayant_reserve AS car ON car.client_id = c.client_id
+         WHERE c.role = 'client'
          ORDER BY c.nom, c.email",
     )
     .fetch_all(&etat_application.db)

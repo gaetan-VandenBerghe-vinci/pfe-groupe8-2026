@@ -175,6 +175,7 @@ export const interfaceNl: Readonly<Record<string, string>> = {
   'À traiter': 'Te behandelen',
   'Avec des crédits et une validité en cours': 'Geldige abonnementen met resterende beurten',
   'Pour la séance sélectionnée': 'Voor de geselecteerde les',
+  'Comptes clients enregistrés': 'Geregistreerde klantaccounts',
   'Clients inscrits': 'Ingeschreven klanten',
   'Séances à venir': 'Komende lessen',
   'Indicateurs du centre': 'Kerncijfers van het centrum',

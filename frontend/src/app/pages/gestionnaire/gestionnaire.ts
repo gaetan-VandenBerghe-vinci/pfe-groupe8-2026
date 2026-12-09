@@ -145,6 +145,9 @@ export class Gestionnaire {
     }
     return this.clients();
   });
+  protected readonly nombreClientsInscrits = computed(
+    () => this.clients().filter((client) => !client.role || client.role === 'client').length,
+  );
   protected readonly aideRechercheAbonnement = computed(() => {
     const recherche = this.rechercheAbonnement().trim().toLocaleLowerCase();
     if (!recherche) {
