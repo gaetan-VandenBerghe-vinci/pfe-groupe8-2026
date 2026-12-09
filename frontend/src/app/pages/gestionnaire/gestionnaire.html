@@ -1199,6 +1199,14 @@
                   </select>
                 </div>
               </div>
+              @if (erreurSuppressionClient()) {
+                <p class="form-error" role="alert">{{ langue.t(erreurSuppressionClient()) }}</p>
+              }
+              @if (messageSuppressionClient(); as succesSuppression) {
+                <p class="manager-success" role="status">
+                  {{ langue.message(succesSuppression) }}
+                </p>
+              }
               <div class="enrolled-clients">
                 @if (chargementGestionnaire()) {
                   <p class="manager-feedback" role="status">
@@ -1228,6 +1236,36 @@
                           <strong>{{ client.nom }}</strong>
                           <span>{{ client.email }}</span>
                         </div>
+                        @if (clientEnSuppression() === client.client_id) {
+                          <div class="withdraw-confirmation">
+                            <span>{{ langue.t('Supprimer et anonymiser ce compte ?') }}</span>
+                            <button
+                              class="button button-danger"
+                              type="button"
+                              [disabled]="suppressionClientEnCours() === client.client_id"
+                              (click)="supprimerClient(client.client_id)"
+                            >
+                              {{ langue.t('Confirmer') }}
+                            </button>
+                            <button
+                              class="button button-quiet"
+                              type="button"
+                              [disabled]="suppressionClientEnCours() === client.client_id"
+                              (click)="annulerSuppressionClient()"
+                            >
+                              {{ langue.t('Garder') }}
+                            </button>
+                          </div>
+                        } @else {
+                          <button
+                            class="button button-outline"
+                            type="button"
+                            [disabled]="suppressionClientEnCours() !== null"
+                            (click)="demanderSuppressionClient(client.client_id)"
+                          >
+                            {{ langue.t('Supprimer') }}
+                          </button>
+                        }
                       </li>
                     }
                   </ul>

@@ -11,13 +11,17 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::{
     auth::authenticated_client_id,
-    models::gestionnaire::{
-        AbonnementGestionnaire, AbonnementProlongeGestionnaire, ClientGestionnaire,
-        ClientRetireGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
-        InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
-        PeriodeFermetureRequete, ProlongerAbonnementRequete, RequeteStatistiquesGestionnaire,
-        ResultatFermetureGestionnaire, SeanceAnnuleeGestionnaire, SeanceGestionnaire,
-        StatistiquesActiviteBrutes, StatistiquesActiviteGestionnaire, StatistiquesGestionnaire,
+    models::{
+        gestionnaire::{
+            AbonnementGestionnaire, AbonnementProlongeGestionnaire, ClientGestionnaire,
+            ClientRetireGestionnaire, InscriptionClientGestionnaire, InscriptionCreeeGestionnaire,
+            InscriptionGestionnaire, InscriptionRetireeGestionnaire, PeriodeFermetureGestionnaire,
+            PeriodeFermetureRequete, ProlongerAbonnementRequete, RequeteStatistiquesGestionnaire,
+            ResultatFermetureGestionnaire, SeanceAnnuleeGestionnaire, SeanceGestionnaire,
+            StatistiquesActiviteBrutes, StatistiquesActiviteGestionnaire, StatistiquesGestionnaire,
+            SuppressionClientGestionnaire,
+        },
+        user::Role,
     },
     services::{liste_attente, notifications::ServiceNotifications},
     state::AppState,
@@ -68,6 +72,7 @@ pub fn routes_gestionnaire() -> Router<AppState> {
             put(prolonger_abonnement_gestionnaire),
         )
         .route("/clients", get(lister_clients_gestionnaire))
+        .route("/clients/{client_id}", delete(supprimer_client_gestionnaire))
         .route(
             "/seances/{seance_id}/inscriptions",
             get(lister_inscriptions_seance).post(ajouter_client_seance),
@@ -273,6 +278,7 @@ async fn lister_clients_gestionnaire(
          FROM clients AS c
          LEFT JOIN clients_ayant_reserve AS car ON car.client_id = c.client_id
          WHERE c.role = 'client'
+           AND c.email NOT LIKE 'anonyme-%@supprime.kineline.invalid'
          ORDER BY c.nom, c.email",
     )
     .fetch_all(&etat_application.db)
@@ -280,6 +286,187 @@ async fn lister_clients_gestionnaire(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     Ok(Json(clients))
+}
+
+async fn supprimer_client_gestionnaire(
+    State(etat_application): State<AppState>,
+    Path(id_client): Path<i32>,
+    entetes: HeaderMap,
+) -> Result<Json<SuppressionClientGestionnaire>, StatusCode> {
+    verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
+        .await?;
+
+    if id_client <= 0 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let mut transaction = etat_application
+        .db
+        .begin()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let cible = sqlx::query_as::<_, (Role, String)>(
+        "SELECT role, email
+         FROM clients
+         WHERE client_id = $1
+         FOR UPDATE",
+    )
+    .bind(id_client)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+
+    if cible.0 != Role::Client {
+        return Err(StatusCode::CONFLICT);
+    }
+    if est_email_anonymise(&cible.1) {
+        return Err(StatusCode::NOT_FOUND);
+    }
+
+    // Supprimer les demandes en liste d'attente avant de promouvoir d'autres clients.
+    sqlx::query("DELETE FROM liste_attente_seances WHERE client_id = $1")
+        .bind(id_client)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let seances_futures = sqlx::query_as::<_, (i32, String)>(
+        "SELECT DISTINCT s.seance_id, s.etat
+         FROM inscriptions_seances AS i
+         JOIN seances AS s ON s.seance_id = i.seance_id
+         LEFT JOIN inscriptions_seances AS principale
+           ON principale.inscription_seance_id = i.inscription_principale_id
+         WHERE i.date_annulation IS NULL
+           AND s.heure_debut > statement_timestamp()
+           AND (
+               i.client_id = $1
+               OR i.client_reservant_id = $1
+               OR principale.client_id = $1
+               OR principale.client_reservant_id = $1
+           )
+         ORDER BY s.seance_id",
+    )
+    .bind(id_client)
+    .fetch_all(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    let ids_seances: Vec<i32> = seances_futures.iter().map(|(id, _)| *id).collect();
+    let mut reservations_annulees = 0usize;
+    let mut notifications_attente = Vec::new();
+
+    if !ids_seances.is_empty() {
+        sqlx::query(
+            "SELECT seance_id
+             FROM seances
+             WHERE seance_id = ANY($1)
+             ORDER BY seance_id
+             FOR UPDATE",
+        )
+        .bind(&ids_seances)
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+        let annulees = sqlx::query(
+            "UPDATE inscriptions_seances AS i
+             SET date_annulation = statement_timestamp()
+             WHERE i.seance_id = ANY($1)
+               AND i.date_annulation IS NULL
+               AND (
+                   i.client_id = $2
+                   OR i.client_reservant_id = $2
+                   OR i.inscription_principale_id IN (
+                       SELECT p.inscription_seance_id
+                       FROM inscriptions_seances AS p
+                       WHERE p.seance_id = ANY($1)
+                         AND (p.client_id = $2 OR p.client_reservant_id = $2)
+                   )
+               )",
+        )
+        .bind(&ids_seances)
+        .bind(id_client)
+        .execute(&mut *transaction)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        reservations_annulees = annulees.rows_affected() as usize;
+
+        for (id_seance, etat_seance) in seances_futures {
+            if etat_seance != "scheduled" {
+                continue;
+            }
+            liste_attente::verrouiller_credits_promotion(&mut transaction, id_seance, None)
+                .await
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            if let Some(lot) = liste_attente::promouvoir_clients(
+                &etat_application.db,
+                &mut transaction,
+                id_seance,
+            )
+            .await
+            .map_err(|erreur| {
+                eprintln!(
+                    "Échec de la promotion en liste d’attente pour la séance {id_seance} : {erreur:?}"
+                );
+                StatusCode::INTERNAL_SERVER_ERROR
+            })? {
+                notifications_attente.push(lot);
+            }
+        }
+    }
+
+    sqlx::query(
+        "UPDATE abonnement_clients
+         SET statut = 'ANNULE'
+         WHERE client_id = $1
+           AND statut IN ('ACTIF', 'SUSPENDU', 'EN_ATTENTE')",
+    )
+    .bind(id_client)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    sqlx::query(
+        "UPDATE abonnements_legacy
+         SET seances_restantes = 0,
+             etat = 'epuise'
+         WHERE client_id = $1
+           AND (seances_restantes > 0 OR etat IN ('actif', 'en_attente'))",
+    )
+    .bind(id_client)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    sqlx::query(
+        "UPDATE clients
+         SET nom = 'Compte supprimé',
+             prenom = NULL,
+             date_naissance = NULL,
+             email = 'anonyme-' || client_id || '@supprime.kineline.invalid',
+             password_hash = NULL
+         WHERE client_id = $1",
+    )
+    .bind(id_client)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    transaction
+        .commit()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    for lot in notifications_attente {
+        liste_attente::envoyer_notifications(&etat_application.notifications, Some(lot));
+    }
+
+    Ok(Json(SuppressionClientGestionnaire {
+        client_id: id_client,
+        reservations_annulees,
+    }))
 }
 
 async fn lister_statistiques_gestionnaire(
@@ -352,7 +539,8 @@ async fn lister_statistiques_gestionnaire(
                 COUNT(*) FILTER (WHERE car.client_id IS NOT NULL)::bigint
          FROM clients AS c
          LEFT JOIN clients_ayant_reserve AS car ON car.client_id = c.client_id
-         WHERE c.role = 'client'",
+         WHERE c.role = 'client'
+           AND c.email NOT LIKE 'anonyme-%@supprime.kineline.invalid'",
     )
     .bind(periode_debut)
     .fetch_one(&etat_application.db)
@@ -403,6 +591,10 @@ async fn lister_statistiques_gestionnaire(
         taux_inactivite: pourcentage(clients_inactifs, clients_total),
         activites,
     }))
+}
+
+fn est_email_anonymise(email: &str) -> bool {
+    email.starts_with("anonyme-") && email.ends_with("@supprime.kineline.invalid")
 }
 
 fn decalage_jours_periode(periode: Option<&str>) -> Result<i32, StatusCode> {
@@ -1351,7 +1543,8 @@ pub async fn deconnexion() -> StatusCode {
 #[cfg(test)]
 mod tests {
     use super::{
-        decalage_jours_periode, peut_reactiver_seance, pourcentage, valider_periode_fermeture,
+        decalage_jours_periode, est_email_anonymise, peut_reactiver_seance, pourcentage,
+        valider_periode_fermeture,
     };
     use crate::models::gestionnaire::PeriodeFermetureRequete;
     use axum::http::StatusCode;
@@ -1410,5 +1603,11 @@ mod tests {
             decalage_jours_periode(Some("inconnue")),
             Err(StatusCode::BAD_REQUEST)
         );
+    }
+
+    #[test]
+    fn reconnait_un_email_anonymise() {
+        assert!(est_email_anonymise("anonyme-42@supprime.kineline.invalid"));
+        assert!(!est_email_anonymise("alice@kineline.test"));
     }
 }

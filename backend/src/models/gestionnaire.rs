@@ -90,6 +90,12 @@ pub struct ClientGestionnaire {
     pub a_reservation_recente: bool,
 }
 
+#[derive(Serialize)]
+pub struct SuppressionClientGestionnaire {
+    pub client_id: i32,
+    pub reservations_annulees: usize,
+}
+
 #[derive(Serialize, FromRow)]
 pub struct InscriptionGestionnaire {
     pub inscription_seance_id: i64,

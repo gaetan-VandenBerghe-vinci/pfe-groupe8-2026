@@ -138,6 +138,13 @@ export const interfaceNl: Readonly<Record<string, string>> = {
   'Aucun client inactif': 'Geen inactieve klanten',
   'Tous les clients ont effectué une réservation récente.':
     'Alle klanten hebben een recente reservatie gemaakt.',
+  'Supprimer et anonymiser ce compte ?': 'Dit account verwijderen en anonimiseren?',
+  'Compte client supprimé et anonymisé.': 'Klantaccount verwijderd en geanonimiseerd.',
+  'Compte client supprimé et anonymisé ({1} réservation(s) annulée(s)).':
+    'Klantaccount verwijderd en geanonimiseerd ({1} reservatie(s) geannuleerd).',
+  'Impossible de supprimer ce compte client.': 'Kan dit klantaccount niet verwijderen.',
+  'Ce compte ne peut pas être supprimé depuis cet espace.':
+    'Dit account kan niet vanuit deze ruimte worden verwijderd.',
   '{1} abonnement(s) actif(s) · {2} à renouveler sous 7 jours.':
     '{1} actief · {2} te verlengen binnen 7 dagen.',
   Consulter: 'Bekijken',

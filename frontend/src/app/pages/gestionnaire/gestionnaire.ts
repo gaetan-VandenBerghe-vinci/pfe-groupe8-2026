@@ -97,6 +97,10 @@ export class Gestionnaire {
   protected readonly operationFermetureEnCours = signal(false);
   protected readonly periodeEnModification = signal<number | null>(null);
   protected readonly periodeEnSuppression = signal<number | null>(null);
+  protected readonly clientEnSuppression = signal<number | null>(null);
+  protected readonly suppressionClientEnCours = signal<number | null>(null);
+  protected readonly erreurSuppressionClient = signal('');
+  protected readonly messageSuppressionClient = signal<MessageTraduisible | null>(null);
   protected readonly erreurFermeture = signal('');
   protected readonly messageFermeture = signal<MessageTraduisible | null>(null);
   protected readonly seanceSelectionnee = computed(
@@ -611,6 +615,55 @@ export class Gestionnaire {
 
   protected filtrerClients(filtre: string): void {
     this.filtreClients.set(filtre === 'inactifs' ? 'inactifs' : 'tous');
+  }
+
+  protected demanderSuppressionClient(idClient: number): void {
+    this.clientEnSuppression.set(idClient);
+    this.erreurSuppressionClient.set('');
+    this.messageSuppressionClient.set(null);
+  }
+
+  protected annulerSuppressionClient(): void {
+    this.clientEnSuppression.set(null);
+  }
+
+  protected supprimerClient(idClient: number): void {
+    this.suppressionClientEnCours.set(idClient);
+    this.erreurSuppressionClient.set('');
+    this.messageSuppressionClient.set(null);
+    this.api.supprimerClient(idClient).subscribe({
+      next: (resultat) => {
+        this.suppressionClientEnCours.set(null);
+        this.clientEnSuppression.set(null);
+        this.clients.update((liste) => liste.filter((client) => client.client_id !== idClient));
+        if (this.clientChoisiId() === idClient) {
+          this.clientChoisiId.set(null);
+        }
+        if (this.clientAbonnementChoisiId() === idClient) {
+          this.clientAbonnementChoisiId.set(null);
+        }
+        this.messageSuppressionClient.set(
+          resultat.reservations_annulees > 0
+            ? {
+                texte: 'Compte client supprimé et anonymisé ({1} réservation(s) annulée(s)).',
+                parametres: { 1: resultat.reservations_annulees },
+              }
+            : { texte: 'Compte client supprimé et anonymisé.' },
+        );
+      },
+      error: (error: HttpErrorResponse) => {
+        this.suppressionClientEnCours.set(null);
+        if (error.status === 401) {
+          this.auth.logout();
+          return;
+        }
+        this.erreurSuppressionClient.set(
+          error.status === 409
+            ? 'Ce compte ne peut pas être supprimé depuis cet espace.'
+            : 'Impossible de supprimer ce compte client.',
+        );
+      },
+    });
   }
 
   protected filtrerAbonnementsParActivite(activite: string): void {

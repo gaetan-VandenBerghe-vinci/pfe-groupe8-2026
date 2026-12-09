@@ -60,6 +60,11 @@ export interface ClientGestionnaire {
   a_reservation_recente?: boolean;
 }
 
+export interface SuppressionClientGestionnaire {
+  client_id: number;
+  reservations_annulees: number;
+}
+
 export interface InscriptionGestionnaire {
   inscription_seance_id: number;
   client_id: number | null;
@@ -172,6 +177,13 @@ export class GestionnaireService {
 
   listerClients(): Observable<ClientGestionnaire[]> {
     return this.http.get<ClientGestionnaire[]>(`${this.apiGestionnaireUrl}/clients`, this.options);
+  }
+
+  supprimerClient(idClient: number): Observable<SuppressionClientGestionnaire> {
+    return this.http.delete<SuppressionClientGestionnaire>(
+      `${this.apiGestionnaireUrl}/clients/${idClient}`,
+      this.options,
+    );
   }
 
   listerAbonnements(): Observable<AbonnementGestionnaire[]> {

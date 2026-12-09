@@ -1061,6 +1061,57 @@ describe('Gestionnaire', () => {
     expect(page.textContent).toContain('25/03/2026');
     expect(page.textContent).toContain('20,0 %');
   });
+
+  it('supprime et anonymise un compte client depuis la section clients', async () => {
+    const harness = await RouterTestingHarness.create('/gestionnaire/clients');
+    const fixture = harness.fixture;
+    const http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+
+    http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
+    http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
+    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([
+      {
+        client_id: 21,
+        nom: 'Claire Martin',
+        email: 'claire@example.test',
+        role: 'client',
+        a_reservation_recente: true,
+      },
+      {
+        client_id: 22,
+        nom: 'Lucas Petit',
+        email: 'lucas@example.test',
+        role: 'client',
+        a_reservation_recente: false,
+      },
+    ]);
+    http.expectOne('http://localhost:3000/gestionnaire/fermetures').flush([]);
+    await fixture.whenStable();
+
+    const page = harness.routeNativeElement!;
+    const boutonSupprimer = page.querySelector<HTMLButtonElement>('.enrolled-clients button');
+    expect(boutonSupprimer?.textContent).toContain('Supprimer');
+    boutonSupprimer!.click();
+    await fixture.whenStable();
+
+    expect(page.textContent).toContain('Supprimer et anonymiser ce compte ?');
+    const boutonConfirmer = page.querySelector<HTMLButtonElement>(
+      '.withdraw-confirmation .button-danger',
+    )!;
+    boutonConfirmer.click();
+
+    const requete = http.expectOne({
+      method: 'DELETE',
+      url: 'http://localhost:3000/gestionnaire/clients/21',
+    });
+    requete.flush({ client_id: 21, reservations_annulees: 2 });
+    await fixture.whenStable();
+
+    expect(page.textContent).toContain('Compte client supprimé et anonymisé (2 réservation(s) annulée(s)).');
+    expect(page.textContent).not.toContain('Claire Martin');
+    expect(page.textContent).toContain('Lucas Petit');
+  });
 });
 
 const profilGestionnaire = {
