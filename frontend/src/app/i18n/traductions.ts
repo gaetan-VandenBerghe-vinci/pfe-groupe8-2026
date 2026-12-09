@@ -75,7 +75,7 @@ export const TRADUCTIONS: Record<'fr' | 'nl' | 'en', Record<string, string>> = {
     'abo.achat.succesTexte':
       'Votre {formule} pour {activite} est désormais actif sur votre compte.',
     'abo.achat.succesDates': 'Valable du {debut} au {fin}.',
-    'abo.achat.redirection': 'Redirection vers la page d’accueil dans 3 secondes…',
+    'abo.achat.redirection': 'Redirection vers la page des abonnements dans 3 secondes…',
     'abo.achat.retourAccueil': 'Retour à l’accueil',
     'abo.achat.reserverSeance': 'Réserver une séance →',
     'abo.achat.paiementTitre': 'Paiement en ligne',
@@ -312,7 +312,7 @@ export const TRADUCTIONS: Record<'fr' | 'nl' | 'en', Record<string, string>> = {
     'abo.achat.succesTexte':
       'Uw {formule} voor {activite} is nu actief op uw account.',
     'abo.achat.succesDates': 'Geldig van {debut} tot {fin}.',
-    'abo.achat.redirection': 'Doorverwijzing naar de startpagina over 3 seconden…',
+    'abo.achat.redirection': 'Doorverwijzing naar de abonnementenpagina over 3 seconden…',
     'abo.achat.retourAccueil': 'Terug naar startpagina',
     'abo.achat.reserverSeance': 'Een sessie reserveren →',
     'abo.achat.paiementTitre': 'Online betaling',
@@ -549,7 +549,7 @@ export const TRADUCTIONS: Record<'fr' | 'nl' | 'en', Record<string, string>> = {
     'abo.achat.succesTexte':
       'Your {formule} for {activite} is now active on your account.',
     'abo.achat.succesDates': 'Valid from {debut} to {fin}.',
-    'abo.achat.redirection': 'Redirecting to the home page in 3 seconds…',
+    'abo.achat.redirection': 'Redirecting to the subscriptions page in 3 seconds…',
     'abo.achat.retourAccueil': 'Back to home',
     'abo.achat.reserverSeance': 'Book a session →',
     'abo.achat.paiementTitre': 'Online payment',

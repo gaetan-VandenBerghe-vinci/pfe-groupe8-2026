@@ -988,6 +988,8 @@ describe('App', () => {
     rappelRedirection!();
     espionTimeout.mockRestore();
     await fixture.whenStable();
-    expect(router.url).toBe('/');
+    http.expectOne('http://localhost:3000/abonnements/mes').flush([]);
+    await fixture.whenStable();
+    expect(router.url).toBe('/abonnements');
   });
 });

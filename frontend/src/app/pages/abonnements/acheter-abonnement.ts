@@ -87,7 +87,7 @@ export class AcheterAbonnement {
         next: (resultat) => {
           this.etat.set({ statut: 'valide', resultat });
           this.redirectionTimer = setTimeout(() => {
-            void this.router.navigateByUrl('/');
+            void this.router.navigateByUrl('/abonnements');
           }, 3000);
         },
         error: (err: unknown) => {
