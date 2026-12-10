@@ -76,6 +76,10 @@ export class Gestionnaire {
   protected readonly filtreStatutAbonnement = signal<FiltreStatutAbonnement>('tous');
   protected readonly filtreActiviteAbonnement = signal('toutes');
   protected readonly filtreClients = signal<FiltreClients>(this.lireFiltreClientsRoute());
+  protected readonly periodeClientsInactifs = signal<PeriodeStatistiquesGestionnaire>(
+    this.lirePeriodeClientsRoute(),
+  );
+  protected readonly chargementClients = signal(false);
   protected readonly abonnementEnProlongation = signal<string | null>(null);
   protected readonly prolongationEnCours = signal<string | null>(null);
   protected readonly erreurProlongation = signal('');
@@ -619,6 +623,11 @@ export class Gestionnaire {
     this.filtreClients.set(filtre === 'inactifs' ? 'inactifs' : 'tous');
   }
 
+  protected changerPeriodeClientsInactifs(periode: string): void {
+    this.periodeClientsInactifs.set(this.parserPeriodeStatistiques(periode));
+    this.chargerClients();
+  }
+
   protected demanderSuppressionClient(idClient: number): void {
     this.clientEnSuppression.set(idClient);
     this.erreurSuppressionClient.set('');
@@ -802,7 +811,7 @@ export class Gestionnaire {
     }
     forkJoin({
       seances: this.api.listerSeances(),
-      clients: this.api.listerClients(),
+      clients: this.api.listerClients(this.periodeClientsInactifs()),
     }).subscribe({
       next: ({ seances, clients }) => {
         this.seances.set(seances);
@@ -842,8 +851,43 @@ export class Gestionnaire {
     });
   }
 
+  private chargerClients(): void {
+    this.chargementClients.set(true);
+    this.api.listerClients(this.periodeClientsInactifs()).subscribe({
+      next: (clients) => {
+        this.clients.set(clients);
+        this.chargementClients.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.chargementClients.set(false);
+        if (error.status === 401) {
+          this.auth.logout();
+          return;
+        }
+        this.erreur.set('Impossible de charger les séances et les clients. Réessayez.');
+      },
+    });
+  }
+
   private lireFiltreClientsRoute(): FiltreClients {
     return this.route.snapshot.queryParamMap.get('filtre') === 'inactifs' ? 'inactifs' : 'tous';
+  }
+
+  private lirePeriodeClientsRoute(): PeriodeStatistiquesGestionnaire {
+    return this.parserPeriodeStatistiques(this.route.snapshot.queryParamMap.get('periode'));
+  }
+
+  private parserPeriodeStatistiques(periode: string | null): PeriodeStatistiquesGestionnaire {
+    switch (periode) {
+      case 'aujourd_hui':
+      case 'semaine':
+      case 'mois':
+      case '90_jours':
+      case 'an':
+        return periode;
+      default:
+        return '90_jours';
+    }
   }
 
   private lireSectionRoute(): SectionGestionnaire {
@@ -865,17 +909,7 @@ export class Gestionnaire {
   }
 
   protected changerPeriodeStatistiques(periode: string): void {
-    switch (periode) {
-      case 'aujourd_hui':
-      case 'semaine':
-      case 'mois':
-      case '90_jours':
-      case 'an':
-        this.periodeStatistiques.set(periode);
-        break;
-      default:
-        this.periodeStatistiques.set('90_jours');
-    }
+    this.periodeStatistiques.set(this.parserPeriodeStatistiques(periode));
     this.chargerStatistiques();
   }
 

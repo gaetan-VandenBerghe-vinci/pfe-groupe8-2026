@@ -256,9 +256,12 @@ fn peut_reactiver_seance(est_future: bool, periode_fermeture: bool) -> bool {
 async fn lister_clients_gestionnaire(
     State(etat_application): State<AppState>,
     entetes: HeaderMap,
+    Query(requete): Query<RequeteStatistiquesGestionnaire>,
 ) -> Result<Json<Vec<ClientGestionnaire>>, StatusCode> {
     verifier_acces_gestionnaire(&entetes, &etat_application.db, &etat_application.jwt_secret)
         .await?;
+
+    let decalage_jours = decalage_jours_periode(requete.periode.as_deref())?;
 
     let clients = sqlx::query_as::<_, ClientGestionnaire>(
         "WITH clients_ayant_reserve AS (
@@ -268,7 +271,7 @@ async fn lister_clients_gestionnaire(
              WHERE i.client_id IS NOT NULL
                AND i.date_annulation IS NULL
                AND s.etat = 'scheduled'
-               AND s.date >= CURRENT_DATE - 89
+               AND s.date >= CURRENT_DATE - $1::integer
          )
          SELECT c.client_id,
                 c.nom,
@@ -281,6 +284,7 @@ async fn lister_clients_gestionnaire(
            AND c.email NOT LIKE 'anonyme-%@supprime.kineline.invalid'
          ORDER BY c.nom, c.email",
     )
+    .bind(decalage_jours)
     .fetch_all(&etat_application.db)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

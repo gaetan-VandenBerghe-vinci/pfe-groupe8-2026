@@ -175,8 +175,16 @@ export class GestionnaireService {
     );
   }
 
-  listerClients(): Observable<ClientGestionnaire[]> {
-    return this.http.get<ClientGestionnaire[]>(`${this.apiGestionnaireUrl}/clients`, this.options);
+  listerClients(
+    periode: PeriodeStatistiquesGestionnaire = '90_jours',
+  ): Observable<ClientGestionnaire[]> {
+    if (periode === '90_jours') {
+      return this.http.get<ClientGestionnaire[]>(`${this.apiGestionnaireUrl}/clients`, this.options);
+    }
+    return this.http.get<ClientGestionnaire[]>(`${this.apiGestionnaireUrl}/clients`, {
+      ...this.options,
+      params: { periode },
+    });
   }
 
   supprimerClient(idClient: number): Observable<SuppressionClientGestionnaire> {

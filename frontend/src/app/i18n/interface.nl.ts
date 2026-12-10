@@ -135,6 +135,7 @@ export const interfaceNl: Readonly<Record<string, string>> = {
   Filtre: 'Filter',
   'Tous les clients': 'Alle klanten',
   'Clients inactifs (sans réservation récente)': 'Inactieve klanten (zonder recente reservatie)',
+  'Période d’inactivité': 'Inactiviteitsperiode',
   'Aucun client inactif': 'Geen inactieve klanten',
   'Tous les clients ont effectué une réservation récente.':
     'Alle klanten hebben een recente reservatie gemaakt.',

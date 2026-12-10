@@ -1092,7 +1092,7 @@
                     <a
                       class="button button-outline"
                       routerLink="/gestionnaire/clients"
-                      [queryParams]="{ filtre: 'inactifs' }"
+                      [queryParams]="{ filtre: 'inactifs', periode: periodeStatistiques() }"
                       style="margin-top: 0.75rem;"
                     >
                       {{ langue.t('Voir les clients') }}
@@ -1183,7 +1183,10 @@
                   langue.t('{1} client(s)', { '1': clientsAffiches().length })
                 }}</span>
               </div>
-              <div class="clients-toolbar">
+              <div
+                class="clients-toolbar"
+                style="display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;"
+              >
                 <div class="manager-field">
                   <label for="filtre-statut-clients">{{ langue.t('Filtre') }}</label>
                   <select
@@ -1198,6 +1201,25 @@
                     </option>
                   </select>
                 </div>
+                @if (filtreClients() === 'inactifs') {
+                  <div class="manager-field">
+                    <label for="periode-clients-inactifs">{{
+                      langue.t('Période d’inactivité')
+                    }}</label>
+                    <select
+                      id="periode-clients-inactifs"
+                      #selectPeriodeInactifs
+                      [value]="periodeClientsInactifs()"
+                      (change)="changerPeriodeClientsInactifs(selectPeriodeInactifs.value)"
+                    >
+                      <option value="aujourd_hui">{{ langue.t('Aujourd’hui') }}</option>
+                      <option value="semaine">{{ langue.t('1 semaine') }}</option>
+                      <option value="mois">{{ langue.t('1 mois') }}</option>
+                      <option value="90_jours">{{ langue.t('90 derniers jours') }}</option>
+                      <option value="an">{{ langue.t('1 an') }}</option>
+                    </select>
+                  </div>
+                }
               </div>
               @if (erreurSuppressionClient()) {
                 <p class="form-error" role="alert">{{ langue.t(erreurSuppressionClient()) }}</p>
@@ -1208,7 +1230,7 @@
                 </p>
               }
               <div class="enrolled-clients">
-                @if (chargementGestionnaire()) {
+                @if (chargementGestionnaire() || chargementClients()) {
                   <p class="manager-feedback" role="status">
                     {{ langue.t('Chargement des clients…') }}
                   </p>

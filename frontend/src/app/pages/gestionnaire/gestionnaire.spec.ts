@@ -966,6 +966,26 @@ describe('Gestionnaire', () => {
     await fixture.whenStable();
 
     const page = harness.routeNativeElement!;
+    const selectPeriodeStats = page.querySelector<HTMLSelectElement>('#periode-statistiques')!;
+    selectPeriodeStats.value = 'mois';
+    selectPeriodeStats.dispatchEvent(new Event('change'));
+    http.expectOne('http://localhost:3000/gestionnaire/statistiques?periode=mois').flush({
+      periode_debut: '2026-03-02',
+      periode_fin: '2026-03-31',
+      seances_totales: 5,
+      seances_annulees: 0,
+      taux_annulation: 0,
+      reservations: 2,
+      places_totales: 30,
+      taux_remplissage: 6.7,
+      clients_total: 2,
+      clients_actifs: 1,
+      clients_inactifs: 1,
+      taux_inactivite: 50,
+      activites: [],
+    });
+    await fixture.whenStable();
+
     const bouton = page.querySelector<HTMLAnchorElement>(
       '.analytics-summary a[routerLink="/gestionnaire/clients"]',
     );
@@ -974,10 +994,10 @@ describe('Gestionnaire', () => {
     bouton!.click();
     await fixture.whenStable();
 
-    expect(TestBed.inject(Router).url).toBe('/gestionnaire/clients?filtre=inactifs');
+    expect(TestBed.inject(Router).url).toBe('/gestionnaire/clients?filtre=inactifs&periode=mois');
     http.expectOne('http://localhost:3000/gestionnaire/auth/me').flush(profilGestionnaire);
     http.expectOne('http://localhost:3000/gestionnaire/seances').flush([]);
-    http.expectOne('http://localhost:3000/gestionnaire/clients').flush([
+    http.expectOne('http://localhost:3000/gestionnaire/clients?periode=mois').flush([
       {
         client_id: 1,
         nom: 'Alice Active',
@@ -998,14 +1018,43 @@ describe('Gestionnaire', () => {
 
     const pageClients = harness.routeNativeElement!;
     const select = pageClients.querySelector<HTMLSelectElement>('#filtre-statut-clients')!;
+    const selectPeriodeClients = pageClients.querySelector<HTMLSelectElement>(
+      '#periode-clients-inactifs',
+    )!;
     expect(select.value).toBe('inactifs');
+    expect(selectPeriodeClients).not.toBeNull();
+    expect(selectPeriodeClients.value).toBe('mois');
     expect(pageClients.textContent).toContain('Bob Inactif');
     expect(pageClients.textContent).not.toContain('Alice Active');
+
+    selectPeriodeClients.value = 'semaine';
+    selectPeriodeClients.dispatchEvent(new Event('change'));
+    http.expectOne('http://localhost:3000/gestionnaire/clients?periode=semaine').flush([
+      {
+        client_id: 1,
+        nom: 'Alice Active',
+        email: 'alice@example.test',
+        role: 'client',
+        a_reservation_recente: false,
+      },
+      {
+        client_id: 2,
+        nom: 'Bob Inactif',
+        email: 'bob@example.test',
+        role: 'client',
+        a_reservation_recente: false,
+      },
+    ]);
+    await fixture.whenStable();
+
+    expect(pageClients.textContent).toContain('Alice Active');
+    expect(pageClients.textContent).toContain('Bob Inactif');
 
     select.value = 'tous';
     select.dispatchEvent(new Event('change'));
     await fixture.whenStable();
 
+    expect(pageClients.querySelector('#periode-clients-inactifs')).toBeNull();
     expect(pageClients.textContent).toContain('Alice Active');
     expect(pageClients.textContent).toContain('Bob Inactif');
   });
