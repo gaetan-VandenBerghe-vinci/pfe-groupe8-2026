@@ -121,7 +121,7 @@ export const interfaceNl: Readonly<Record<string, string>> = {
   'Rechercher un client': 'Zoek een klant',
   'Filtres des abonnements': 'Abonnementsfilters',
   'Échéance sous 7 jours': 'Vervalt binnen 7 dagen',
-  'Crédits disponibles': 'Beschikbare beurten',
+  'Abonnements prévus': 'Geplande abonnementen',
   'Abonnements actifs': 'Actieve abonnementen',
   'Résumé des abonnements': 'Overzicht van de abonnementen',
   'Chargement des abonnements…': 'Abonnementen laden…',

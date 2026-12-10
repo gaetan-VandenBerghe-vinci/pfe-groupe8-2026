@@ -109,8 +109,10 @@ export class Gestionnaire {
   protected readonly abonnementsActifs = computed(() =>
     this.abonnements().filter((abonnement) => abonnement.statut === 'actif'),
   );
-  protected readonly creditsDisponiblesAbonnements = computed(() =>
-    this.abonnementsActifs().reduce((total, abonnement) => total + abonnement.seances_restantes, 0),
+  protected readonly abonnementsPrevus = computed(() =>
+    this.abonnements().filter(
+      (abonnement) => abonnement.statut === 'en_attente' || abonnement.statut === 'a_venir',
+    ),
   );
   protected readonly abonnementsAEcheanceProche = computed(() =>
     this.abonnementsActifs().filter(

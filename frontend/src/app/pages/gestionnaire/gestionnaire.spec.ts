@@ -549,7 +549,10 @@ describe('Gestionnaire', () => {
     expect(page.querySelector('#titre-abonnements')?.textContent).toContain(
       'Abonnements des clients',
     );
-    expect(page.querySelector('.subscription-summary')?.textContent).toContain('9');
+    expect(page.querySelector('.subscription-summary')?.textContent).toContain('Abonnements prévus');
+    expect(page.querySelector('.subscription-summary')?.textContent).not.toContain(
+      'Crédits disponibles',
+    );
     expect(page.querySelectorAll('tbody tr')).toHaveLength(3);
     expect(
       page
