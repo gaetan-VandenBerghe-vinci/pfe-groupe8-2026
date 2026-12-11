@@ -89,12 +89,22 @@ impl ServiceNotifications {
                 gestionnaire,
             )
         } else {
+            let mailpit_host = env::var("MAILPIT_HOST")
+                .ok()
+                .filter(|valeur| !valeur.trim().is_empty())
+                .unwrap_or_else(|| "127.0.0.1".to_owned());
+            let mailpit_port = env::var("MAILPIT_PORT")
+                .unwrap_or_else(|_| "1025".to_owned())
+                .parse::<u16>()
+                .ok()
+                .filter(|port| *port > 0)
+                .ok_or("MAILPIT_PORT doit être un port valide.")?;
             let gestionnaire = env::var("NOTIFICATION_GESTIONNAIRE_EMAIL")
                 .unwrap_or_else(|_| "gestionnaire@kineline.test".to_owned());
-            println!("Notifications : Mailpit sur 127.0.0.1:1025");
+            println!("Notifications : Mailpit sur {mailpit_host}:{mailpit_port}");
             (
-                AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
-                    .port(1025)
+                AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&mailpit_host)
+                    .port(mailpit_port)
                     .build(),
                 lire_mailbox(
                     "Expéditeur de démonstration",
